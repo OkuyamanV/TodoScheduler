@@ -258,3 +258,14 @@ select {
 .toggle-switch input:disabled + .toggle-slider:before {
     box-shadow: none;
 }
+
+/* ============================
+   Todo追加・編集モーダル
+   縦幅不足時のスクロール対応
+   ============================ */
+#todo-modal .modal-content {
+    max-height: 95vh;
+    max-height: 95dvh;
+    overflow-y: auto;
+    box-sizing: border-box;
+}

@@ -184,12 +184,13 @@ const TodoRenderer = {
 
             // その曜日のタスク一覧をHTML化
             const todosHtml = allData[idx].map((t) => {
-                const timeDisplay = (t.hasTime && t.end !== "23:59") ? `${t.start}～${t.end}` : `${t.start}～`;
+                const endPart = (t.hasTime && t.end !== "23:59") ? t.end : '';
+                const timeDisplay = `<span class="schedule-time-start">${t.start}</span><span class="schedule-time-sep">～</span><span class="schedule-time-end">${endPart}</span>`;
 
                 return `
                     <div class="saved-todo">
                         <b>${t.name}</b><br>
-                        <small>${timeDisplay}</small>
+                        <small class="weekly-todo-time">${timeDisplay}</small>
                         <span class="menu-dots" onclick="App.toggleMenu('${t.id}')">⋮</span>
                         <div class="dropdown" id="menu-${t.id}">
                             <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
@@ -230,7 +231,8 @@ const TodoRenderer = {
         let html = '';
 
         sorted.forEach(t => {
-            const timeDisplay = (t.hasTime && t.end !== "23:59") ? `${t.start}～${t.end}` : `${t.start}～`;
+            const endPart = (t.hasTime && t.end !== "23:59") ? t.end : '';
+            const timeDisplay = `<span class="schedule-time-start">${t.start}</span><span class="schedule-time-sep">～</span><span class="schedule-time-end">${endPart}</span>`;
             const typeDisplay = t.taskType === 'check' ? 'チェック' : '時間経過';
 
             const isLongName = Array.from(t.name).length >= 13;

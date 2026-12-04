@@ -1,3 +1,10 @@
+/* ============================
+   タップハイライトの無効化
+   ============================ */
+* {
+    -webkit-tap-highlight-color: transparent;
+}
+
 :root {
     --primary-color: #1a73e8;
     --danger-color: #d93025;
@@ -131,7 +138,7 @@ h2 {
     background-color: #fff;
     font-family: inherit;
     width: 100%;
-    max-width: 150px;
+    max-width: 160px;
     min-width: 95px;
     flex: 1;
     box-sizing: border-box;
@@ -381,4 +388,123 @@ h2 {
             font-size: 0.72rem !important;
             min-width: 58px !important;
         }
+}
+
+/* ============================
+   Quick UX Polish: セクション見出しUI統一
+   ============================ */
+@media (max-width: 600px) {
+
+    /*
+       共通：
+       セクション名　　　　　　　　　○開始順
+                                      ○終了順
+    */
+    .section-header {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto !important;
+        grid-template-areas:
+            "title controls" !important;
+        align-items: center !important;
+        gap: 0 8px !important;
+        width: 100% !important;
+    }
+
+    /*
+       現在のTodoのみ：
+       セクション名　[進行中のタスク ▼]　○開始順
+                                         ○終了順
+    */
+    #section-current .section-header {
+        grid-template-columns: auto minmax(0, 1fr) auto !important;
+        grid-template-areas:
+            "title select controls" !important;
+    }
+
+    .section-header h2 {
+        grid-area: title !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+        font-size: clamp(1.25rem, 5.6vw, 1.7rem) !important;
+        line-height: 1.2 !important;
+    }
+
+    /*
+       現在のTodo / 完了したTodo 切り替えSelect
+       余った中央エリアの中で右寄せする
+    */
+    #section-current #current-view-mode {
+        grid-area: select !important;
+        justify-self: end !important;
+        align-self: center !important;
+        width: min(100%, 150px) !important;
+        max-width: 150px !important;
+        min-width: 118px !important;
+        margin: 0 !important;
+        flex: none !important;
+        font-size: 0.82rem !important;
+        padding: 6px 8px !important;
+        box-sizing: border-box !important;
+    }
+
+    /*
+       開始順 / 終了順
+       全セクション共通で右側に縦並び
+    */
+    .section-header .controls {
+        grid-area: controls !important;
+        justify-self: end !important;
+        align-self: center !important;
+        width: auto !important;
+        min-width: 58px !important;
+        display: grid !important;
+        grid-template-columns: 1fr !important;
+        gap: 0 !important;
+        font-size: 0.82rem !important;
+        line-height: 1 !important;
+        white-space: nowrap !important;
+    }
+
+        .section-header .controls label {
+            margin: 0 !important;
+            padding: 0 !important;
+            line-height: 1.05 !important;
+            white-space: nowrap !important;
+        }
+
+        .section-header .controls input[type="radio"] {
+            margin-top: 0 !important;
+            margin-bottom: 0 !important;
+        }
+}
+
+/* かなり狭い幅での保険 */
+@media (max-width: 360px) {
+    .section-header {
+        gap: 0 6px !important;
+    }
+
+    #section-current .section-header {
+        grid-template-columns: auto minmax(0, 1fr) auto !important;
+    }
+
+    .section-header h2 {
+        font-size: 1.08rem !important;
+    }
+
+    #section-current #current-view-mode {
+        min-width: 104px !important;
+        max-width: 136px !important;
+        font-size: 0.74rem !important;
+        padding: 5px 5px !important;
+    }
+
+    .section-header .controls {
+        min-width: 52px !important;
+        font-size: 0.74rem !important;
+    }
 }
