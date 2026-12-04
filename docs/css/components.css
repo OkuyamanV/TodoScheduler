@@ -1,34 +1,43 @@
 /* ============================
    Todo Items & Grid
    ============================ */
-.todo-item { 
-    background: #e8f0fe; 
-    margin: 5px 0; 
-    padding: 10px 15px; 
-    border-left: 5px solid var(--primary-color); 
-    border-radius: 4px; 
-    display: grid; 
-    grid-template-columns: 85px 1fr 145px; 
-    align-items: center; 
-    gap: 15px; 
+.todo-item {
+    background: #e8f0fe;
+    margin: 5px 0;
+    padding: 10px 15px;
+    border-left: 5px solid var(--primary-color);
+    border-radius: 4px;
+    display: grid;
+    grid-template-columns: 85px 1fr 145px;
+    align-items: center;
+    gap: 15px;
 }
 
-/* 完了済みタスクアイテム */
-.todo-item.completed-item {
-    grid-template-columns: 85px 1fr 145px; 
-    border-left-color: var(--complete-color);
-    background: #f8f9fa;
+    /* 完了済みタスクアイテム */
+    .todo-item.completed-item {
+        grid-template-columns: 85px 1fr 145px;
+        border-left-color: var(--complete-color);
+        background: #f8f9fa;
+    }
+
+        .todo-item.completed-item.overdue-completed {
+            background-color: #f8f9fa;
+            border-left-color: var(--danger-color);
+        }
+
+    .todo-item.overdue {
+        background-color: #fce8e6;
+        border-left-color: var(--danger-color);
+    }
+
+/* 表示中のTodoに操作ボタン・完了バッジがない場合だけ左列を省略 */
+#current-list:not(:has(> .todo-item.has-action)) > .todo-item.no-action {
+    grid-template-columns: minmax(0, 1fr) 145px;
 }
 
-.todo-item.completed-item.overdue-completed {
-    background-color: #f8f9fa;
-    border-left-color: var(--danger-color);
-}
-
-.todo-item.overdue {
-    background-color: #fce8e6;
-    border-left-color: var(--danger-color);
-}
+    #current-list:not(:has(> .todo-item.has-action)) > .todo-item.no-action > .todo-action {
+        display: none;
+    }
 
 .todo-action {
     display: flex;
@@ -43,15 +52,44 @@
     border-radius: 6px;
     cursor: pointer;
     font-size: 0.85rem;
-    font-weight: bold;
+    font-family: inherit;
+    font-weight: 800;
+    letter-spacing: -0.025em;
     width: 100%;
-    transition: background-color 0.2s ease, color 0.2s ease;
-    box-shadow: 0 1px 3px #3c40431d;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.12s ease, transform 0.12s ease;
+    /* 下方向の影で、押し込めるボタンであることを示す */
+    box-shadow: 0 2px 0 rgba(60, 64, 67, 0.35), 0 3px 5px rgba(60, 64, 67, 0.15);
 }
 
-.check-btn:hover {
+/* タッチ端末でホバー状態が残り続けるのを防ぐ */
+@media (hover: hover) and (pointer: fine) {
+    .check-btn:hover {
+        background-color: #7ac5f7;
+        color: #202124;
+    }
+}
+
+/* 押下時は影を縮め、ボタンを少し押し込む */
+.check-btn:active {
     background-color: #7ac5f7;
-    color: #ffffff
+    color: #202124;
+    transform: translateY(2px);
+    box-shadow: 0 1px 1px rgba(60, 64, 67, 0.18);
+}
+
+.check-btn:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .check-btn {
+        transition: none;
+    }
+
+        .check-btn:active {
+            transform: none;
+        }
 }
 
 .todo-name {
@@ -68,11 +106,16 @@
     align-items: center;
     font-size: 0.85rem;
     color: #5f6368;
-    justify-content: end; 
+    justify-content: end;
 }
 
-.time-start { text-align: right !important; }
-.time-end { text-align: left !important; }
+.time-start {
+    text-align: right !important;
+}
+
+.time-end {
+    text-align: left !important;
+}
 
 .time-sep {
     font-size: 0.5rem;
@@ -92,42 +135,44 @@
     -webkit-user-select: none;
     user-select: none;
 }
-.todo-badge.badge-blue {
-    color: #1a73e8;
-    background: #e8f0fe;
-}
-.todo-badge.badge-red {
-    color: var(--danger-color);
-    background: #fce8e6;
-}
 
-/* 時間内完了タスク用の新バッジ */
-.todo-badge.badge-green {
-color: #2a81d4;
-    background: #eef6ff;
-}
+    .todo-badge.badge-blue {
+        color: #1a73e8;
+        background: #e8f0fe;
+    }
+
+    .todo-badge.badge-red {
+        color: var(--danger-color);
+        background: #fce8e6;
+    }
+
+    /* 時間内完了タスク用の新バッジ */
+    .todo-badge.badge-green {
+        color: #2a81d4;
+        background: #eef6ff;
+    }
 
 .week-grid {
-    display: grid; 
-    grid-template-columns: repeat(7, 1fr); 
-    gap: 10px; 
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 10px;
     padding-top: 10px;
-    width: 100%; 
+    width: 100%;
 }
 
-.day-column { 
-    background: #eee; 
-    border-radius: 4px; 
-    padding: 10px; 
-    min-height: 400px; 
-    min-width: 0; 
+.day-column {
+    background: #eee;
+    border-radius: 4px;
+    padding: 10px;
+    min-height: 400px;
+    min-width: 0;
 }
 
-.day-column.current-day-column {
-    background-color: #e8f0fe;
-    border: 2px solid var(--primary-color);
-    transition: background-color 0.3s;
-}
+    .day-column.current-day-column {
+        background-color: #e8f0fe;
+        border: 2px solid var(--primary-color);
+        transition: background-color 0.3s;
+    }
 
 .day-header {
     text-align: center;
@@ -160,7 +205,7 @@ color: #2a81d4;
     border: 1px solid #dadce0;
     border-radius: 6px;
     display: grid;
-    grid-template-columns: 85px 1fr 110px 30px; 
+    grid-template-columns: 85px 1fr 110px 30px;
     align-items: center;
     gap: 15px;
     position: relative;
@@ -172,15 +217,34 @@ color: #2a81d4;
     color: #202124;
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis; 
+    text-overflow: ellipsis;
 }
 
 .daily-todo-time {
     font-size: 0.85rem;
     color: #5f6368;
-    text-align: right;
-    padding-right: 5px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
+    column-gap: 4px;
+    align-items: center;
+    justify-self: end;
+    width: 106px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
+
+    .daily-todo-time > .schedule-time-start {
+        text-align: right;
+    }
+
+    .daily-todo-time > .schedule-time-sep {
+        text-align: center;
+        font-size: 0.75rem;
+    }
+
+    .daily-todo-time > .schedule-time-end {
+        text-align: left;
+    }
 
 .daily-todo-type {
     font-size: 0.8rem;
@@ -195,358 +259,289 @@ color: #2a81d4;
 /* ============================
    Buttons & Dropdowns
    ============================ */
-.menu-dots { 
-    cursor: pointer; 
-    float: right; 
-    color: #70757a; 
-    padding: 8px 10px;   
-    margin: -8px -10px;  
-    display: block;      
-    -webkit-user-select: none; 
-    user-select: none;         
+.menu-dots {
+    cursor: pointer;
+    float: right;
+    color: #70757a;
+    padding: 8px 10px;
+    margin: -8px -10px;
+    display: block;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
-.dropdown { 
-    position: absolute; 
-    right: 0; 
-    top: 25px; 
-    background: white; 
-    border: 1px solid #ccc; 
-    z-index: 10; 
-    display: none; 
-    box-shadow: 0 2px 10px rgba(0,0,0,0.2); 
+.dropdown {
+    position: absolute;
+    right: 0;
+    top: 25px;
+    background: white;
+    border: 1px solid #ccc;
+    z-index: 10;
+    display: none;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
     white-space: nowrap;
     min-width: 90px;
     border-radius: 4px;
 }
 
-.dropdown button { 
-    display: block; 
-    width: 100%; 
-    border: none; 
-    padding: 8px 15px; 
-    text-align: left; 
-    cursor: pointer; 
-    background: none; 
-    font-size: 0.9rem;
+    .dropdown button {
+        display: block;
+        width: 100%;
+        border: none;
+        padding: 8px 15px;
+        text-align: left;
+        cursor: pointer;
+        background: none;
+        font-size: 0.9rem;
+    }
+
+        .dropdown button:hover {
+            background-color: #f1f3f4;
+        }
+
+.delete-btn {
+    color: var(--danger-color);
+    font-weight: bold;
 }
 
-.dropdown button:hover {
-    background-color: #f1f3f4;
+.add-btn {
+    width: 100%;
+    padding: 8px;
+    cursor: pointer;
+    background: #fff;
+    border: 1px dashed #999;
+    border-radius: 4px;
+    color: #666;
 }
 
-.delete-btn { 
-    color: var(--danger-color); 
-    font-weight: bold; 
+.primary-btn {
+    background: var(--primary-color);
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 4px;
+    cursor: pointer;
 }
 
-.add-btn { 
-    width: 100%; 
-    padding: 8px; 
-    cursor: pointer; 
-    background: #fff; 
-    border: 1px dashed #999; 
-    border-radius: 4px; 
-    color: #666; 
+.secondary-btn {
+    background: #fff;
+    border: 1px solid #dadce0;
+    padding: 10px 20px;
+    border-radius: 4px;
+    cursor: pointer;
 }
 
-.primary-btn { 
-    background: var(--primary-color); 
-    color: white; 
-    border: none; 
-    padding: 10px 20px; 
-    border-radius: 4px; 
-    cursor: pointer; 
-}
-
-.secondary-btn { 
-    background: #fff; 
-    border: 1px solid #dadce0; 
-    padding: 10px 20px; 
-    border-radius: 4px; 
-    cursor: pointer; 
-}
-
-#notify-setup { 
-    background: var(--primary-color); 
-    color: white; 
-    border: none; 
-    padding: 10px 20px; 
-    border-radius: 4px; 
-    cursor: pointer; 
-    white-space: nowrap; 
+#notify-setup {
+    background: var(--primary-color);
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    white-space: nowrap;
 }
 
 /* ============================
-   スマホ幅レイアウト：タスク名の長さ・タイプに応じて配置変更
+   スマホ幅レイアウト：タスク名は空き幅に応じて省略
    600px以下で適用
    ============================ */
 @media (max-width: 600px) {
 
-    /* ==================================================
-       現在のTodo / 完了したTodo 共通
-       ================================================== */
-
+    /* 時間表示とメニューの幅を全タスクで統一 */
     .todo-item,
-    .todo-item.completed-item {
-        display: grid !important;
-        gap: 8px 10px !important;
-        align-items: center !important;
-        padding: 10px 12px !important;
+    .daily-todo-row,
+    .saved-todo {
+        --mobile-time-width: 106px;
+        --mobile-menu-width: 24px;
     }
 
-        /*
-       チェックタイプ / 完了済み：
-       [完了ボタン or バッジ]
-       タスク名　時間　⋮
-    */
-        .todo-item.has-action.short-name {
-            grid-template-columns: minmax(0, 1fr) auto 34px !important;
-            grid-template-areas:
-                "action action action"
-                "name   time   menu" !important;
-        }
-
-        /*
-       チェックタイプ / 完了済みで長い名前：
-       [完了ボタン or バッジ]
-       長いタスク名…
-       時間　　　　　　　　　⋮
-    */
-        .todo-item.has-action.long-name {
-            grid-template-columns: minmax(0, 1fr) auto 34px !important;
-            grid-template-areas:
-                "action action action"
-                "name   name   name"
-                "time   .      menu" !important;
-        }
-
-        /*
-       時間経過タイプ：
-       タスク名　時間　⋮
-       ※左の空欄を消す
-    */
-        .todo-item.no-action.short-name {
-            grid-template-columns: minmax(0, 1fr) auto 34px !important;
-            grid-template-areas:
-                "name time menu" !important;
-        }
-
-        /*
-       時間経過タイプで長い名前：
-       長いタスク名…
-       時間　　　　　　　　　⋮
-    */
-        .todo-item.no-action.long-name {
-            grid-template-columns: minmax(0, 1fr) auto 34px !important;
-            grid-template-areas:
-                "name name name"
-                "time .    menu" !important;
-        }
-
-        /* 左上：完了ボタン / 完了済み時間バッジ */
-        .todo-item > .todo-action {
-            grid-area: action !important;
-            min-width: 0 !important;
-            width: fit-content !important;
-            max-width: 160px !important;
-            display: flex !important;
-            justify-content: flex-start !important;
-        }
-
-        /* 時間経過タイプでは空の左エリアを消す */
-        .todo-item.no-action > .todo-action {
-            display: none !important;
-        }
-
-        .todo-item .check-btn,
-        .todo-item .todo-badge {
-            width: auto !important;
-            min-width: 88px !important;
-            max-width: 160px !important;
-            box-sizing: border-box !important;
-            white-space: nowrap !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-            padding-left: 14px !important;
-            padding-right: 14px !important;
-        }
-
-        /* タスク名 */
-        .todo-item > .todo-name {
-            grid-area: name !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
-            white-space: nowrap !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-            font-size: 1rem !important;
-        }
-
-        /*
-       3つ目のdivの中に「時間」と「⋮」が入っているため、
-       親divをレイアウト上消して、中身をgridに直接参加させる
-    */
-        .todo-item > div:nth-child(3) {
-            display: contents !important;
-        }
-
-            /* 時間表示 */
-            .todo-item > div:nth-child(3) .todo-time {
-                grid-area: time !important;
-                display: flex !important;
-                grid-template-columns: none !important;
-                align-items: center !important;
-                gap: 4px !important;
-                min-width: 0 !important;
-                width: auto !important;
-                white-space: nowrap !important;
-                font-size: 0.9rem !important;
-                color: #5f6368 !important;
-            }
-
-        /* 短い名前では時間を右寄せ */
-        .todo-item.short-name > div:nth-child(3) .todo-time {
-            justify-self: end !important;
-            justify-content: flex-end !important;
-        }
-
-        /* 長い名前で改行した時だけ、時間を左寄せ */
-        .todo-item.long-name > div:nth-child(3) .todo-time {
-            justify-self: start !important;
-            justify-content: flex-start !important;
-        }
-
-        .todo-item .time-start,
-        .todo-item .time-end,
-        .todo-item .time-sep {
-            text-align: left !important;
-        }
-
-        .todo-item .time-sep {
-            font-size: 0.75rem !important;
-        }
-
-        /* ⋮メニュー */
-        .todo-item > div:nth-child(3) > div:last-child {
-            grid-area: menu !important;
-            position: relative !important;
-            width: 34px !important;
-            min-width: 34px !important;
-            text-align: right !important;
-            justify-self: end !important;
-        }
-
-        .todo-item .menu-dots {
-            float: none !important;
-            display: inline-flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            padding: 8px 10px !important;
-            margin: -8px -10px !important;
-        }
-
-
-    /* ==================================================
-       日間スケジュール
+        /* ==================================================
+       現在のTodo / 完了したTodo：1行レイアウト
        ================================================== */
+        .todo-item,
+        .todo-item.completed-item {
+            --mobile-action-width: 54px;
+            display: grid;
+            grid-template-columns: var(--mobile-action-width) minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+            grid-template-areas: "action name time menu";
+            align-items: center;
+            gap: 6px;
+            padding: 8px;
+        }
 
-    /*
-       短い名前：
-       [時間経過]
-       タスク名　時間　⋮
-    */
-    .daily-todo-row.short-name {
-        display: grid !important;
-        grid-template-columns: minmax(0, 1fr) auto 34px !important;
-        grid-template-areas:
-            "type type type"
-            "name time menu" !important;
-        gap: 8px 10px !important;
-        align-items: center !important;
-        padding: 10px 12px !important;
+    /* 全て時間経過タイプなら、スマホでも左列と列間の余白を削除 */
+    #current-list:not(:has(> .todo-item.has-action)) > .todo-item.no-action {
+        grid-template-columns: minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+        grid-template-areas: "name time menu";
     }
 
-    /*
-       長い名前：
-       [時間経過]
-       長いタスク名…
-       時間　　　　　　　　⋮
-    */
-    .daily-todo-row.long-name {
-        display: grid !important;
-        grid-template-columns: minmax(0, 1fr) auto 34px !important;
-        grid-template-areas:
-            "type type type"
-            "name name name"
-            "time .    menu" !important;
-        gap: 8px 10px !important;
-        align-items: center !important;
-        padding: 10px 12px !important;
+    /* 混在時はボタン・バッジのないタスクにも左列の幅を確保 */
+    .todo-item > .todo-action {
+        grid-area: action;
+        min-width: 0;
+        width: 100%;
     }
 
-    .daily-todo-type {
-        grid-area: type !important;
-        justify-self: start !important;
-        min-width: 88px !important;
-        max-width: 160px !important;
-        width: auto !important;
-        box-sizing: border-box !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        padding-left: 14px !important;
-        padding-right: 14px !important;
-        font-size: 0.8rem !important;
+    .todo-item .check-btn,
+    .todo-item .todo-badge {
+        width: 100%;
+        min-width: 0;
+        padding: 4px 3px;
+        min-height: 32px;
+        font-size: 0.8rem;
+        line-height: 1.2;
+        white-space: nowrap;
     }
 
-    .daily-todo-name {
-        grid-area: name !important;
-        min-width: 0 !important;
-        max-width: 100% !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        font-size: 1rem !important;
+    /* スマホの完了ボタンだけを小型化（完了済みバッジの高さは維持） */
+    .todo-item .check-btn {
+        padding: 3px 2px;
+        min-height: 28px;
+        font-size: 0.75rem;
+        letter-spacing: -0.035em;
+        border-radius: 4px;
     }
 
-    .daily-todo-time {
-        grid-area: time !important;
-        min-width: 0 !important;
-        width: auto !important;
-        padding-right: 0 !important;
-        white-space: nowrap !important;
-        font-size: 0.9rem !important;
-        color: #5f6368 !important;
+        /* renderer.js 内のチェックマークのインライン余白を上書き */
+        .todo-item .check-btn > span {
+            margin-right: 1px !important;
+        }
+
+    .todo-item .todo-badge {
+        display: grid;
+        place-items: center;
     }
 
-    .daily-todo-row.short-name .daily-todo-time {
-        justify-self: end !important;
+    /* 名前の文字数ではなく実際の空き幅で省略 */
+    .todo-item > .todo-name {
+        grid-area: name;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 1rem;
+    }
+
+    /* 時間とメニューをグリッドに直接参加させる */
+    .todo-item > div:nth-child(3) {
+        display: contents !important;
+    }
+
+    .todo-item .todo-time,
+    .daily-todo-time,
+    .saved-todo > .weekly-todo-time {
+        grid-area: time;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
+        column-gap: 4px;
+        align-items: center;
+        width: var(--mobile-time-width);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        font-size: 0.9rem;
+    }
+
+    /* ～に向かって左右の時刻を揃え、同じ余白を確保 */
+    .todo-item .time-start,
+    .schedule-time-start {
         text-align: right !important;
     }
 
-    .daily-todo-row.long-name .daily-todo-time {
-        justify-self: start !important;
+    .todo-item .time-sep,
+    .schedule-time-sep {
+        text-align: center;
+        font-size: 0.75rem;
+    }
+
+    .todo-item .time-end,
+    .schedule-time-end {
         text-align: left !important;
     }
 
-    .daily-todo-row > div:nth-child(4) {
-        grid-area: menu !important;
-        position: relative !important;
-        width: 34px !important;
-        min-width: 34px !important;
-        text-align: right !important;
-        justify-self: end !important;
+    .todo-item > div:nth-child(3) > div:last-child {
+        grid-area: menu;
+        position: relative;
+        width: var(--mobile-menu-width);
+        margin-left: 0 !important;
     }
 
-    .daily-todo-row .menu-dots {
-        float: none !important;
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        padding: 8px 10px !important;
-        margin: -8px -10px !important;
+    .todo-item .menu-dots,
+    .daily-todo-row .menu-dots,
+    .saved-todo > .menu-dots {
+        float: none;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        min-height: 32px;
+        padding: 0;
+        margin: 0;
     }
+
+    /* ==================================================
+       日間スケジュール：タイプを1行目、その他を2行目に配置
+       ================================================== */
+    .daily-todo-row {
+        grid-template-columns: minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+        grid-template-areas:
+            "type type type"
+            "name time menu";
+        align-items: center;
+        gap: 6px;
+        padding: 8px;
+    }
+
+    .daily-todo-type {
+        grid-area: type;
+        justify-self: start;
+        min-width: 88px;
+        padding: 5px 14px;
+        white-space: nowrap;
+    }
+
+    .daily-todo-name,
+    .saved-todo > b {
+        grid-area: name;
+        min-width: 0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        font-size: 1rem;
+    }
+
+    .daily-todo-row > div:nth-child(4) {
+        grid-area: menu;
+        width: var(--mobile-menu-width);
+    }
+
+    /* ==================================================
+       週間スケジュール：スマホ幅だけ1行に統一
+       ================================================== */
+    .saved-todo {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+        grid-template-areas: "name time menu";
+        align-items: center;
+        gap: 6px;
+    }
+
+        .saved-todo > br {
+            display: none;
+        }
+
+        .saved-todo > .weekly-todo-time {
+            color: #5f6368;
+        }
+
+        .saved-todo > .menu-dots {
+            grid-area: menu;
+        }
+
+        /* 週間メニューはカードを基準に開く（グリッドの列を消費しない） */
+        .saved-todo > .dropdown {
+            top: calc(100% - 4px);
+            right: 8px;
+        }
 }
 
 /* ============================
@@ -579,4 +574,27 @@ color: #2a81d4;
 
 .dropdown {
     z-index: 9999 !important;
+}
+
+/* ============================
+   PC幅：日間スケジュールの時間表示位置統一
+   現在のTodoのレイアウトに合わせる
+   ============================ */
+@media (min-width: 601px) {
+
+    .daily-todo-row {
+        grid-template-columns: 85px minmax(0, 1fr) 120px max-content;
+        padding-right: 14px;
+    }
+
+    .daily-todo-time {
+        grid-template-columns: 50px 20px 50px;
+        column-gap: 0;
+        width: 120px;
+        font-variant-numeric: normal;
+    }
+
+        .daily-todo-time > .schedule-time-sep {
+            font-size: 0.5rem;
+        }
 }
