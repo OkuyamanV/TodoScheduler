@@ -598,3 +598,64 @@
             font-size: 0.5rem;
         }
 }
+
+/* ============================
+   終了時間が全て非表示の場合の空白削減
+   ============================ */
+
+/* 終了時間の表示要素を非表示にする */
+#current-list:not(:has(.time-end:not(:empty))) .time-end,
+#daily-list-container:not(:has(.schedule-time-end:not(:empty))) .schedule-time-end,
+#week-grid:not(:has(.schedule-time-end:not(:empty))) .schedule-time-end {
+    display: none;
+}
+
+/* ============================
+   PC幅
+   ============================ */
+@media (min-width: 601px) {
+
+    /* 現在のTodo：終了時間分の幅を削減 */
+    #current-list:not(:has(.time-end:not(:empty))) > .todo-item {
+        grid-template-columns: 85px minmax(0, 1fr) 95px;
+    }
+
+    /* 完了ボタン用の空白も不要な場合 */
+    #current-list:not(:has(.time-end:not(:empty))):not(:has(> .todo-item.has-action)) > .todo-item.no-action {
+        grid-template-columns: minmax(0, 1fr) 95px;
+    }
+
+    #current-list:not(:has(.time-end:not(:empty))) .todo-time {
+        grid-template-columns: 50px 20px;
+    }
+
+    /* 日間スケジュール */
+    #daily-list-container:not(:has(.schedule-time-end:not(:empty))) > .daily-todo-row {
+        grid-template-columns: 85px minmax(0, 1fr) 70px max-content;
+    }
+
+    #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .daily-todo-time {
+        grid-template-columns: 50px 20px;
+        width: 70px;
+    }
+}
+
+/* ============================
+   スマホ幅
+   ============================ */
+@media (max-width: 600px) {
+
+    /* 時間表示領域の横幅を縮小 */
+    #current-list:not(:has(.time-end:not(:empty))) > .todo-item,
+    #daily-list-container:not(:has(.schedule-time-end:not(:empty))) > .daily-todo-row,
+    #week-grid:not(:has(.schedule-time-end:not(:empty))) .saved-todo {
+        --mobile-time-width: 59px;
+    }
+
+    /* 終了時間用の列を削除 */
+    #current-list:not(:has(.time-end:not(:empty))) .todo-time,
+    #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .daily-todo-time,
+    #week-grid:not(:has(.schedule-time-end:not(:empty))) .weekly-todo-time {
+        grid-template-columns: 43px 12px;
+    }
+}
