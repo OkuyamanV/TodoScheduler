@@ -25,7 +25,7 @@ const TodoModal = {
             }
             html += '<div class="spacer"></div>'; // 下部の余白
             el.innerHTML = html;
-            
+
             // スクロール位置（scrollTop）から現在選択されている数値を計算する
             // ※ 1アイテムの高さが 40px に設定されている前提の計算式
             el.addEventListener('scroll', () => {
@@ -37,7 +37,7 @@ const TodoModal = {
             // 初期化時に一度スクロールイベントを発火させて見た目を整える
             setTimeout(() => el.dispatchEvent(new Event('scroll')), 10);
         };
-        
+
         // 開始・終了それぞれの時(hour)と分(min)のホイールを生成
         createWheelItems(document.getElementById('start-hour'), 23);
         createWheelItems(document.getElementById('start-min'), 59);
@@ -50,7 +50,7 @@ const TodoModal = {
         const [h, m] = timeStr.split(':').map(Number);
         const hEl = document.getElementById(`${idPrefix}-hour`);
         const mEl = document.getElementById(`${idPrefix}-min`);
-        
+
         // 要素が非表示（hidden）の時にスクロールさせるとバグるため、
         // 実際の表示とは別に、一時保存用として dataset（HTMLのカスタム属性）に時間を記録しておく
         document.getElementById('todo-modal').dataset[idPrefix] = timeStr;
@@ -59,12 +59,12 @@ const TodoModal = {
         if (parentBlock && parentBlock.classList.contains('hidden')) {
             return; // 非表示ならスクロール処理をスキップ
         }
-        
+
         // モーダルが表示された直後は描画が追いつかないことがあるため、少し遅延させてからスクロールさせる
         setTimeout(() => {
             hEl.scrollTo({ top: h * 40, behavior: 'auto' });
             mEl.scrollTo({ top: m * 40, behavior: 'auto' });
-            
+
             // スクロール後にハイライト用のクラスを付与させるためのイベント発火
             setTimeout(() => {
                 hEl.dispatchEvent(new Event('scroll'));
@@ -77,7 +77,7 @@ const TodoModal = {
     getTime(idPrefix) {
         const hEl = document.getElementById(`${idPrefix}-hour`);
         const parentBlock = hEl.closest('.time-picker-block');
-        
+
         // 「時間指定なし」などでホイールが非表示になっている場合は、dataset に退避してあった値を返す
         if (parentBlock && parentBlock.classList.contains('hidden')) {
             return document.getElementById('todo-modal').dataset[idPrefix] || "00:00";
@@ -110,7 +110,7 @@ const TodoModal = {
                 // 時間指定「あり」の場合：終了時間ホイールを表示し、タスクタイプの選択を可能にする
                 endPickerBlock.classList.remove('hidden');
                 taskTypeSelect.disabled = false;
-                
+
                 // 隠している間に崩れてしまったホイール位置を、datasetから復元する
                 const savedTime = document.getElementById('todo-modal').dataset['end'] || "00:00";
                 this.setTime('end', savedTime);
@@ -126,7 +126,7 @@ const TodoModal = {
             } else {
                 // 「時間経過」タイプなら、持ち越し設定は非表示にし、チェックボックスのチェックも外す
                 carryOverGroup.classList.add('hidden');
-                document.getElementById('input-is-carry-over').checked = false; 
+                document.getElementById('input-is-carry-over').checked = false;
             }
         };
 
@@ -140,7 +140,7 @@ const TodoModal = {
     // --------------------------------------------------------
     // 4. モーダルの開閉処理 (Modal Open/Close)
     // --------------------------------------------------------
-    
+
     // モーダルを開き、必要なデータをフォームにセットする
     // dIdx: 曜日インデックス, todoId: 編集対象のID (新規ならnull), options: 特殊な初期状態の設定
     open(dIdx, todoId = null, options = { startTime: null, isStartLocked: false, isRevert: false }) {
@@ -150,19 +150,43 @@ const TodoModal = {
         // 前回の時間エラーメッセージを非表示にリセット
         document.getElementById('time-error-msg').style.display = 'none';
 
+        const dateGroup = document.getElementById('todo-scheduled-date-group');
+        const timeGroups = ['todo-time-picker-group', 'todo-has-time-group', 'task-type-group', 'notify-override-group'];
+        const currentTodo = todoId && (App.currentContext.isCurrentEdit || App.currentContext.isRevert)
+            ? TodoStore.currentData.todos.find(t => t.id === todoId) : null;
+        const isPast = currentTodo && TaskDate.isValidKey(currentTodo.scheduledDate) &&
+            currentTodo.scheduledDate !== TaskDate.toKey();
+
+        // 前回開いたモーダルの状態を引き継がず、対象ごとに表示項目を切り替える
+        timeGroups.forEach(id => document.getElementById(id).classList.toggle('hidden', !!isPast));
+        dateGroup.classList.toggle('hidden', !isPast);
+        document.getElementById('past-todo-note').classList.toggle('hidden', !isPast);
+        document.getElementById('modal-title').textContent = isPast
+            ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
+            : 'Todoを設定';
         modal.style.display = 'flex';
+
+        if (isPast) {
+            document.getElementById('input-todo-name').value = currentTodo.name;
+            document.getElementById('input-todo-scheduled-date').value = currentTodo.scheduledDate.replace(/-/g, '/');
+            document.getElementById('carry-over-group').classList.remove('hidden');
+            document.getElementById('input-is-carry-over').checked = !!currentTodo.isCarryOver;
+            // 非表示の時間・タイプ・通知設定は読み込みも変更も行わない
+            setTimeout(() => document.getElementById('input-todo-name').focus(), 50);
+            return;
+        }
 
         if (todoId) {
             // 【編集モード】既存のタスクデータを探し出して各入力欄にセットする
             // 週間データ、現在のデータ、日間データを横断して対象のタスクを探す
-            let todo = (dIdx !== null && TodoStore.data[dIdx] ? TodoStore.data[dIdx].find(t => t.id === todoId) : null) || 
-                       TodoStore.currentData.todos.find(t => t.id === todoId) ||
-                       TodoStore.dailyData.find(t => t.id === todoId);
-            
+            let todo = (dIdx !== null && TodoStore.data[dIdx] ? TodoStore.data[dIdx].find(t => t.id === todoId) : null) ||
+                TodoStore.currentData.todos.find(t => t.id === todoId) ||
+                TodoStore.dailyData.find(t => t.id === todoId);
+
             document.getElementById('input-todo-name').value = todo.name;
             document.getElementById('input-has-time').value = todo.hasTime ? 'true' : 'false';
             document.getElementById('input-task-type').value = todo.taskType || 'duration';
-            document.getElementById('input-is-carry-over').checked = !!todo.isCarryOver; 
+            document.getElementById('input-is-carry-over').checked = !!todo.isCarryOver;
             document.getElementById('input-notify-override').value = todo.notifyOverride || 'default';
 
             this.setTime('start', todo.start);
@@ -172,9 +196,9 @@ const TodoModal = {
             document.getElementById('input-todo-name').value = '';
             document.getElementById('input-has-time').value = 'true';
             document.getElementById('input-task-type').value = 'duration';
-            document.getElementById('input-is-carry-over').checked = false; 
+            document.getElementById('input-is-carry-over').checked = false;
             document.getElementById('input-notify-override').value = 'default';
-            
+
             // オプションで開始時間が指定されていればそれを、なければ「09:00」を初期値にする
             const startStr = options.startTime || '09:00';
             this.setTime('start', startStr);
@@ -188,7 +212,7 @@ const TodoModal = {
         } else {
             startBlock.classList.remove('locked');
         }
-        
+
         // セットされた値に基づいて、フォームの連動処理（非表示など）を発火させる
         document.getElementById('input-has-time').dispatchEvent(new Event('change'));
 
@@ -205,7 +229,7 @@ const TodoModal = {
     // --------------------------------------------------------
     // 5. ユーティリティ
     // --------------------------------------------------------
-    
+
     // "HH:MM" 形式の文字列を受け取り、1時間後の時間を文字列で返す
     _addOneHour(timeStr) {
         let [h, m] = timeStr.split(':').map(Number);

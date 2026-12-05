@@ -340,7 +340,7 @@ const App = {
         // --------------------------------------------------------
         // 7. レンダリングの実行（TodoRendererへ描画を依頼）
         // --------------------------------------------------------
-        TodoRenderer.renderCurrent(currentVisible, sortCurrent, viewMode);
+        TodoRenderer.renderCurrent(currentVisible, sortCurrent, viewMode, now);
         TodoRenderer.renderGrid(sortedFullData, this.days, currentDay);
         TodoRenderer.renderDaily(TodoStore.dailyData, TodoStore.dailyActiveDays, sortDaily);
     }

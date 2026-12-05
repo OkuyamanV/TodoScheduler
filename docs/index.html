@@ -86,7 +86,7 @@
                         <label><input type="radio" name="sort-daily" value="end"> 終了順</label>
                     </div>
                 </div>
-                
+
                 <div style="display: flex; gap: 6px; margin-bottom: 15px;" id="daily-header-days">
                     <button class="day-btn" data-idx="0">日</button>
                     <button class="day-btn" data-idx="1">月</button>
@@ -123,13 +123,18 @@
                     終了時間は開始時間よりも後に<br>設定する必要があります
                 </div>
             </div>
-            
+
             <div class="input-group">
                 <label>Todo名 (最大30文字)</label>
                 <input type="text" id="input-todo-name" placeholder="例：集中作業" maxlength="30">
             </div>
-            
-            <div class="time-picker-container">
+
+            <div class="input-group hidden" id="todo-scheduled-date-group">
+                <label for="input-todo-scheduled-date">予定日（変更不可）</label>
+                <input type="text" id="input-todo-scheduled-date" disabled>
+            </div>
+
+            <div class="time-picker-container" id="todo-time-picker-group">
                 <div class="time-picker-block">
                     <label>開始時間</label>
                     <div class="wheel-wrapper">
@@ -147,8 +152,8 @@
                     </div>
                 </div>
             </div>
-            
-            <div class="input-group">
+
+            <div class="input-group" id="todo-has-time-group">
                 <label>時間設定</label>
                 <select id="input-has-time">
                     <option value="true">あり（期間指定）</option>
@@ -174,20 +179,22 @@
                     <option value="none">通知なし</option>
                 </select>
             </div>
-            
+
             <div class="input-group hidden" id="carry-over-group">
                 <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: bold;">
                     <input type="checkbox" id="input-is-carry-over" style="width: auto;"> 翌日にタスクを持ち越す
                 </label>
             </div>
-            
+
+            <p class="past-todo-note hidden" id="past-todo-note">過去のTodoの時間や通知設定は変更できません。</p>
+
             <div class="modal-actions">
                 <button id="modal-cancel" class="secondary-btn">キャンセル</button>
                 <button id="modal-save" class="primary-btn">保存する</button>
             </div>
         </div>
-    </div> 
-    
+    </div>
+
     <div id="day-copy-modal" class="modal-overlay">
         <div class="modal-content" style="width: 340px;">
             <h3>出現曜日の設定</h3>
@@ -246,9 +253,9 @@
             <h3 style="margin-top: 0; border-bottom: 1px solid #dadce0; padding-bottom: 10px; color: #202124;">
                 <span class="gear-icon" style="font-size: 1.25em; vertical-align: -0.06em;">⚙</span> 設定
             </h3>
-            
+
             <h4 class="setting-section-title">通知設定</h4>
-            
+
             <div class="input-group" style="margin-bottom: 12px;">
                 <div class="setting-switch-row">
                     <span class="setting-item-label">タスク開始時の通知</span>
@@ -338,7 +345,7 @@
                     <button id="btn-preview-full-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
                 </div>
             </div>
-            
+
             <div class="modal-actions" style="margin-top: 25px; border-top: 1px solid #dadce0; padding-top: 15px;">
                 <button id="notify-cancel" class="secondary-btn">キャンセル</button>
                 <button id="notify-save-btn" class="primary-btn">保存する</button>
@@ -352,11 +359,11 @@
     <script src="script/celebrationEngine.js"></script>
     <script src="script/celebrationScore.js"></script>
     <script src="script/soundManager.js"></script>
-    
+
     <script src="script/renderer.js"></script>
     <script src="script/notifier.js"></script>
     <script src="script/effectManager.js"></script>
-    
+
     <script src="script/todoModal.js"></script>
     <script src="script/dialogs.js"></script>
     <script src="script/settingsModal.js"></script>

@@ -9,9 +9,41 @@ const TaskManager = {
     handleSave() {
         // 1. 入力フォームから各種設定値を取得
         const name = document.getElementById('input-todo-name').value;
+        const { dayIdx, todoId, isAdhoc, isDaily, isRevert, isCurrentEdit } = App.currentContext;
+        const now = new Date();
+        const todayKey = TaskDate.toKey(now);
+        const isCarryOver = document.getElementById('input-is-carry-over').checked;
+
+        // 過去分の編集・復活では非表示のフォーム項目を参照しない。
+        // モーダルを開いている間に日付を跨いだ場合も、保存時点の予定日で判定する。
+        if (isCurrentEdit || isRevert) {
+            const index = TodoStore.currentData.todos.findIndex(t => t.id === todoId);
+            if (index === -1) {
+                TodoModal.close();
+                App.updateView(now);
+                return;
+            }
+            const oldTodo = TodoStore.currentData.todos[index];
+            if (TaskDate.isValidKey(oldTodo.scheduledDate) && oldTodo.scheduledDate !== todayKey) {
+                const updated = { ...oldTodo, name, isCarryOver };
+                if (isRevert) {
+                    Object.assign(updated, {
+                        id: "id-" + Date.now() + Math.random().toString(36).substr(2, 5),
+                        isCompleted: false, isFullCompleted: false, isDeleted: false,
+                        endNotified: false, completedTime: null
+                    });
+                }
+                TodoStore.currentData.todos[index] = updated;
+                TodoStore.saveCurrent(TodoStore.currentData);
+                TodoModal.close();
+                App.updateView(now);
+                App.scheduleNextTick(0);
+                return;
+            }
+        }
+
         const hasTime = document.getElementById('input-has-time').value === 'true';
         const taskType = document.getElementById('input-task-type').value;
-        const isCarryOver = document.getElementById('input-is-carry-over').checked;
         const notifyOverride = document.getElementById('input-notify-override').value;
 
         // 時間の取得（時間指定なしの場合は内部的に "23:59" として扱う）
@@ -25,14 +57,11 @@ const TaskManager = {
         }
 
         // 3. 実行コンテキスト（今、どの画面の何のタスクを編集/作成しているか）を取得
-        const { dayIdx, todoId, isAdhoc, isDaily, isRevert, isCurrentEdit } = App.currentContext;
         let targetId = todoId; // 既存タスクの編集ならそのIDを引き継ぐ
 
         // 終了時間が未来に変更されたかどうかの判定（通知フラグの再リセットに使用）
-        const now = new Date();
         const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const isFutureMove = (todoId !== null && end > currentTime);
-        const todayKey = TaskDate.toKey(now);
 
         /* --- ここからコンテキストに応じた保存処理の分岐 --- */
 
@@ -295,11 +324,19 @@ const TaskManager = {
         App.updateView();
     },
 
+    // 現在のTodoの確認ダイアログでは、当日分は時刻、過去分は予定日を表示
+    _currentTodoTimeText(todo) {
+        if (TaskDate.isValidKey(todo.scheduledDate) && todo.scheduledDate !== TaskDate.toKey()) {
+            return todo.scheduledDate.replace(/-/g, '/');
+        }
+        return !todo.hasTime || todo.end === "23:59" ? `${todo.start}～` : `${todo.start}～${todo.end}`;
+    },
+
     // ゴミ箱への削除（Currentタスク専用）
     deleteCurrentTodo(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
         if (!todo) return;
-        const timeStr = todo.end === "23:59" ? `${todo.start}～` : `${todo.start}～${todo.end}`;
+        const timeStr = this._currentTodoTimeText(todo);
         const infoText = `${todo.name}  ${timeStr}`;
 
         DeleteModal.open(infoText, () => {
@@ -318,7 +355,7 @@ const TaskManager = {
     confirmFullComplete(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
         if (!todo) return;
-        const timeStr = todo.end === "23:59" ? `${todo.start}～` : `${todo.start}～${todo.end}`;
+        const timeStr = this._currentTodoTimeText(todo);
         const infoText = `${todo.name}  ${timeStr}`;
 
         // 完全完了確認モーダルを表示
@@ -348,7 +385,7 @@ const TaskManager = {
 
         // モーダルに表示する全タスクのテキストを生成（改行区切り）
         const infoText = completedTodos.map(todo => {
-            const timeStr = todo.end === "23:59" ? `${todo.start}～` : `${todo.start}～${todo.end}`;
+            const timeStr = this._currentTodoTimeText(todo);
             return `${todo.name}  ${timeStr}`;
         }).join('\n');
 
