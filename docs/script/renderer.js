@@ -7,18 +7,29 @@ const TodoRenderer = {
     // 1. 現在のTodo（今日のリスト）の描画
     // --------------------------------------------------------
     // todos: 表示対象のタスク配列, sortType: 並び順('start'/'end'など), viewMode: 'incomplete'または'completed'
-    renderCurrent(todos, sortType, viewMode = 'incomplete') {
+    renderCurrent(todos, sortType, viewMode = 'incomplete', now = new Date()) {
         const listEl = document.getElementById('current-list');
-        
-        // 指定されたソート条件（開始時間順・終了時間順など）で配列を並び替える
-        const sorted = [...todos].sort((a, b) => a[sortType].localeCompare(b[sortType]));
-        
+
+        const todayKey = TaskDate.toKey(now);
+        const dateKey = t => TaskDate.isValidKey(t.scheduledDate) ? t.scheduledDate : todayKey;
+        // 予定日が古い順。同じ予定日の中では設定された開始時間順・終了時間順
+        const sorted = [...todos].sort((a, b) =>
+            dateKey(a).localeCompare(dateKey(b)) || a[sortType].localeCompare(b[sortType])
+        );
+
+        // 過去分は時刻の代わりに予定日を表示する（終了時刻の判定対象からも除外）
+        const renderTime = t => dateKey(t) !== todayKey
+            ? `<span class="time-date">${dateKey(t).replace(/-/g, '/')}</span>`
+            : `<span class="time-start">${t.start}</span>
+               <span class="time-sep">～</span>
+               <span class="time-end">${t.hasTime && t.end !== "23:59" ? t.end : ''}</span>`;
+
         const sectionHeader = document.querySelector('#section-current .section-header');
         if (sectionHeader) {
             if (viewMode === 'completed') {
-                sectionHeader.style.borderBottomColor = 'var(--complete-color)'; 
+                sectionHeader.style.borderBottomColor = 'var(--complete-color)';
             } else {
-                sectionHeader.style.borderBottomColor = ''; 
+                sectionHeader.style.borderBottomColor = '';
             }
         }
 
@@ -28,21 +39,20 @@ const TodoRenderer = {
             titleEl.textContent = viewMode === 'completed' ? '完了したTodo' : '現在のTodo';
         }
 
-        const now = new Date();
         const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
-        const todayIdx = new Date().getDay();
-        
+        const todayIdx = now.getDay();
+
         // リストの一番下に追加する「+ 追加」ボタンのHTML
         const addButtonHtml = `<button class="add-btn" onclick="App.addTodo(${todayIdx}, true)">+ 現在のTodoに追加</button>`;
-        
+
         /* === ① 完了済みタスクの表示モード === */
         if (viewMode === 'completed') {
-            
+
             // リストが空の場合のメッセージ処理
             if (sorted.length === 0) {
                 // 完全完了（画面から消去）したタスクの数をカウント
                 const fullCompletedCount = TodoStore.currentData.todos.filter(t => t.isFullCompleted && !t.isDeleted).length;
-                
+
                 if (fullCompletedCount > 0) {
                     // 全て完全完了済みの場合（達成感を演出）
                     listEl.innerHTML = `<p style="text-align: center; color: #5f6368; font-weight: bold; margin-top: 25px; font-size: 1.05rem;">本日 ${fullCompletedCount} 件のタスクを完全完了しました</p>`;
@@ -53,20 +63,20 @@ const TodoRenderer = {
             } else {
                 listEl.innerHTML = '';
             }
-            
+
             // 完了済みタスクのHTML生成ループ
             sorted.forEach(t => {
                 let badgeClass = 'badge-green'; // デフォルトは緑色の完了バッジ
                 let isLate = false;
-                
+
                 // 遅刻判定（チェックタイプ かつ 時間指定あり かつ 終了時間を過ぎてから完了したか）
                 if (t.taskType === 'check' && t.hasTime && t.end !== "23:59") {
-                    if (t.completedTime && t.completedTime > t.end) {
+                    if (dateKey(t) < todayKey || (dateKey(t) === todayKey && t.completedTime && t.completedTime > t.end)) {
                         badgeClass = 'badge-red'; // 遅刻時はバッジを赤に変更
-                        isLate = true; 
+                        isLate = true;
                     }
                 }
-                
+
                 // 遅刻している場合は専用のクラス（赤い枠線や背景）を付与
                 const isLongName = Array.from(t.name).length >= 13;
 
@@ -74,16 +84,14 @@ const TodoRenderer = {
                     'todo-item',
                     'completed-item',
                     'has-action',
+                    dateKey(t) !== todayKey ? 'past-date-item' : '',
                     isLate ? 'overdue-completed' : '',
                     isLongName ? 'long-name' : 'short-name'
                 ].filter(Boolean).join(' ');
-                
+
                 // バッジに表示する時間（完了時間があればそれ、なければ終了時間）
                 const displayBadgeTime = t.completedTime || t.end;
-                const startPart = t.start;
-                const sepPart = '～';
-                const endPart = (t.hasTime && t.end !== "23:59") ? t.end : '';
-            
+
                 // HTMLを生成してリストに追記
                 listEl.innerHTML += `
                     <div class="${itemRowClass}">
@@ -93,9 +101,7 @@ const TodoRenderer = {
                         <div class="todo-name" title="${t.name}">${t.name}</div>
                         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px;">
                             <div class="todo-time">
-                                <span class="time-start">${startPart}</span>
-                                <span class="time-sep">${sepPart}</span>
-                                <span class="time-end">${endPart}</span>
+                                ${renderTime(t)}
                             </div>
                             <div style="position: relative; text-align: right; margin-left: 5px;">
                                 <span class="menu-dots" onclick="App.toggleMenu('completed-${t.id}')">⋮</span>
@@ -114,21 +120,23 @@ const TodoRenderer = {
                 const allCompleteBtnHtml = `<button class="add-btn" style="background: var(--complete-color); color: white; border: none; margin-top: 15px; font-weight: bold; border-radius: 6px; box-shadow: 0 2px 4px rgba(111, 188, 240, 0.4);" onclick="App.confirmAllFullComplete()">✓ 全てのタスクを完全完了</button>`;
                 listEl.innerHTML += allCompleteBtnHtml;
             }
-            
-        } 
+
+        }
         /* === ② 未完了タスクの表示モード === */
         else {
             listEl.innerHTML = sorted.length ? '' : '<p>予定なし</p>';
-            
+
             sorted.forEach(t => {
                 // 期限切れ（オーバーデュ）判定：チェックタイプ かつ 終了時間が現在時刻を過ぎている
-                const isOverdue = (t.taskType === 'check' && t.hasTime && t.end < currentTime);
+                const isOverdue = t.taskType === 'check' && t.hasTime &&
+                    (dateKey(t) < todayKey ? t.end !== '23:59' : dateKey(t) === todayKey && t.end < currentTime);
                 const isCheckTask = t.taskType === 'check';
                 const isLongName = Array.from(t.name).length >= 13;
 
                 const className = [
                     'todo-item',
                     isOverdue ? 'overdue' : '',
+                    dateKey(t) !== todayKey ? 'past-date-item' : '',
                     isCheckTask ? 'has-action' : 'no-action',
                     isLongName ? 'long-name' : 'short-name'
                 ].filter(Boolean).join(' ');
@@ -138,19 +146,13 @@ const TodoRenderer = {
                     ? `<button class="check-btn" onclick="App.completeTodo('${t.id}')"><span style="margin-right: 4px;">✓</span>完了</button>`
                     : '';
 
-                const startPart = t.start;
-                const sepPart = '～';
-                const endPart = (t.hasTime && t.end !== "23:59") ? t.end : '';
-            
                 listEl.innerHTML += `
                     <div class="${className}">
                         <div class="todo-action">${checkButton}</div>
                         <div class="todo-name" title="${t.name}">${t.name}</div>
                         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px;">
                             <div class="todo-time">
-                                <span class="time-start">${startPart}</span>
-                                <span class="time-sep">${sepPart}</span>
-                                <span class="time-end">${endPart}</span>
+                                ${renderTime(t)}
                             </div>
                             <div style="position: relative; text-align: right; margin-left: 5px;">
                                 <span class="menu-dots" onclick="App.toggleMenu('incomplete-${t.id}')">⋮</span>
@@ -163,7 +165,7 @@ const TodoRenderer = {
                     </div>
                 `;
             });
-            
+
             // 未完了リストの最後に「+ 追加」ボタンを配置
             listEl.innerHTML += addButtonHtml;
         }
@@ -207,7 +209,7 @@ const TodoRenderer = {
                 ${todosHtml}
                 <button class="add-btn" onclick="App.addTodo(${idx})">+ 追加</button>
             `;
-            
+
             grid.appendChild(col);
         });
     },

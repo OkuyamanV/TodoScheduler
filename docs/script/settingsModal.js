@@ -1,9 +1,10 @@
 /* ============================
    NotifySettingsModal: アプリケーション設定モーダルの制御
    目的: 通知音、完了エフェクト、マスター音量などのユーザー設定UIを管理し、
-         TodoStoreの notifyConfig と同期させる
+         TodoStoreの notifyConfig / taskConfig と同期させる
    ============================ */
 const NotifySettingsModal = {
+    missedTaskDays: 1, // 設定画面上の一時値（保存するまで変更を確定しない）
     // --------------------------------------------------------
     // 1. 初期化とイベント紐付け
     // --------------------------------------------------------
@@ -19,11 +20,11 @@ const NotifySettingsModal = {
             { val: 'levelUp', name: 'レベルアップ' },
             { val: 'clear', name: 'クリア' }
         ];
-        
+
         // HTMLのセレクトボックス（<select>）の中身を動的に生成する
         // 通知音用は「なし（none）」を選択肢に含め、完了音用はリストのみとする
-        const notifyHtml = '<option value="none">なし</option>' + 
-                           soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
+        const notifyHtml = '<option value="none">なし</option>' +
+            soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
         const completeHtml = soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
 
         document.getElementById('notify-start-sound').innerHTML = notifyHtml;
@@ -65,7 +66,7 @@ const NotifySettingsModal = {
             const cb = document.getElementById(checkboxId);
             const select = document.getElementById(selectId);
             const btn = document.getElementById(buttonId);
-            
+
             cb.onchange = () => {
                 // チェックが外れている(OFFの)時は、セレクトボックスとプレビューボタンを操作不可(disabled)にする
                 select.disabled = !cb.checked;
@@ -79,9 +80,82 @@ const NotifySettingsModal = {
         setupToggleDependency('complete-sound-toggle', 'complete-sound-type', 'btn-preview-complete');
         setupToggleDependency('full-complete-sound-toggle', 'full-complete-sound-type', 'btn-preview-full-complete');
 
+        // タスク管理設定（日数の増減・表示切り替え・横スワイプ）
+        this.bindTaskSettings();
+
         // 保存・キャンセルボタンの紐付け
         document.getElementById('notify-cancel').onclick = () => this.close();
         document.getElementById('notify-save-btn').onclick = () => this.handleSave();
+    },
+
+    // --------------------------------------------------------
+    // タスク管理設定の操作
+    // --------------------------------------------------------
+    bindTaskSettings() {
+        const skip = document.getElementById('skip-missed-tasks-toggle');
+        const stepper = document.getElementById('max-missed-task-days-stepper');
+
+        skip.onchange = () => this.refreshTaskSettings();
+        document.getElementById('missed-task-days-decrease').onclick = () => this.changeMissedTaskDays(-1);
+        document.getElementById('missed-task-days-increase').onclick = () => this.changeMissedTaskDays(1);
+
+        // 横方向のスワイプだけを拾う（縦スクロールと複数指操作は妨げない）
+        let touchStart = null;
+
+        stepper.addEventListener('touchstart', event => {
+            if (event.touches.length !== 1) {
+                touchStart = null;
+                return;
+            }
+            const touch = event.touches[0];
+            touchStart = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
+        }, { passive: true });
+
+        stepper.addEventListener('touchmove', event => {
+            if (!touchStart) return;
+            if (event.touches.length !== 1) {
+                touchStart = null;
+                return;
+            }
+            const touch = event.touches[0];
+            const dx = touch.clientX - touchStart.x;
+            const dy = touch.clientY - touchStart.y;
+            // 縦方向のスクロールとして始まった操作は、途中で横に動いても無視
+            if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) touchStart = null;
+        }, { passive: true });
+
+        stepper.addEventListener('touchcancel', () => { touchStart = null; });
+
+        stepper.addEventListener('touchend', event => {
+            const start = touchStart;
+            touchStart = null;
+            if (!start || event.touches.length !== 0 || !event.cancelable) return;
+            const touch = Array.from(event.changedTouches).find(t => t.identifier === start.id);
+            if (!touch) return;
+            const dx = touch.clientX - start.x;
+            const dy = touch.clientY - start.y;
+
+            // 32px以上、かつ縦移動の1.5倍より大きい横移動をスワイプとみなす
+            if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+                // スワイプ後の合成クリックを抑え、2回増減するのを防ぐ
+                event.preventDefault();
+                this.changeMissedTaskDays(dx < 0 ? 1 : -1);
+            }
+        }, { passive: false });
+    },
+
+    changeMissedTaskDays(delta) {
+        if (document.getElementById('skip-missed-tasks-toggle').checked) return;
+        this.missedTaskDays = Math.max(1, Math.min(6, this.missedTaskDays + delta));
+        this.refreshTaskSettings();
+    },
+
+    refreshTaskSettings() {
+        const skip = document.getElementById('skip-missed-tasks-toggle').checked;
+        document.getElementById('max-missed-task-days-group').classList.toggle('hidden', skip);
+        document.getElementById('missed-task-days-value').textContent = `${this.missedTaskDays}日`;
+        document.getElementById('missed-task-days-decrease').disabled = skip || this.missedTaskDays <= 1;
+        document.getElementById('missed-task-days-increase').disabled = skip || this.missedTaskDays >= 6;
     },
 
     // --------------------------------------------------------
@@ -90,7 +164,7 @@ const NotifySettingsModal = {
     open() {
         // TodoStoreから現在の設定データを読み込む
         const config = TodoStore.notifyConfig;
-        
+
         // フォーム要素に現在の設定値をセットしていく
         document.getElementById('notify-start-toggle').checked = config.startNotify;
         document.getElementById('notify-end-toggle').checked = config.endNotify;
@@ -100,7 +174,7 @@ const NotifySettingsModal = {
         // ※ エフェクト系のトグルは、未設定(undefined)の場合はデフォルトでON(true)にする
         document.getElementById('complete-effect-toggle').checked = config.completeEffect !== undefined ? config.completeEffect : true;
         document.getElementById('full-complete-effect-toggle').checked = config.fullCompleteEffect !== undefined ? config.fullCompleteEffect : true;
-        
+
         document.getElementById('complete-sound-toggle').checked = !!config.completeSound;
         document.getElementById('complete-sound-type').value = config.completeSoundType || 'melody';
         document.getElementById('full-complete-sound-toggle').checked = !!config.fullCompleteSound;
@@ -118,6 +192,12 @@ const NotifySettingsModal = {
         document.getElementById('notify-end-toggle').dispatchEvent(new Event('change'));
         document.getElementById('complete-sound-toggle').dispatchEvent(new Event('change'));
         document.getElementById('full-complete-sound-toggle').dispatchEvent(new Event('change'));
+
+        // 保存済みのタスク設定を読み込み、前回の未保存の変更は引き継がない
+        const taskConfig = TaskConfig.normalize(TodoStore.taskConfig);
+        document.getElementById('skip-missed-tasks-toggle').checked = taskConfig.skipMissedTasks;
+        this.missedTaskDays = taskConfig.maxMissedTaskDays;
+        this.refreshTaskSettings();
 
         // モーダルを表示
         document.getElementById('notify-settings-modal').style.display = 'flex';
@@ -146,11 +226,17 @@ const NotifySettingsModal = {
         const fullCompleteSoundType = document.getElementById('full-complete-sound-type').value;
 
         // TodoStoreを通じてLocalStorageへ一括保存
-        TodoStore.saveNotifyConfig({ 
+        TodoStore.saveNotifyConfig({
             startNotify, endNotify, startSound, endSound, volume,
             completeEffect, fullCompleteEffect, completeSound, completeSoundType, fullCompleteSound, fullCompleteSoundType
         });
-        
+
+        // 非表示の状態でも日数は保持し、保存ボタンを押した時だけ設定を確定
+        TodoStore.saveTaskConfig({
+            skipMissedTasks: document.getElementById('skip-missed-tasks-toggle').checked,
+            maxMissedTaskDays: this.missedTaskDays
+        });
+
         this.close();
         App.updateView();
     }

@@ -125,6 +125,14 @@
     text-align: center;
 }
 
+/* 過去分の予定日は時刻列全体を使い、三点リーダー側へ揃える */
+.todo-time .time-date {
+    grid-column: 1 / -1;
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
 .todo-badge {
     font-size: 0.8rem;
     padding: 5px 0;
@@ -604,7 +612,7 @@
    ============================ */
 
 /* 終了時間の表示要素を非表示にする */
-#current-list:not(:has(.time-end:not(:empty))) .time-end,
+#current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item) .time-end,
 #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .schedule-time-end,
 #week-grid:not(:has(.schedule-time-end:not(:empty))) .schedule-time-end {
     display: none;
@@ -616,16 +624,16 @@
 @media (min-width: 601px) {
 
     /* 現在のTodo：終了時間分の幅を削減 */
-    #current-list:not(:has(.time-end:not(:empty))) > .todo-item {
+    #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item) {
         grid-template-columns: 85px minmax(0, 1fr) 95px;
     }
 
     /* 完了ボタン用の空白も不要な場合 */
-    #current-list:not(:has(.time-end:not(:empty))):not(:has(> .todo-item.has-action)) > .todo-item.no-action {
+    #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))):not(:has(> .todo-item.has-action)) > .todo-item.no-action:not(.past-date-item) {
         grid-template-columns: minmax(0, 1fr) 95px;
     }
 
-    #current-list:not(:has(.time-end:not(:empty))) .todo-time {
+    #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item) .todo-time {
         grid-template-columns: 50px 20px;
     }
 
@@ -646,16 +654,16 @@
 @media (max-width: 600px) {
 
     /* 時間表示領域の横幅を縮小 */
-    #current-list:not(:has(.time-end:not(:empty))) > .todo-item,
+    #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item),
     #daily-list-container:not(:has(.schedule-time-end:not(:empty))) > .daily-todo-row,
     #week-grid:not(:has(.schedule-time-end:not(:empty))) .saved-todo {
         --mobile-time-width: 59px;
     }
 
-    /* 終了時間用の列を削除 */
-    #current-list:not(:has(.time-end:not(:empty))) .todo-time,
-    #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .daily-todo-time,
-    #week-grid:not(:has(.schedule-time-end:not(:empty))) .weekly-todo-time {
-        grid-template-columns: 43px 12px;
-    }
+        /* 終了時間用の列を削除 */
+        #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item) .todo-time,
+        #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .daily-todo-time,
+        #week-grid:not(:has(.schedule-time-end:not(:empty))) .weekly-todo-time {
+            grid-template-columns: 43px 12px;
+        }
 }

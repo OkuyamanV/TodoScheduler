@@ -2,50 +2,50 @@
    Modal & Forms
    ============================ */
 .modal-overlay {
-    position: fixed; 
-    top: 0; 
-    left: 0; 
-    width: 100%; 
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
     height: 100%;
-    background: rgba(0,0,0,0.5); 
-    display: none; 
-    justify-content: center; 
-    align-items: center; 
+    background: rgba(0,0,0,0.5);
+    display: none;
+    justify-content: center;
+    align-items: center;
     z-index: 1000;
 }
 
-.modal-content { 
-    background: white; 
-    padding: 24px; 
-    border-radius: 12px; 
-    width: 380px; 
-    box-shadow: 0 10px 25px rgba(0,0,0,0.2); 
+.modal-content {
+    background: white;
+    padding: 24px;
+    border-radius: 12px;
+    width: 380px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
 }
 
-.modal-actions { 
-    display: flex; 
-    justify-content: flex-end; 
-    gap: 10px; 
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
 }
 
-.input-group { 
-    margin-bottom: 20px; 
+.input-group {
+    margin-bottom: 20px;
 }
 
-.input-group label { 
-    display: block; 
-    margin-bottom: 8px; 
-    font-weight: bold; 
-}
+    .input-group label {
+        display: block;
+        margin-bottom: 8px;
+        font-weight: bold;
+    }
 
-.input-group input { 
-    width: 100%; 
-    padding: 10px; 
-    border: 1px solid #dadce0; 
-    border-radius: 4px; 
-    box-sizing: border-box; 
-    font-size: 1rem; 
-}
+    .input-group input {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #dadce0;
+        border-radius: 4px;
+        box-sizing: border-box;
+        font-size: 1rem;
+    }
 
 select {
     width: 100%;
@@ -63,10 +63,10 @@ select {
 /* ============================
    Time Picker (Wheel)
    ============================ */
-.time-picker-container { 
-    display: flex; 
-    justify-content: space-between; 
-    margin-bottom: 24px; 
+.time-picker-container {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 24px;
 }
 
 .time-picker-block.locked {
@@ -75,18 +75,18 @@ select {
     position: relative;
 }
 
-/* ★修正：デザインのノイズになっていた「固定」の青文字疑似要素を完全に遮断・抹殺 */
-.time-picker-block.locked::after {
-    display: none !important;
-}
+    /* ★修正：デザインのノイズになっていた「固定」の青文字疑似要素を完全に遮断・抹殺 */
+    .time-picker-block.locked::after {
+        display: none !important;
+    }
 
-.wheel-wrapper { 
-    display: flex; 
-    align-items: center; 
-    justify-content: center; 
-    background: #f1f3f4; 
-    border-radius: 8px; 
-    padding: 10px; 
+.wheel-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #f1f3f4;
+    border-radius: 8px;
+    padding: 10px;
 }
 
 .wheel {
@@ -100,17 +100,17 @@ select {
     border-radius: 4px;
 }
 
-.wheel::-webkit-scrollbar { 
-    display: none; 
-}
+    .wheel::-webkit-scrollbar {
+        display: none;
+    }
 
-.wheel div {
-    height: 40px;
-    line-height: 40px;
-    scroll-snap-align: center;
-    text-align: center;
-    box-sizing: border-box;
-}
+    .wheel div {
+        height: 40px;
+        line-height: 40px;
+        scroll-snap-align: center;
+        text-align: center;
+        box-sizing: border-box;
+    }
 
 .val-item {
     font-size: 1.1rem;
@@ -119,11 +119,11 @@ select {
     cursor: pointer;
 }
 
-.val-item.selected {
-    color: var(--primary-color);
-    font-weight: bold;
-    font-size: 1.4rem;
-}
+    .val-item.selected {
+        color: var(--primary-color);
+        font-weight: bold;
+        font-size: 1.4rem;
+    }
 
 .spacer {
     pointer-events: none;
@@ -136,10 +136,10 @@ select {
     margin-bottom: 20px;
 }
 
-.setting-row .input-group {
-    flex: 1;
-    margin-bottom: 0;
-}
+    .setting-row .input-group {
+        flex: 1;
+        margin-bottom: 0;
+    }
 
 /* ============================
    曜日設定モーダルのボタン
@@ -154,26 +154,24 @@ select {
     font-weight: bold;
     font-size: 0.9rem;
     cursor: pointer;
-    
     display: flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
     padding: 0;
     box-sizing: border-box;
-    
     transition: background-color 0.2s, color 0.2s, border-color 0.2s;
 }
 
-.day-btn:hover {
-    background-color: #f1f3f4;
-}
+    .day-btn:hover {
+        background-color: #f1f3f4;
+    }
 
-.day-btn.active {
-    background-color: #e8f0fe !important;
-    border-color: var(--primary-color) !important;
-    color: var(--primary-color) !important;
-}
+    .day-btn.active {
+        background-color: #e8f0fe !important;
+        border-color: var(--primary-color) !important;
+        color: var(--primary-color) !important;
+    }
 
 /* ==========================================================================
    ⚙ 設定モーダル専用：トグルスイッチ ＆ 洗練美レイアウト用追加スタイル
@@ -215,49 +213,53 @@ select {
     flex-shrink: 0;
 }
 
-.toggle-switch input {
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
+    .toggle-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
 
 .toggle-slider {
     position: absolute;
-    top: 0; left: 0; right: 0; bottom: 0;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
     background-color: #dadce0;
     transition: .25s cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 22px;
 }
 
-.toggle-slider:before {
-    position: absolute;
-    content: "";
-    height: 16px;
-    width: 16px;
-    left: 3px;
-    bottom: 3px;
-    background-color: white;
-    transition: .25s cubic-bezier(0.4, 0, 0.2, 1);
-    border-radius: 50%;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
-}
+    .toggle-slider:before {
+        position: absolute;
+        content: "";
+        height: 16px;
+        width: 16px;
+        left: 3px;
+        bottom: 3px;
+        background-color: white;
+        transition: .25s cubic-bezier(0.4, 0, 0.2, 1);
+        border-radius: 50%;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
 
 .toggle-switch input:checked + .toggle-slider {
     background-color: #1a73e8;
 }
 
-.toggle-switch input:checked + .toggle-slider:before {
-    transform: translateX(20px);
-}
+    .toggle-switch input:checked + .toggle-slider:before {
+        transform: translateX(20px);
+    }
 
 .toggle-switch input:disabled + .toggle-slider {
     background-color: #eeeeee;
     cursor: not-allowed;
     opacity: 0.6;
 }
-.toggle-switch input:disabled + .toggle-slider:before {
-    box-shadow: none;
-}
+
+    .toggle-switch input:disabled + .toggle-slider:before {
+        box-shadow: none;
+    }
 
 /* ============================
    Todo追加・編集モーダル
@@ -268,4 +270,110 @@ select {
     max-height: 95dvh;
     overflow-y: auto;
     box-sizing: border-box;
+}
+
+/* 過去のTodo：変更不可の予定日と補足メッセージ */
+#input-todo-scheduled-date:disabled {
+    background-color: #f1f3f4;
+    color: #5f6368;
+    -webkit-text-fill-color: #5f6368;
+    opacity: 1;
+    cursor: default;
+}
+
+#todo-modal .past-todo-note {
+    margin: 0 0 16px;
+    color: #5f6368;
+    font-size: 0.8rem;
+    line-height: 1.5;
+}
+
+
+/* ============================
+   タスク管理設定・数値ステッパー
+   ============================ */
+.task-settings-section-title {
+    border-top: 1px solid #dadce0;
+    padding-top: 20px;
+}
+
+.task-setting-row {
+    gap: 12px;
+}
+
+    .task-setting-row .setting-item-label {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+.number-stepper {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.number-stepper-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--primary-color, #1a73e8);
+    box-sizing: border-box;
+    flex: 0 0 44px;
+    cursor: pointer;
+}
+
+/* 操作領域は44pxを維持し、見た目の背景だけ28pxにする */
+.number-stepper-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    pointer-events: none;
+}
+
+    .number-stepper-icon svg {
+        display: block;
+    }
+
+@media (hover: hover) and (pointer: fine) {
+    .number-stepper-button:not(:disabled):hover .number-stepper-icon {
+        background-color: #e8f0fe;
+    }
+}
+
+.number-stepper-button:not(:disabled):active .number-stepper-icon {
+    background-color: #d2e3fc;
+}
+
+.number-stepper-button:focus-visible {
+    outline: 2px solid var(--primary-color, #1a73e8);
+    outline-offset: 1px;
+}
+
+.number-stepper-button:disabled {
+    color: #b0b5ba;
+    background: transparent;
+    cursor: default;
+    /* 無効ボタン上でもステッパー本体がスワイプを受け取れるようにする */
+    pointer-events: none;
+}
+
+.number-stepper-value {
+    flex: 0 0 36px;
+    text-align: center;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
 }
