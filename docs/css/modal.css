@@ -327,20 +327,32 @@ select {
     border-radius: 6px;
     background: transparent;
     color: var(--primary-color, #1a73e8);
-    font: inherit;
-    font-size: 1.6rem;
-    font-weight: bold;
-    line-height: 1;
+    box-sizing: border-box;
+    flex: 0 0 44px;
     cursor: pointer;
 }
 
+/* 操作領域は44pxを維持し、見た目の背景だけ28pxにする */
+.number-stepper-icon {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 5px;
+    pointer-events: none;
+}
+
+    .number-stepper-icon svg {
+        display: block;
+    }
+
 @media (hover: hover) and (pointer: fine) {
-    .number-stepper-button:not(:disabled):hover {
+    .number-stepper-button:not(:disabled):hover .number-stepper-icon {
         background-color: #e8f0fe;
     }
 }
 
-.number-stepper-button:not(:disabled):active {
+.number-stepper-button:not(:disabled):active .number-stepper-icon {
     background-color: #d2e3fc;
 }
 

@@ -350,7 +350,7 @@
 
             <div class="input-group" style="margin-bottom: 14px;">
                 <div class="setting-switch-row task-setting-row">
-                    <span class="setting-item-label" id="skip-missed-tasks-label">起動しなかった日のタスクをスキップする</span>
+                    <span class="setting-item-label" id="skip-missed-tasks-label">起動しなかった日のタスクをスキップ</span>
                     <label class="toggle-switch">
                         <input type="checkbox" id="skip-missed-tasks-toggle" aria-labelledby="skip-missed-tasks-label" aria-controls="max-missed-task-days-group" checked>
                         <span class="toggle-slider"></span>
@@ -360,11 +360,23 @@
 
             <div class="input-group hidden" id="max-missed-task-days-group" style="margin-bottom: 14px;">
                 <div class="setting-switch-row task-setting-row">
-                    <span class="setting-item-label" id="max-missed-task-days-label">起動しなかった日のタスクの最大保存日数</span>
+                    <span class="setting-item-label" id="max-missed-task-days-label">未起動日のタスクを遡る日数</span>
                     <div class="number-stepper" id="max-missed-task-days-stepper" role="group" aria-labelledby="max-missed-task-days-label">
-                        <button type="button" class="number-stepper-button" id="missed-task-days-decrease" aria-label="1日減らす" disabled>‹</button>
+                        <button type="button" class="number-stepper-button" id="missed-task-days-decrease" aria-label="1日減らす" disabled>
+                            <span class="number-stepper-icon" aria-hidden="true">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                                    <path d="M10.5 3.5 5.5 8 10.5 12.5"></path>
+                                </svg>
+                            </span>
+                        </button>
                         <span class="number-stepper-value" id="missed-task-days-value" aria-live="polite" aria-atomic="true">1日</span>
-                        <button type="button" class="number-stepper-button" id="missed-task-days-increase" aria-label="1日増やす">›</button>
+                        <button type="button" class="number-stepper-button" id="missed-task-days-increase" aria-label="1日増やす">
+                            <span class="number-stepper-icon" aria-hidden="true">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                                    <path d="M5.5 3.5 10.5 8 5.5 12.5"></path>
+                                </svg>
+                            </span>
+                        </button>
                     </div>
                 </div>
             </div>
