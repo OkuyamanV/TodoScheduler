@@ -175,16 +175,24 @@ const App = {
 
     // 定期的に実行される「心臓部」。時間経過の監視と通知を行う。
     tick() {
-        // 通知システムに「今、通知すべきタスクはあるか？」をチェックさせる
-        const reqShortInterval = TodoNotifier.check(TodoStore.currentData.todos);
-
         const now = new Date();
         const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+        const isDayChanged = TodoStore.currentData.date !== now.toDateString();
 
-        // 分または日付が変わった場合に再計算・再描画（休止復帰などで同じ時刻になった場合も日替わりを検出）
-        if (this.lastUpdatedMinute !== currentTime || TodoStore.currentData.date !== now.toDateString()) {
+        // 日替わり時のみ通知判定より先に持ち越し・通知整理・タスク展開を行う
+        if (isDayChanged) {
             this.lastUpdatedMinute = currentTime;
-            this.updateView();
+            this.updateView(now);
+        }
+
+        // 通知システムに「今、通知すべきタスクはあるか？」をチェックさせる
+        const reqShortInterval = TodoNotifier.check(TodoStore.currentData.todos, now);
+
+        // 通常時は従来どおり、通知判定の後に再計算・再描画する
+        // （時間経過タイプの終了通知が自動完了より先に行われるようにする）
+        if (!isDayChanged && this.lastUpdatedMinute !== currentTime) {
+            this.lastUpdatedMinute = currentTime;
+            this.updateView(now);
         }
 
         // 通知が直前に迫っている場合はチェック頻度を上げ（1秒間隔）、そうでない場合は通常（10秒間隔）に戻す
@@ -206,8 +214,7 @@ const App = {
     // 6. 画面の再計算・再描画 (View Update & Automation)
     // --------------------------------------------------------
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
-    updateView() {
-        const now = new Date();
+    updateView(now = new Date()) {
         const currentDay = now.getDay(); // 0:日 〜 6:土
         const todayStr = now.toDateString();
         const scheduledDate = TaskDate.toKey(now);
@@ -232,6 +239,9 @@ const App = {
                 todos: carriedOver
             };
             TodoStore.saveCurrent(TodoStore.currentData);
+
+            // 古いタスクの開始・終了通知と通知履歴を整理する
+            TodoNotifier.clearPreviousDayNotifications(TodoStore.currentData.todos, scheduledDate);
         }
 
         // 【自動処理B】終了時間を過ぎたタスクの「自動完了」処理
