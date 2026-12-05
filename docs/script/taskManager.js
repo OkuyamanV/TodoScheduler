@@ -133,8 +133,10 @@ const TaskManager = {
                     });
                 }
 
-                // 2. 既に「今日のリスト」に展開されているコピーがあれば、それも連動して更新する
-                const cTodoIndex = TodoStore.currentData.todos.findIndex(t => t.fromDailyId === todoId);
+                // 2. 展開元が同じ当日分のコピーのみ連動して更新する（過去分は独立）
+                const cTodoIndex = TodoStore.currentData.todos.findIndex(t =>
+                    t.fromDailyId === todoId && t.scheduledDate === todayKey
+                );
                 if (cTodoIndex !== -1) {
                     const cTodo = TodoStore.currentData.todos[cTodoIndex];
                     TodoStore.currentData.todos[cTodoIndex] = TaskFactory.create({
@@ -175,8 +177,10 @@ const TaskManager = {
                     });
                 }
 
-                // 2. 今日のリストに展開済みのコピーがあれば連動して更新
-                const cTodoIndex = TodoStore.currentData.todos.findIndex(t => t.fromWeeklyId === todoId);
+                // 2. 展開元が同じ当日分のコピーのみ連動して更新する（過去分は独立）
+                const cTodoIndex = TodoStore.currentData.todos.findIndex(t =>
+                    t.fromWeeklyId === todoId && t.scheduledDate === todayKey
+                );
                 if (cTodoIndex !== -1) {
                     const cTodo = TodoStore.currentData.todos[cTodoIndex];
                     TodoStore.currentData.todos[cTodoIndex] = TaskFactory.create({
@@ -230,8 +234,11 @@ const TaskManager = {
             TodoStore.data[dIdx] = TodoStore.data[dIdx].filter(t => t.id !== todoId);
             TodoStore.saveWeekly(TodoStore.data);
 
-            // 2. 今日のリスト（Current）にコピーがあれば、それも連動して削除
-            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t => t.fromWeeklyId !== todoId);
+            // 2. 展開元が同じ当日分のコピーのみ連動して削除する
+            const todayKey = TaskDate.toKey();
+            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t =>
+                !(t.fromWeeklyId === todoId && t.scheduledDate === todayKey)
+            );
             TodoStore.saveCurrent(TodoStore.currentData);
             App.updateView();
         });
@@ -249,8 +256,11 @@ const TaskManager = {
             TodoStore.dailyData = TodoStore.dailyData.filter(t => t.id !== todoId);
             TodoStore.saveDaily(TodoStore.dailyData);
 
-            // 2. 今日のリスト（Current）にコピーがあれば連動して削除
-            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t => t.fromDailyId !== todoId);
+            // 2. 展開元が同じ当日分のコピーのみ連動して削除する
+            const todayKey = TaskDate.toKey();
+            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t =>
+                !(t.fromDailyId === todoId && t.scheduledDate === todayKey)
+            );
             TodoStore.saveCurrent(TodoStore.currentData);
             App.updateView();
         });
