@@ -41,6 +41,18 @@ const TaskDate = {
         return `${y}-${m}-${d}`;
     },
 
+    // ローカル時刻を HH:MM 形式に変換（展開判定は分単位）
+    toTimeKey(date = new Date()) {
+        return String(date.getHours()).padStart(2, '0') + ':' +
+            String(date.getMinutes()).padStart(2, '0');
+    },
+
+    // 保存した展開日時（Unix時刻・ミリ秒）の検証
+    isValidTimestamp(value) {
+        return Number.isSafeInteger(value) && value > 0 &&
+            !Number.isNaN(new Date(value).getTime());
+    },
+
     // YYYY-MM-DD 形式の有効な日付か判定
     isValidKey(value) {
         if (typeof value !== 'string' ||
@@ -97,6 +109,27 @@ const TaskFactory = {
 };
 
 /* ============================
+   TaskConfig: タスク管理設定の初期値と入力値の補正
+   ============================ */
+const TaskConfig = {
+    normalize(config = {}) {
+        const days = config?.maxMissedTaskDays;
+        return {
+            skipMissedTasks: config?.skipMissedTasks !== false,
+            maxMissedTaskDays: Number.isInteger(days) ? Math.max(1, Math.min(6, days)) : 1
+        };
+    },
+
+    load() {
+        try {
+            return this.normalize(JSON.parse(localStorage.getItem('taskConfig')));
+        } catch {
+            return this.normalize();
+        }
+    }
+};
+
+/* ============================
    TodoStore: アプリケーションのデータ管理（LocalStorageとの通信と状態保持）
    目的: 週間、日間、現在のTodoデータ、および設定情報の保存と読み込みを行う
    ============================ */
@@ -129,11 +162,17 @@ const TodoStore = {
     // 週間・日間スケジュールからコピーされたものや、今日単発で追加されたタスクが入る。
     // date: どの日付のデータか（日替わり判定に使用）
     // todos: 実際のタスクオブジェクトの配列
+    // lastTaskExpansionAt: 最後に正常に保存された展開処理の日時（Unix時刻・ミリ秒 / 初回はnull）
     // LocalStorage Key: 'currentTodoList'
-    currentData: JSON.parse(localStorage.getItem('currentTodoList')) || {
+    currentData: {
         date: "",
-        todos: []
+        todos: [],
+        lastTaskExpansionAt: null,
+        ...(JSON.parse(localStorage.getItem('currentTodoList')) || {})
     },
+
+    // タスク管理設定（設定画面は Step 6 で追加）
+    taskConfig: TaskConfig.load(),
 
     // --------------------------------------------------------
     // 4. アプリケーション設定 (Settings / Notify Config)
@@ -166,8 +205,9 @@ const TodoStore = {
 
     // 現在のTodo（今日やるタスクと日付）の保存
     saveCurrent(newCurrentData) {
+        // Todoと最終展開日時を同じキーへ保存し、成功してから参照を更新
+        localStorage.setItem('currentTodoList', JSON.stringify(newCurrentData));
         this.currentData = newCurrentData;
-        localStorage.setItem('currentTodoList', JSON.stringify(this.currentData));
     },
 
     // 旧バージョンのデータに予定日を補間する（アプリ起動時に実行）
@@ -218,6 +258,13 @@ const TodoStore = {
     saveDailyActiveDays(newActiveDays) {
         this.dailyActiveDays = newActiveDays;
         localStorage.setItem('dailyActiveDays', JSON.stringify(this.dailyActiveDays));
+    },
+
+    // タスク管理設定の保存（Step 6 の設定画面からも使用）
+    saveTaskConfig(newConfig) {
+        const config = TaskConfig.normalize({ ...this.taskConfig, ...newConfig });
+        localStorage.setItem('taskConfig', JSON.stringify(config));
+        this.taskConfig = config;
     },
 
     // アプリケーション設定の保存

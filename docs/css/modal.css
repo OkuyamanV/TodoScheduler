@@ -287,3 +287,81 @@ select {
     font-size: 0.8rem;
     line-height: 1.5;
 }
+
+
+/* ============================
+   タスク管理設定・数値ステッパー
+   ============================ */
+.task-settings-section-title {
+    border-top: 1px solid #dadce0;
+    padding-top: 20px;
+}
+
+.task-setting-row {
+    gap: 12px;
+}
+
+    .task-setting-row .setting-item-label {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+.number-stepper {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 2px;
+    touch-action: pan-y pinch-zoom;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.number-stepper-button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--primary-color, #1a73e8);
+    font: inherit;
+    font-size: 1.6rem;
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .number-stepper-button:not(:disabled):hover {
+        background-color: #e8f0fe;
+    }
+}
+
+.number-stepper-button:not(:disabled):active {
+    background-color: #d2e3fc;
+}
+
+.number-stepper-button:focus-visible {
+    outline: 2px solid var(--primary-color, #1a73e8);
+    outline-offset: 1px;
+}
+
+.number-stepper-button:disabled {
+    color: #b0b5ba;
+    background: transparent;
+    cursor: default;
+    /* 無効ボタン上でもステッパー本体がスワイプを受け取れるようにする */
+    pointer-events: none;
+}
+
+.number-stepper-value {
+    flex: 0 0 36px;
+    text-align: center;
+    white-space: nowrap;
+    font-size: 1rem;
+    font-weight: bold;
+    font-variant-numeric: tabular-nums;
+}

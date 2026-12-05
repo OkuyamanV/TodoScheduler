@@ -346,6 +346,29 @@
                 </div>
             </div>
 
+            <h4 class="setting-section-title task-settings-section-title">タスク管理設定</h4>
+
+            <div class="input-group" style="margin-bottom: 14px;">
+                <div class="setting-switch-row task-setting-row">
+                    <span class="setting-item-label" id="skip-missed-tasks-label">起動しなかった日のタスクをスキップする</span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="skip-missed-tasks-toggle" aria-labelledby="skip-missed-tasks-label" aria-controls="max-missed-task-days-group" checked>
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="input-group hidden" id="max-missed-task-days-group" style="margin-bottom: 14px;">
+                <div class="setting-switch-row task-setting-row">
+                    <span class="setting-item-label" id="max-missed-task-days-label">起動しなかった日のタスクの最大保存日数</span>
+                    <div class="number-stepper" id="max-missed-task-days-stepper" role="group" aria-labelledby="max-missed-task-days-label">
+                        <button type="button" class="number-stepper-button" id="missed-task-days-decrease" aria-label="1日減らす" disabled>‹</button>
+                        <span class="number-stepper-value" id="missed-task-days-value" aria-live="polite" aria-atomic="true">1日</span>
+                        <button type="button" class="number-stepper-button" id="missed-task-days-increase" aria-label="1日増やす">›</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="modal-actions" style="margin-top: 25px; border-top: 1px solid #dadce0; padding-top: 15px;">
                 <button id="notify-cancel" class="secondary-btn">キャンセル</button>
                 <button id="notify-save-btn" class="primary-btn">保存する</button>

@@ -40,7 +40,7 @@ const App = {
         TodoStore.migrateScheduledDates();
 
         // 最初の画面描画を実行し、メインループ（タイマー）をスタート
-        this.updateView();
+        this.updateView(now);
         this.scheduleNextTick(1000);
     },
 
@@ -211,7 +211,74 @@ const App = {
     },
 
     // --------------------------------------------------------
-    // 6. 画面の再計算・再描画 (View Update & Automation)
+    // 6. スケジュールから現在のTodoへの展開
+    // --------------------------------------------------------
+    // 展開元の種類・IDと予定日が一致する場合は、状態を問わず展開済み
+    _expandScheduledTodo(source, sourceKey, scheduledDate, todos) {
+        if (todos.some(todo =>
+            todo[sourceKey] === source.id && todo.scheduledDate === scheduledDate
+        )) return;
+
+        const prefix = sourceKey === 'fromWeeklyId' ? 'current-w-' : 'current-d-';
+        todos.push(TaskFactory.create({
+            ...source,
+            id: prefix + Date.now() + Math.random().toString(36).substr(2, 5),
+            scheduledDate,
+            fromWeeklyId: sourceKey === 'fromWeeklyId' ? source.id : null,
+            fromDailyId: sourceKey === 'fromDailyId' ? source.id : null,
+            isAdhoc: false,
+            isCompleted: false,
+            isFullCompleted: false,
+            isDeleted: false,
+            endNotified: false,
+            completedTime: null
+        }));
+    },
+
+    // 未起動の期間から、翌日に持ち越せる予定だけを新規展開する
+    // 日替わり処理の前のデータを参照し、完了・削除された予定の復活も防ぐ
+    _collectMissedTodos(now, currentData) {
+        const config = TaskConfig.normalize(TodoStore.taskConfig);
+        const last = currentData.lastTaskExpansionAt;
+        if (config.skipMissedTasks || !TaskDate.isValidTimestamp(last) ||
+            last >= now.getTime()) return [];
+
+        const lastDate = new Date(last);
+        const lastDateKey = TaskDate.toKey(lastDate);
+        const todayKey = TaskDate.toKey(now);
+        if (lastDateKey >= todayKey) return []; // 当日分は通常展開に任せる
+
+        const lastTime = TaskDate.toTimeKey(lastDate);
+        const todos = [...currentData.todos];
+        const originalCount = todos.length;
+
+        // 端末のローカル暦で最大1〜6日を遡る。今日自身は含めない
+        for (let offset = config.maxMissedTaskDays; offset >= 1; offset--) {
+            const date = new Date(now);
+            date.setDate(date.getDate() - offset);
+            const key = TaskDate.toKey(date);
+            if (key < lastDateKey || key >= todayKey) continue;
+
+            // 最終展開日は、最後に判定した分より後の開始予定だけを対象にする
+            const eligible = todo => todo.isCarryOver &&
+                (key !== lastDateKey || todo.start > lastTime);
+            const day = date.getDay();
+
+            TodoStore.data[day].filter(eligible).forEach(todo =>
+                this._expandScheduledTodo(todo, 'fromWeeklyId', key, todos)
+            );
+            if (TodoStore.dailyActiveDays.includes(day)) {
+                TodoStore.dailyData.filter(eligible).forEach(todo =>
+                    this._expandScheduledTodo(todo, 'fromDailyId', key, todos)
+                );
+            }
+        }
+
+        return todos.slice(originalCount);
+    },
+
+    // --------------------------------------------------------
+    // 7. 画面の再計算・再描画 (View Update & Automation)
     // --------------------------------------------------------
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
     updateView(now = new Date()) {
@@ -226,96 +293,62 @@ const App = {
         const time = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const viewMode = document.getElementById('current-view-mode').value;
 
-        // 【自動処理A】日替わり処理（持ち越し設定された未完了タスクを、元の予定日のまま保持）
-        if (TodoStore.currentData.date !== todayStr) {
-            const carriedOver = TodoStore.currentData.todos.filter(t =>
-                // 日替わり処理より先に当日分が追加されていた場合は、そのまま保持する
+        // 保存済みのデータを基準に未展開分を判定し、日替わり前の履歴で重複を防ぐ
+        const currentData = TodoStore.currentData;
+        const isDayChanged = currentData.date !== todayStr;
+        const missedTodos = this._collectMissedTodos(now, currentData);
+
+        // 【自動処理A】日替わり処理（既存の持ち越し分には最大保存日数を適用しない）
+        let todos = isDayChanged
+            ? currentData.todos.filter(t =>
                 t.scheduledDate === scheduledDate ||
                 (!t.isCompleted && !t.isFullCompleted && !t.isDeleted && t.isCarryOver)
-            );
-            TodoStore.currentData = {
-                ...TodoStore.currentData,
-                date: todayStr,
-                todos: carriedOver
-            };
-            TodoStore.saveCurrent(TodoStore.currentData);
+            )
+            : [...currentData.todos];
 
-            // 古いタスクの開始・終了通知と通知履歴を整理する
-            TodoNotifier.clearPreviousDayNotifications(TodoStore.currentData.todos, scheduledDate);
-        }
+        todos.push(...missedTodos);
 
-        // 【自動処理B】終了時間を過ぎたタスクの「自動完了」処理
-        let isStoreChanged = false;
-        TodoStore.currentData.todos.forEach(t => {
-            // 過去のタスクには、当日の時刻による自動完了判定を適用しない
+        // 【自動処理B】当日分の時間経過タイプだけを自動完了
+        todos.forEach(t => {
             if (t.scheduledDate === scheduledDate &&
                 !t.isCompleted && !t.isFullCompleted && !t.isDeleted &&
                 t.taskType === 'duration' && t.hasTime && t.end !== "23:59" && t.end <= time) {
                 t.isCompleted = true;
                 t.completedTime = t.end;
-                isStoreChanged = true;
-            }
-        });
-        if (isStoreChanged) TodoStore.saveCurrent(TodoStore.currentData);
-
-        // 【自動処理C】週間スケジュールから「現在のTodo」への自動展開
-        // 今日が該当する曜日のタスクのうち、開始時間を過ぎたものを抽出してコピーする
-        TodoStore.data[currentDay].forEach(wTodo => {
-            if (wTodo.start > time) return; // まだ開始時間になっていない
-            if (wTodo.taskType === 'duration' && wTodo.hasTime && wTodo.end <= time) return; // 既に終了時間を過ぎている
-
-            // 展開元IDと予定日が一致する場合だけ展開済みと判定する
-            // 完了・完全完了・削除済みも含めて、同じ日の再展開を防ぐ
-            const isDuplicate = TodoStore.currentData.todos.some(cTodo =>
-                cTodo.fromWeeklyId === wTodo.id &&
-                cTodo.scheduledDate === scheduledDate
-            );
-
-            // 未展開ならコピーを作成して追加
-            if (!isDuplicate) {
-                TodoStore.currentData.todos.push({
-                    ...wTodo,
-                    id: "current-w-" + Date.now() + Math.random().toString(36).substr(2, 5), // Current用の独自IDを付与
-                    fromWeeklyId: wTodo.id,
-                    scheduledDate, // 展開されたタスクの予定日
-                    isCompleted: false,
-                    endNotified: false
-                });
             }
         });
 
-        // 【自動処理D】日間（ルーチン）スケジュールから「現在のTodo」への自動展開
-        // 今日の曜日が、日間スケジュールの「適用曜日」に含まれている場合のみ展開処理を行う
+        // 【自動処理C・D】当日分の通常展開（過去分とは別の条件）
+        const isStarted = todo => todo.start <= time &&
+            !(todo.taskType === 'duration' && todo.hasTime && todo.end <= time);
+
+        TodoStore.data[currentDay].filter(isStarted).forEach(todo =>
+            this._expandScheduledTodo(todo, 'fromWeeklyId', scheduledDate, todos)
+        );
+
         if (TodoStore.dailyActiveDays.includes(currentDay)) {
-            TodoStore.dailyData.forEach(dTodo => {
-                if (dTodo.start > time) return;
-                if (dTodo.taskType === 'duration' && dTodo.hasTime && dTodo.end <= time) return;
-
-                // 同じ日間タスクでも、予定日が異なる場合は別のタスクとして展開する
-                const isDuplicate = TodoStore.currentData.todos.some(cTodo =>
-                    cTodo.fromDailyId === dTodo.id &&
-                    cTodo.scheduledDate === scheduledDate
-                );
-                if (!isDuplicate) {
-                    TodoStore.currentData.todos.push({
-                        ...dTodo,
-                        id: "current-d-" + Date.now() + Math.random().toString(36).substr(2, 5),
-                        fromDailyId: dTodo.id,
-                        scheduledDate, // 展開されたタスクの予定日
-                        isCompleted: false,
-                        endNotified: false
-                    });
-                }
-            });
-        } else {
-            // 「今日」のチェックが外された場合は、当日分の日間タスクだけを撤去する
-            // 過去から持ち越されたタスクには影響させない
-            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t =>
-                !(t.fromDailyId && t.scheduledDate === scheduledDate)
+            TodoStore.dailyData.filter(isStarted).forEach(todo =>
+                this._expandScheduledTodo(todo, 'fromDailyId', scheduledDate, todos)
             );
+        } else {
+            // 日間スケジュールの適用曜日から外した場合、当日分だけ撤去
+            todos = todos.filter(t => !(t.fromDailyId && t.scheduledDate === scheduledDate));
         }
 
-        TodoStore.saveCurrent(TodoStore.currentData);
+        // 最終展開日時とTodoを同時に保存（端末の時計が戻った場合は記録を巻き戻さない）
+        const last = currentData.lastTaskExpansionAt;
+        const lastTaskExpansionAt = TaskDate.isValidTimestamp(last)
+            ? Math.max(last, now.getTime()) : now.getTime();
+        TodoStore.saveCurrent({
+            ...currentData,
+            date: todayStr,
+            todos,
+            lastTaskExpansionAt
+        });
+
+        if (isDayChanged) {
+            TodoNotifier.clearPreviousDayNotifications(todos, scheduledDate);
+        }
 
         // 【描画準備】データをソート（並び替え）する
         const sortedFullData = {};
@@ -338,7 +371,7 @@ const App = {
         }
 
         // --------------------------------------------------------
-        // 7. レンダリングの実行（TodoRendererへ描画を依頼）
+        // 8. レンダリングの実行（TodoRendererへ描画を依頼）
         // --------------------------------------------------------
         TodoRenderer.renderCurrent(currentVisible, sortCurrent, viewMode, now);
         TodoRenderer.renderGrid(sortedFullData, this.days, currentDay);
