@@ -5,18 +5,18 @@
 const App = {
     // ======== 定数・状態管理 ========
     days: ['日', '月', '火', '水', '木', '金', '土'],
-    
+
     // 現在ユーザーが何を操作しているか（どの日の、どのタスクを、どんなモードで編集しているか）
     currentContext: { dayIdx: null, todoId: null, isDaily: false },
-    
+
     // 最後に画面を更新した「分」（分が変わった時だけ画面を再描画するためのキャッシュ）
     lastUpdatedMinute: "",
 
     // メインループの間隔（通常時は10秒ごと、通知が迫っている時は1秒ごとに早回しする）
-    BASE_INTERVAL: 10000,   
-    SHORT_INTERVAL: 1000,   
-    currentInterval: 10000, 
-    timerId: null,          
+    BASE_INTERVAL: 10000,
+    SHORT_INTERVAL: 1000,
+    currentInterval: 10000,
+    timerId: null,
 
     // --------------------------------------------------------
     // 1. 初期化処理 (Initialization)
@@ -26,19 +26,22 @@ const App = {
         SoundManager.initUnlock();
         EffectManager.init();
         TodoModal.init();
-        DayCopyModal.init(); 
+        DayCopyModal.init();
         NotifySettingsModal.init();
-        
+
         // ユーザー操作のイベントリスナーを登録
         this.bindEvents();
-        
+
         // アプリ起動時の「現在時刻」を記録
         const now = new Date();
         this.lastUpdatedMinute = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
-        
+
+        // 日替わり処理より前に旧バージョンのタスクの予定日を補間する
+        TodoStore.migrateScheduledDates();
+
         // 最初の画面描画を実行し、メインループ（タイマー）をスタート
         this.updateView();
-        this.scheduleNextTick(1000); 
+        this.scheduleNextTick(1000);
     },
 
     // --------------------------------------------------------
@@ -54,7 +57,7 @@ const App = {
             document.removeEventListener('click', unlockAudio);
         };
         document.addEventListener('click', unlockAudio);
-        
+
         // 各セクションの「並び替え」ラジオボタンが変更されたら即座に画面を再描画
         document.querySelectorAll('input[name="sort-current"], input[name="sort-week"], input[name="sort-daily"]').forEach(input => {
             input.onchange = () => { this.updateView(); };
@@ -78,7 +81,7 @@ const App = {
         // ヘッダーの操作類
         document.getElementById('current-view-mode').onchange = () => this.updateView(); // 未完了/完了/ゴミ箱 の切り替え
         document.getElementById('notify-setup').onclick = () => NotifySettingsModal.open(); // 設定モーダルを開く
-        
+
         // Todo編集モーダルの操作
         document.getElementById('modal-cancel').onclick = () => TodoModal.close();
         document.getElementById('modal-save').onclick = () => TaskManager.handleSave(); // 保存処理はTaskManagerへ丸投げ
@@ -94,12 +97,12 @@ const App = {
     // --------------------------------------------------------
     // 3. UI・モーダル呼び出しの窓口 (Modal Openers)
     // --------------------------------------------------------
-    
+
     // 特定の曜日データを別の曜日にコピーするモーダル
     openCopyModal(dIdx, todoId) { DayCopyModal.open(dIdx, todoId); },
 
     // 新規タスクの追加
-    addTodo(idx, isCurrent = false) { 
+    addTodo(idx, isCurrent = false) {
         // どのモード（単発か、週間か）で追加しようとしているかをContextに記録
         this.currentContext = { dayIdx: idx, todoId: null, isAdhoc: isCurrent, isDaily: false };
         if (isCurrent) {
@@ -117,12 +120,12 @@ const App = {
         this.currentContext = { dayIdx: null, todoId: null, isAdhoc: false, isDaily: true };
         TodoModal.open(null);
     },
-    
+
     // 週間タスクの編集
-    editTodo(dIdx, todoId) { 
+    editTodo(dIdx, todoId) {
         let todo = TodoStore.data[dIdx].find(t => t.id === todoId) || TodoStore.currentData.todos.find(t => t.id === todoId);
         this.currentContext = { dayIdx: dIdx, todoId: todoId, isAdhoc: !!(todo && todo.isAdhoc), isDaily: false };
-        TodoModal.open(dIdx, todoId, { isStartLocked: !!(todo && todo.isAdhoc) }); 
+        TodoModal.open(dIdx, todoId, { isStartLocked: !!(todo && todo.isAdhoc) });
     },
 
     // 日間（ルーチン）タスクの編集
@@ -169,12 +172,12 @@ const App = {
     // --------------------------------------------------------
     // 5. メインループ・システム稼働 (System Loop)
     // --------------------------------------------------------
-    
+
     // 定期的に実行される「心臓部」。時間経過の監視と通知を行う。
     tick() {
         // 通知システムに「今、通知すべきタスクはあるか？」をチェックさせる
         const reqShortInterval = TodoNotifier.check(TodoStore.currentData.todos);
-        
+
         const now = new Date();
         const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
 
@@ -207,11 +210,12 @@ const App = {
         const now = new Date();
         const currentDay = now.getDay(); // 0:日 〜 6:土
         const todayStr = now.toDateString();
-        
+        const scheduledDate = TaskDate.toKey(now);
+
         // 現在のUIの表示設定（並び順・表示モード）を取得
         const sortCurrent = document.querySelector('input[name="sort-current"]:checked').value;
         const sortWeek = document.querySelector('input[name="sort-week"]:checked').value;
-        const sortDaily = document.querySelector('input[name="sort-daily"]:checked').value; 
+        const sortDaily = document.querySelector('input[name="sort-daily"]:checked').value;
         const time = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const viewMode = document.getElementById('current-view-mode').value;
 
@@ -220,7 +224,7 @@ const App = {
             const carriedOver = TodoStore.currentData.todos.filter(t => !t.isCompleted && t.isCarryOver);
             TodoStore.currentData = {
                 date: todayStr,
-                todos: carriedOver.map(t => ({ ...t, isCompleted: false, completedTime: null, isFullCompleted: false, isDeleted: false })) 
+                todos: carriedOver.map(t => ({ ...t, isCompleted: false, completedTime: null, isFullCompleted: false, isDeleted: false }))
             };
             TodoStore.saveCurrent(TodoStore.currentData);
         }
@@ -230,7 +234,7 @@ const App = {
         TodoStore.currentData.todos.forEach(t => {
             if (!t.isCompleted && t.taskType === 'duration' && t.hasTime && t.end !== "23:59" && t.end <= time) {
                 t.isCompleted = true;
-                t.completedTime = t.end; 
+                t.completedTime = t.end;
                 isStoreChanged = true;
             }
         });
@@ -243,18 +247,19 @@ const App = {
             if (wTodo.taskType === 'duration' && wTodo.hasTime && wTodo.end <= time) return; // 既に終了時間を過ぎている
 
             // 既に「今日のリスト」にコピー済みかどうかをチェック
-            const isDuplicate = TodoStore.currentData.todos.some(cTodo => 
+            const isDuplicate = TodoStore.currentData.todos.some(cTodo =>
                 (cTodo.name === wTodo.name && cTodo.start === wTodo.start) || cTodo.fromWeeklyId === wTodo.id
             );
-            
+
             // 未展開ならコピーを作成して追加
             if (!isDuplicate) {
                 TodoStore.currentData.todos.push({
                     ...wTodo,
                     id: "current-w-" + Date.now() + Math.random().toString(36).substr(2, 5), // Current用の独自IDを付与
                     fromWeeklyId: wTodo.id,
+                    scheduledDate, // 展開されたタスクの予定日
                     isCompleted: false,
-                    endNotified: false 
+                    endNotified: false
                 });
             }
         });
@@ -272,8 +277,9 @@ const App = {
                         ...dTodo,
                         id: "current-d-" + Date.now() + Math.random().toString(36).substr(2, 5),
                         fromDailyId: dTodo.id,
+                        scheduledDate, // 展開されたタスクの予定日
                         isCompleted: false,
-                        endNotified: false 
+                        endNotified: false
                     });
                 }
             });
@@ -281,7 +287,7 @@ const App = {
             // もし「今日」のチェックが外された場合は、既に展開されていた日間タスクを今日のリストから撤去する
             TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t => !t.fromDailyId);
         }
-        
+
         TodoStore.saveCurrent(TodoStore.currentData);
 
         // 【描画準備】データをソート（並び替え）する
