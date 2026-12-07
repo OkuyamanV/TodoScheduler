@@ -144,7 +144,6 @@ const TodoModal = {
     // モーダルを開き、必要なデータをフォームにセットする
     // dIdx: 曜日インデックス, todoId: 編集対象のID (新規ならnull), options: 特殊な初期状態の設定
     open(dIdx, todoId = null, options = { startTime: null, isStartLocked: false, isRevert: false }) {
-        const modal = document.getElementById('todo-modal');
         const startBlock = document.querySelector('.time-picker-block:first-child');
 
         // 前回の時間エラーメッセージを非表示にリセット
@@ -164,7 +163,7 @@ const TodoModal = {
         document.getElementById('modal-title').textContent = isPast
             ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
             : 'Todoを設定';
-        modal.style.display = 'flex';
+        ModalManager.open('todo-modal');
 
         if (isPast) {
             document.getElementById('input-todo-name').value = currentTodo.name;
@@ -172,7 +171,7 @@ const TodoModal = {
             document.getElementById('carry-over-group').classList.remove('hidden');
             document.getElementById('input-is-carry-over').checked = !!currentTodo.isCarryOver;
             // 非表示の時間・タイプ・通知設定は読み込みも変更も行わない
-            setTimeout(() => document.getElementById('input-todo-name').focus(), 50);
+            this.focusName();
             return;
         }
 
@@ -217,13 +216,20 @@ const TodoModal = {
         document.getElementById('input-has-time').dispatchEvent(new Event('change'));
 
         // 少し遅延させてからタスク名入力欄にフォーカスを当てる（すぐに文字入力できるようにする）
+        this.focusName();
+    },
+
+    focusName() {
         setTimeout(() => {
-            document.getElementById('input-todo-name').focus();
+            // 別のモーダルが開いた場合や閉じた直後はフォーカスを奪わない
+            if (ModalManager.getTopModal()?.id === 'todo-modal') {
+                document.getElementById('input-todo-name').focus();
+            }
         }, 50);
     },
 
     close() {
-        document.getElementById('todo-modal').style.display = 'none';
+        ModalManager.close('todo-modal');
     },
 
     // --------------------------------------------------------

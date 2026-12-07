@@ -14,18 +14,133 @@
     z-index: 1000;
 }
 
+/* モーダル表示中は背景の位置・横幅を維持したままスクロールをロック */
+html.modal-scroll-locked {
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
+    html.modal-scroll-locked body {
+        position: fixed;
+        top: var(--modal-scroll-top, 0px);
+        left: var(--modal-scroll-left, 0px);
+        width: calc(100% - var(--modal-scrollbar-width, 0px));
+        overflow: hidden;
+        overscroll-behavior: none;
+    }
+
 .modal-content {
     background: white;
     padding: 24px;
     border-radius: 12px;
     width: 380px;
+    max-height: 95vh;
+    max-height: 95dvh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    overscroll-behavior: contain;
     box-shadow: 0 10px 25px rgba(0,0,0,0.2);
 }
 
-.modal-actions {
+/* 見出しと操作ボタンは縮めず、中央の内容だけスクロールする */
+.modal-header {
+    flex: 0 0 auto;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #dadce0;
+}
+
+    .modal-header h3 {
+        margin: 0;
+    }
+
+.modal-header-row {
     display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.modal-body {
+    flex: 0 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    /* フォーカスリング等がスクロール領域の端で欠けないための余白 */
+    padding: 12px 2px 2px;
+    margin-inline: -2px -18px;
+    scrollbar-gutter: stable;
+}
+
+.modal-actions {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
     gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid #dadce0;
+}
+
+/* 設定の見出し行は区切り線の直後から操作可能にする */
+#notify-settings-modal .modal-body {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+#notify-settings-modal .settings-section:last-child {
+    border-bottom: none;
+}
+
+/* 狭い画面でも既存の時刻ホイールと曜日ボタンを切り落とさない */
+@media (max-width: 420px) {
+    .modal-content {
+        padding: 16px;
+    }
+
+    #todo-modal .time-picker-container {
+        gap: 8px;
+    }
+
+    #todo-modal .time-picker-block {
+        min-width: 0;
+        flex: 1;
+    }
+
+    #todo-modal .wheel {
+        min-width: 0;
+        flex: 0 1 60px;
+    }
+}
+
+/* 縦幅が小さい端末でも中央の表示領域を確保する */
+@media (max-height: 420px) {
+    .modal-content {
+        padding: 12px 16px;
+    }
+
+    .modal-header {
+        padding-bottom: 8px;
+    }
+
+    .modal-actions {
+        padding-top: 8px;
+    }
+}
+
+/* キーボード等で極端に高さが不足する場合のみ全体スクロールに退避 */
+@media (max-height: 220px) {
+    .modal-content {
+        overflow-y: auto;
+    }
+
+    .modal-body {
+        flex-shrink: 0;
+        overflow: visible;
+    }
 }
 
 .input-group {
@@ -362,17 +477,6 @@ select {
     .toggle-switch input:disabled + .toggle-slider:before {
         box-shadow: none;
     }
-
-/* ============================
-   Todo追加・編集モーダル
-   縦幅不足時のスクロール対応
-   ============================ */
-#todo-modal .modal-content {
-    max-height: 95vh;
-    max-height: 95dvh;
-    overflow-y: auto;
-    box-sizing: border-box;
-}
 
 /* 過去のTodo：変更不可の予定日と補足メッセージ */
 #input-todo-scheduled-date:disabled {

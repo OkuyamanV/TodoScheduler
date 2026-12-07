@@ -45,8 +45,8 @@ const DayCopyModal = {
                 this.selectedDays[i] = true;
                 continue;
             }
-            
-            const hasSameTodo = TodoStore.data[i].some(t => 
+
+            const hasSameTodo = TodoStore.data[i].some(t =>
                 t.name === baseTodo.name &&
                 t.start === baseTodo.start &&
                 t.end === baseTodo.end &&
@@ -60,7 +60,7 @@ const DayCopyModal = {
             }
         }
 
-        document.getElementById('day-copy-modal').style.display = 'flex';
+        ModalManager.open('day-copy-modal');
 
         // 判定した選択状態をUI（ボタンの見た目）に反映させる
         const buttons = document.querySelectorAll('#copy-day-buttons .day-btn');
@@ -71,7 +71,7 @@ const DayCopyModal = {
     },
 
     close() {
-        document.getElementById('day-copy-modal').style.display = 'none';
+        ModalManager.close('day-copy-modal');
     },
 
     handleSave() {
@@ -84,7 +84,7 @@ const DayCopyModal = {
             const isSelected = this.selectedDays[i];
 
             // その曜日に既に同じタスクが存在するかをチェック
-            const existingTodo = TodoStore.data[i].find(t => 
+            const existingTodo = TodoStore.data[i].find(t =>
                 t.name === baseTodo.name &&
                 t.start === baseTodo.start &&
                 t.end === baseTodo.end &&
@@ -127,8 +127,8 @@ const DeleteModal = {
     // onConfirm: ユーザーが「削除」ボタンを押した時に実行されるコールバック関数
     open(infoText, onConfirm) {
         document.getElementById('delete-modal-info').textContent = infoText;
-        document.getElementById('delete-modal').style.display = 'flex';
-        
+        ModalManager.open('delete-modal');
+
         // OKボタンが押されたらコールバックを実行し、ダイアログを閉じる
         document.getElementById('delete-confirm').onclick = () => {
             onConfirm();
@@ -137,7 +137,7 @@ const DeleteModal = {
         document.getElementById('delete-cancel').onclick = () => this.close();
     },
     close() {
-        document.getElementById('delete-modal').style.display = 'none';
+        ModalManager.close('delete-modal');
     }
 };
 
@@ -149,8 +149,8 @@ const FullCompleteModal = {
     // DeleteModalとほぼ同じ構造で、表示テキストとボタンの色（クラス）が異なる
     open(infoText, onConfirm) {
         document.getElementById('full-complete-modal-info').textContent = infoText;
-        document.getElementById('full-complete-modal').style.display = 'flex';
-        
+        ModalManager.open('full-complete-modal');
+
         document.getElementById('full-complete-confirm').onclick = () => {
             onConfirm();
             this.close();
@@ -158,7 +158,7 @@ const FullCompleteModal = {
         document.getElementById('full-complete-cancel').onclick = () => this.close();
     },
     close() {
-        document.getElementById('full-complete-modal').style.display = 'none';
+        ModalManager.close('full-complete-modal');
     }
 };
 
@@ -169,8 +169,8 @@ const FullCompleteModal = {
 const AllFullCompleteModal = {
     open(infoText, onConfirm) {
         document.getElementById('all-full-complete-modal-info').textContent = infoText;
-        document.getElementById('all-full-complete-modal').style.display = 'flex';
-        
+        ModalManager.open('all-full-complete-modal');
+
         document.getElementById('all-full-complete-confirm').onclick = () => {
             onConfirm();
             this.close();
@@ -178,6 +178,6 @@ const AllFullCompleteModal = {
         document.getElementById('all-full-complete-cancel').onclick = () => this.close();
     },
     close() {
-        document.getElementById('all-full-complete-modal').style.display = 'none';
+        ModalManager.close('all-full-complete-modal');
     }
 };

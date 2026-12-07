@@ -260,11 +260,11 @@ const NotifySettingsModal = {
         this.refreshTaskSettings();
 
         // モーダルを表示
-        document.getElementById('notify-settings-modal').style.display = 'flex';
+        ModalManager.open('notify-settings-modal');
     },
 
     close() {
-        document.getElementById('notify-settings-modal').style.display = 'none';
+        ModalManager.close('notify-settings-modal');
     },
 
     // --------------------------------------------------------
