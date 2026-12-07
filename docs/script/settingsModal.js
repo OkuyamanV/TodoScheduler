@@ -4,6 +4,7 @@
          TodoStoreの notifyConfig / taskConfig と同期させる
    ============================ */
 const NotifySettingsModal = {
+    sectionStatesKey: 'settingsSectionStates', // 設定値とは独立した閲覧状態
     missedTaskDays: 1, // 設定画面上の一時値（保存するまで変更を確定しない）
     // --------------------------------------------------------
     // 1. 初期化とイベント紐付け
@@ -83,9 +84,68 @@ const NotifySettingsModal = {
         // タスク管理設定（日数の増減・表示切り替え・横スワイプ）
         this.bindTaskSettings();
 
+        // セクションの開閉状態は設定の保存・キャンセルと独立して管理
+        this.bindSettingsSections();
+
         // 保存・キャンセルボタンの紐付け
         document.getElementById('notify-cancel').onclick = () => this.close();
         document.getElementById('notify-save-btn').onclick = () => this.handleSave();
+    },
+
+    // --------------------------------------------------------
+    // 設定セクションの開閉（HTMLにセクションを追加するだけで対応）
+    // --------------------------------------------------------
+    bindSettingsSections() {
+        const buttons = Array.from(document.getElementById('notify-settings-modal')
+            .querySelectorAll('.settings-section-toggle[data-section-id]'));
+        const saved = this.loadSectionStates();
+
+        buttons.forEach(button => {
+            const key = button.dataset.sectionId;
+            const panel = document.getElementById(button.getAttribute('aria-controls'));
+            if (!panel) return;
+
+            // 初回・新規セクション・不正な保存値はいずれも閉じた状態
+            this.setSectionExpanded(button, panel,
+                Object.prototype.hasOwnProperty.call(saved, key) && saved[key] === true);
+
+            button.onclick = () => {
+                const expanded = button.getAttribute('aria-expanded') !== 'true';
+                this.setSectionExpanded(button, panel, expanded);
+                this.saveSectionStates(buttons);
+            };
+        });
+    },
+
+    setSectionExpanded(button, panel, expanded) {
+        // 閉じる際に内部にフォーカスが残っていたら見出しへ戻す
+        if (!expanded && panel.contains(document.activeElement)) button.focus();
+        button.setAttribute('aria-expanded', String(expanded));
+        panel.dataset.expanded = String(expanded);
+        // 閉じたセクションの入力項目を操作不能にする（値・disabled状態は変更しない）
+        panel.inert = !expanded;
+    },
+
+    loadSectionStates() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(this.sectionStatesKey));
+            return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+        } catch {
+            return {};
+        }
+    },
+
+    saveSectionStates(buttons) {
+        // 将来追加されたセクションや一時的に非表示のセクションの保存値も維持
+        const states = new Map(Object.entries(this.loadSectionStates()));
+        buttons.forEach(button => {
+            states.set(button.dataset.sectionId, button.getAttribute('aria-expanded') === 'true');
+        });
+        try {
+            localStorage.setItem(this.sectionStatesKey, JSON.stringify(Object.fromEntries(states)));
+        } catch {
+            // 保存できない環境でも、そのページ内の開閉操作は利用可能
+        }
     },
 
     // --------------------------------------------------------
