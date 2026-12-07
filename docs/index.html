@@ -250,138 +250,189 @@
 
     <div id="notify-settings-modal" class="modal-overlay">
         <div class="modal-content" style="width: 390px; max-height: 85vh; overflow-y: auto;">
-            <h3 style="margin-top: 0; border-bottom: 1px solid #dadce0; padding-bottom: 10px; color: #202124;">
+            <h3 style="margin: 0; border-bottom: 1px solid #dadce0; padding-bottom: 10px; color: #202124;">
                 <span class="gear-icon" style="font-size: 1.25em; vertical-align: -0.06em;">⚙</span> 設定
             </h3>
 
-            <h4 class="setting-section-title">通知設定</h4>
+            <section class="settings-section">
+                <h4 class="settings-section-heading">
+                    <button type="button" class="settings-section-toggle" data-section-id="taskManagement" id="settings-section-taskManagement-toggle" aria-expanded="false" aria-controls="settings-section-taskManagement-panel">
+                        <span class="settings-section-label">
+                            <span class="settings-section-title">タスク管理設定</span>
+                            <span class="settings-section-description">未起動日のタスクの取り扱い</span>
+                        </span>
+                        <svg class="settings-section-chevron" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <path d="M3.5 6 8 10.5 12.5 6"></path>
+                        </svg>
+                    </button>
+                </h4>
+                <div class="settings-section-panel" id="settings-section-taskManagement-panel" inert>
+                    <div class="settings-section-clip">
+                        <div class="settings-section-content">
+                            <div class="input-group" style="margin-bottom: 14px;">
+                                <div class="setting-switch-row task-setting-row">
+                                    <span class="setting-item-label" id="skip-missed-tasks-label">起動しなかった日のタスクをスキップ</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="skip-missed-tasks-toggle" aria-labelledby="skip-missed-tasks-label" aria-controls="max-missed-task-days-group" checked>
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
 
-            <div class="input-group" style="margin-bottom: 12px;">
-                <div class="setting-switch-row">
-                    <span class="setting-item-label">タスク開始時の通知</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="notify-start-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                    <select id="notify-start-sound" style="flex: 1;"></select>
-                    <button id="btn-preview-start" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-bottom: 15px;">
-                <div class="setting-switch-row">
-                    <span class="setting-item-label">タスク終了時の通知</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="notify-end-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                    <select id="notify-end-sound" style="flex: 1;"></select>
-                    <button id="btn-preview-end" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-bottom: 25px; border-bottom: 1px solid #dadce0; padding-bottom: 20px;">
-                <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                    <span class="setting-item-label">通知音量</span>
-                    <span id="notify-volume-value" style="font-size: 0.85rem; color: #5f6368; font-weight: normal;">50%</span>
-                </label>
-                <div style="display: flex; align-items: center; gap: 10px; margin-top: 5px;">
-                    <span style="font-size: 1.1rem; line-height: 1;">🔈</span>
-                    <input type="range" id="notify-volume" min="0" max="100" step="1" style="flex: 1; cursor: pointer; height: 6px;">
-                    <span style="font-size: 1.1rem; line-height: 1;">🔊</span>
-                </div>
-            </div>
-
-            <h4 class="setting-section-title">タスク完了設定</h4>
-
-            <div class="input-group" style="margin-bottom: 14px;">
-                <div class="setting-switch-row">
-                    <span class="setting-item-label">タスク完了時のエフェクト</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="complete-effect-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-bottom: 18px;">
-                <div class="setting-switch-row">
-                    <span class="setting-item-label">タスク完全完了時のエフェクト</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="full-complete-effect-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-bottom: 14px;">
-                <div class="setting-switch-row">
-                    <span class="setting-item-label">タスク完了時のサウンド</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="complete-sound-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                    <select id="complete-sound-type" style="flex: 1;"></select>
-                    <button id="btn-preview-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
-                </div>
-            </div>
-
-            <div class="input-group" style="margin-bottom: 15px;">
-                <div class="setting-switch-row">
-                    <span class="setting-item-label">タスク完全完了時のサウンド</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="full-complete-sound-toggle">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                    <select id="full-complete-sound-type" style="flex: 1;"></select>
-                    <button id="btn-preview-full-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
-                </div>
-            </div>
-
-            <h4 class="setting-section-title task-settings-section-title">タスク管理設定</h4>
-
-            <div class="input-group" style="margin-bottom: 14px;">
-                <div class="setting-switch-row task-setting-row">
-                    <span class="setting-item-label" id="skip-missed-tasks-label">起動しなかった日のタスクをスキップ</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="skip-missed-tasks-toggle" aria-labelledby="skip-missed-tasks-label" aria-controls="max-missed-task-days-group" checked>
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-            </div>
-
-            <div class="input-group hidden" id="max-missed-task-days-group" style="margin-bottom: 14px;">
-                <div class="setting-switch-row task-setting-row">
-                    <span class="setting-item-label" id="max-missed-task-days-label">未起動日のタスクを遡る日数</span>
-                    <div class="number-stepper" id="max-missed-task-days-stepper" role="group" aria-labelledby="max-missed-task-days-label">
-                        <button type="button" class="number-stepper-button" id="missed-task-days-decrease" aria-label="1日減らす" disabled>
-                            <span class="number-stepper-icon" aria-hidden="true">
-                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                                    <path d="M10.5 3.5 5.5 8 10.5 12.5"></path>
-                                </svg>
-                            </span>
-                        </button>
-                        <span class="number-stepper-value" id="missed-task-days-value" aria-live="polite" aria-atomic="true">1日</span>
-                        <button type="button" class="number-stepper-button" id="missed-task-days-increase" aria-label="1日増やす">
-                            <span class="number-stepper-icon" aria-hidden="true">
-                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false">
-                                    <path d="M5.5 3.5 10.5 8 5.5 12.5"></path>
-                                </svg>
-                            </span>
-                        </button>
+                            <div class="input-group hidden" id="max-missed-task-days-group" style="margin-bottom: 14px;">
+                                <div class="setting-switch-row task-setting-row">
+                                    <span class="setting-item-label" id="max-missed-task-days-label">未起動日のタスクを遡る日数</span>
+                                    <div class="number-stepper" id="max-missed-task-days-stepper" role="group" aria-labelledby="max-missed-task-days-label">
+                                        <button type="button" class="number-stepper-button" id="missed-task-days-decrease" aria-label="1日減らす" disabled>
+                                            <span class="number-stepper-icon" aria-hidden="true">
+                                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                                                    <path d="M10.5 3.5 5.5 8 10.5 12.5"></path>
+                                                </svg>
+                                            </span>
+                                        </button>
+                                        <span class="number-stepper-value" id="missed-task-days-value" aria-live="polite" aria-atomic="true">1日</span>
+                                        <button type="button" class="number-stepper-button" id="missed-task-days-increase" aria-label="1日増やす">
+                                            <span class="number-stepper-icon" aria-hidden="true">
+                                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" focusable="false">
+                                                    <path d="M5.5 3.5 10.5 8 5.5 12.5"></path>
+                                                </svg>
+                                            </span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="modal-actions" style="margin-top: 25px; border-top: 1px solid #dadce0; padding-top: 15px;">
+            <section class="settings-section">
+                <h4 class="settings-section-heading">
+                    <button type="button" class="settings-section-toggle" data-section-id="notification" id="settings-section-notification-toggle" aria-expanded="false" aria-controls="settings-section-notification-panel">
+                        <span class="settings-section-label">
+                            <span class="settings-section-title">通知設定</span>
+                            <span class="settings-section-description">開始・終了通知、通知音、音量</span>
+                        </span>
+                        <svg class="settings-section-chevron" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <path d="M3.5 6 8 10.5 12.5 6"></path>
+                        </svg>
+                    </button>
+                </h4>
+                <div class="settings-section-panel" id="settings-section-notification-panel" inert>
+                    <div class="settings-section-clip">
+                        <div class="settings-section-content">
+                            <div class="input-group" style="margin-bottom: 12px;">
+                                <div class="setting-switch-row">
+                                    <span class="setting-item-label">タスク開始時の通知</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="notify-start-toggle">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                                    <select id="notify-start-sound" style="flex: 1;"></select>
+                                    <button id="btn-preview-start" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                </div>
+                            </div>
+
+                            <div class="input-group" style="margin-bottom: 15px;">
+                                <div class="setting-switch-row">
+                                    <span class="setting-item-label">タスク終了時の通知</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="notify-end-toggle">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                                    <select id="notify-end-sound" style="flex: 1;"></select>
+                                    <button id="btn-preview-end" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                </div>
+                            </div>
+
+                            <div class="input-group" style="margin-bottom: 15px;">
+                                <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                                    <span class="setting-item-label">通知音量</span>
+                                    <span id="notify-volume-value" style="font-size: 0.85rem; color: #5f6368; font-weight: normal;">50%</span>
+                                </label>
+                                <div style="display: flex; align-items: center; gap: 10px; margin-top: 5px;">
+                                    <span style="font-size: 1.1rem; line-height: 1;">🔈</span>
+                                    <input type="range" id="notify-volume" min="0" max="100" step="1" style="flex: 1; cursor: pointer; height: 6px;">
+                                    <span style="font-size: 1.1rem; line-height: 1;">🔊</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-section">
+                <h4 class="settings-section-heading">
+                    <button type="button" class="settings-section-toggle" data-section-id="taskCompletion" id="settings-section-taskCompletion-toggle" aria-expanded="false" aria-controls="settings-section-taskCompletion-panel">
+                        <span class="settings-section-label">
+                            <span class="settings-section-title">タスク完了設定</span>
+                            <span class="settings-section-description">完了・完全完了時のサウンドとエフェクト</span>
+                        </span>
+                        <svg class="settings-section-chevron" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                            <path d="M3.5 6 8 10.5 12.5 6"></path>
+                        </svg>
+                    </button>
+                </h4>
+                <div class="settings-section-panel" id="settings-section-taskCompletion-panel" inert>
+                    <div class="settings-section-clip">
+                        <div class="settings-section-content">
+                            <div class="input-group" style="margin-bottom: 14px;">
+                                <div class="setting-switch-row">
+                                    <span class="setting-item-label">タスク完了時のエフェクト</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="complete-effect-toggle">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="input-group" style="margin-bottom: 18px;">
+                                <div class="setting-switch-row">
+                                    <span class="setting-item-label">タスク完全完了時のエフェクト</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="full-complete-effect-toggle">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="input-group" style="margin-bottom: 14px;">
+                                <div class="setting-switch-row">
+                                    <span class="setting-item-label">タスク完了時のサウンド</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="complete-sound-toggle">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                                    <select id="complete-sound-type" style="flex: 1;"></select>
+                                    <button id="btn-preview-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                </div>
+                            </div>
+
+                            <div class="input-group" style="margin-bottom: 15px;">
+                                <div class="setting-switch-row">
+                                    <span class="setting-item-label">タスク完全完了時のサウンド</span>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" id="full-complete-sound-toggle">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </div>
+                                <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                                    <select id="full-complete-sound-type" style="flex: 1;"></select>
+                                    <button id="btn-preview-full-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div class="modal-actions" style="margin-top: 15px;">
                 <button id="notify-cancel" class="secondary-btn">キャンセル</button>
                 <button id="notify-save-btn" class="primary-btn">保存する</button>
             </div>

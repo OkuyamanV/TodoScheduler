@@ -184,11 +184,113 @@ select {
     line-height: 1;
 }
 
-.setting-section-title {
-    margin: 20px 0 12px 0;
+/* 設定セクション：区切り線から区切り線まで見出し全体が操作領域 */
+.settings-section {
+    border-bottom: 1px solid #dadce0;
+}
+
+.settings-section-heading {
+    margin: 0;
+}
+
+.settings-section-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 76px;
+    box-sizing: border-box;
+    padding: 16px 4px;
+    border: 0;
+    background: transparent;
     color: #202124;
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 180ms ease;
+}
+
+.settings-section-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.settings-section-title {
     font-size: 1.15rem;
     font-weight: bold;
+    line-height: 1.4;
+}
+
+.settings-section-description {
+    color: #5f6368;
+    font-size: 0.8rem;
+    font-weight: normal;
+    line-height: 1.5;
+}
+
+.settings-section-chevron {
+    flex: 0 0 18px;
+    color: #5f6368;
+    transition: transform 180ms ease;
+}
+
+.settings-section-toggle[aria-expanded="true"] .settings-section-chevron {
+    transform: rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .settings-section-toggle:hover {
+        background-color: #f1f3f4;
+    }
+}
+
+.settings-section-toggle:active {
+    background-color: #e8f0fe;
+}
+
+.settings-section-toggle:focus-visible {
+    outline: 2px solid var(--primary-color, #1a73e8);
+    outline-offset: -2px;
+}
+
+/* 固定の高さを持たず、設定項目の増減や折り返しにも追従する */
+.settings-section-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition: grid-template-rows 180ms ease, visibility 0s linear 180ms;
+}
+
+    .settings-section-panel[data-expanded="true"] {
+        grid-template-rows: 1fr;
+        visibility: visible;
+        transition: grid-template-rows 180ms ease, visibility 0s;
+    }
+
+.settings-section-clip {
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.settings-section-content {
+    padding: 6px 2px 4px;
+    min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-section-toggle,
+    .settings-section-chevron,
+    .settings-section-panel,
+    .settings-section-panel[data-expanded="true"] {
+        transition: none;
+    }
 }
 
 .setting-switch-row {
@@ -292,11 +394,6 @@ select {
 /* ============================
    タスク管理設定・数値ステッパー
    ============================ */
-.task-settings-section-title {
-    border-top: 1px solid #dadce0;
-    padding-top: 20px;
-}
-
 .task-setting-row {
     gap: 12px;
 }
