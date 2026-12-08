@@ -1,0 +1,203 @@
+/* ============================
+   ToastManager: トーストの表示・消去・レイアウト管理
+   通知条件・通知履歴・通知音は呼び出し元が担当する
+   ============================ */
+const ToastManager = {
+    entries: new Set(),
+    initialized: false,
+    resizeDelay: 1500,
+    exitFallback: 500,
+    resizeTimer: null,
+    activePointers: new Set(),
+    pointerType: '',
+    nextSuffix: 0,
+
+    get container() {
+        return document.getElementById('toast-container');
+    },
+
+    get count() {
+        return this.entries.size;
+    },
+
+    countFor(group) {
+        return [...this.entries].filter(entry => entry.group === group).length;
+    },
+
+    has(id, group = "default") {
+        return [...this.entries].some(entry => entry.id === id && entry.group === group);
+    },
+
+    init() {
+        if (this.initialized) return;
+        this.initialized = true;
+
+        // マウスのホバーとタッチ操作を区別する（タッチ後の擬似ホバーは無視）
+        const trackType = event => { this.pointerType = event.pointerType; };
+        document.addEventListener('pointerover', trackType, true);
+        document.addEventListener('pointermove', trackType, true);
+        document.addEventListener('pointerdown', event => {
+            trackType(event);
+            if (this.container?.contains(event.target)) {
+                this.activePointers.add(event.pointerId);
+                this.cancelResize();
+            }
+        }, true);
+
+        const release = event => {
+            if (this.activePointers.delete(event.pointerId)) this.scheduleResize();
+        };
+        document.addEventListener('pointerup', release, true);
+        document.addEventListener('pointercancel', release, true);
+        window.addEventListener('blur', () => {
+            this.activePointers.clear();
+            this.pointerType = '';
+            this.scheduleResize();
+        });
+        window.addEventListener('resize', () => {
+            // CSS の最大幅は即時に作用し、自然幅の再計算は操作終了後に行う
+            this.scheduleResize();
+        });
+    },
+
+    show({ id, title, message, group = "default", onDismiss, onRemoved }) {
+        const container = this.container;
+        if (!container) return null;
+        this.init();
+
+        const toast = document.createElement('div');
+        // 同じ論理IDのシステム通知などが並んでも DOM ID は重複させない
+        toast.id = 'toast-' + id;
+        while (document.getElementById(toast.id)) {
+            toast.id = 'toast-' + id + '-' + (++this.nextSuffix);
+        }
+        toast.className = 'toast-item';
+        toast.setAttribute('role', 'button');
+        toast.setAttribute('tabindex', '0');
+        toast.setAttribute('aria-label', title + '：' + message + '（閉じる）');
+
+        const header = document.createElement('div');
+        header.className = 'toast-header';
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        const cross = document.createElement('span');
+        cross.className = 'toast-close';
+        cross.textContent = '×';
+        cross.setAttribute('aria-hidden', 'true');
+        header.appendChild(heading);
+        header.appendChild(cross);
+        const body = document.createElement('div');
+        body.className = 'toast-message';
+        body.textContent = message;
+        toast.appendChild(header);
+        toast.appendChild(body);
+
+        const entry = { id, group, toast, onRemoved, exiting: false, timer: null, finish: null };
+        const dismiss = () => {
+            if (entry.exiting || !this.entries.has(entry)) return;
+            if (onDismiss) onDismiss(toast);
+            else this.remove(id, { toast, group });
+        };
+        toast.onclick = dismiss;
+        toast.addEventListener('keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            if (!event.repeat) dismiss();
+        });
+
+        this.entries.add(entry);
+        container.appendChild(toast);
+
+        // 新着は必要な場合のみ拡張。押下中の幅変更は延期。
+        if (!this.activePointers.size) this.updateWidth(false);
+        this.scheduleResize();
+        return toast;
+    },
+
+    remove(id, { immediate = false, toast = null, group = "default" } = {}) {
+        const entry = [...this.entries].find(item => item.id === id && item.group === group && (!toast || item.toast === toast));
+        if (!entry) return false;
+        if (immediate) {
+            this.finishRemoval(entry);
+            return true;
+        }
+        if (entry.exiting) return false;
+
+        entry.exiting = true;
+        entry.toast.classList.add('exit');
+        // フェード中もクリック判定を残し、二重消去・背面へのクリック抜けを防ぐ
+        entry.toast.setAttribute('aria-disabled', 'true');
+        entry.finish = event => {
+            if (event.target === entry.toast && event.animationName === 'toastFadeOut') {
+                this.finishRemoval(entry);
+            }
+        };
+        entry.toast.addEventListener('animationend', entry.finish);
+        entry.timer = setTimeout(() => this.finishRemoval(entry), this.exitFallback);
+        return true;
+    },
+
+    removeWhere(predicate, group = "default") {
+        for (const entry of [...this.entries]) {
+            if (entry.group === group && predicate(entry.id)) this.finishRemoval(entry);
+        }
+    },
+
+    finishRemoval(entry) {
+        // animationend と保険タイマーの両方が発火しても、後処理は一度だけ
+        if (!this.entries.delete(entry)) return;
+        clearTimeout(entry.timer);
+        if (entry.finish) entry.toast.removeEventListener('animationend', entry.finish);
+        entry.toast.remove();
+        this.scheduleResize();
+        entry.onRemoved?.();
+    },
+
+    // --------------------------------------------------------
+    // 横幅の管理：表示中の共通幅と自然幅を分ける
+    // --------------------------------------------------------
+    cancelResize() {
+        if (this.resizeTimer !== null) clearTimeout(this.resizeTimer);
+        this.resizeTimer = null;
+    },
+
+    scheduleResize() {
+        this.cancelResize();
+        const container = this.container;
+        if (!container) return;
+        if (!this.count) {
+            container.style.width = '';
+            return;
+        }
+
+        this.resizeTimer = setTimeout(() => {
+            this.resizeTimer = null;
+            if (this.isInteracting()) {
+                // ホバー中や長押し中に縮まないよう、操作終了を待つ
+                this.scheduleResize();
+                return;
+            }
+            this.updateWidth(true);
+        }, this.resizeDelay);
+    },
+
+    isInteracting() {
+        const hover = (this.pointerType === 'mouse' || this.pointerType === 'pen') &&
+            this.container?.matches(':hover');
+        return this.activePointers.size > 0 || hover ||
+            [...this.entries].some(entry => entry.exiting);
+    },
+
+    updateWidth(allowShrink) {
+        const container = this.container;
+        if (!container || !this.count) return;
+
+        // 同じレイアウト計算内で自然幅を測り、描画前に確定幅を戻す。
+        // CSS の max-width が画面幅に応じた上限を適用する。
+        const oldWidth = container.offsetWidth;
+        container.style.width = 'max-content';
+        const naturalWidth = container.offsetWidth;
+        const width = allowShrink ? naturalWidth : Math.max(oldWidth, naturalWidth);
+        container.style.width = width + 'px';
+    }
+};

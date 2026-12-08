@@ -133,6 +133,11 @@ html.modal-scroll-locked {
         padding: 16px;
     }
 
+    .modal-body {
+        margin-inline-end: -12px;
+        padding-inline-end: 12px;
+    }
+
     #todo-modal .time-picker-container {
         gap: 8px;
     }

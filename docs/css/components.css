@@ -102,10 +102,13 @@
 
 .todo-time {
     display: grid;
-    grid-template-columns: 50px 20px 50px;
+    /* 時刻を実幅で配置し、日付と終了時刻の右端を揃える */
+    grid-template-columns: max-content 20px max-content;
     align-items: center;
     font-size: 0.85rem;
     color: #5f6368;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     justify-content: end;
 }
 
@@ -123,6 +126,19 @@
 
 .todo-time span {
     text-align: center;
+}
+
+/* 開始のみの行も、終了時刻ありの行と「～」を揃える。
+   全件開始のみの場合は既存の display: none で列ごと省略する。 */
+.todo-time .time-end:empty::before,
+.daily-todo-time .schedule-time-end:empty::before {
+    content: "00:00";
+    visibility: hidden;
+}
+
+/* 過去分の予定日は時刻と同じ右端に揃える */
+.past-date-item .todo-time {
+    grid-template-columns: max-content;
 }
 
 /* 過去分の予定日は時刻列全体を使い、三点リーダー側へ揃える */
@@ -359,7 +375,7 @@
     .todo-item,
     .daily-todo-row,
     .saved-todo {
-        --mobile-time-width: 106px;
+        --mobile-time-width: 96px;
         --mobile-menu-width: 24px;
     }
 
@@ -370,16 +386,16 @@
         .todo-item.completed-item {
             --mobile-action-width: 54px;
             display: grid;
-            grid-template-columns: var(--mobile-action-width) minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+            grid-template-columns: var(--mobile-action-width) minmax(0, 1fr) minmax(var(--mobile-time-width), max-content) var(--mobile-menu-width);
             grid-template-areas: "action name time menu";
             align-items: center;
-            gap: 6px;
-            padding: 8px;
+            gap: 6px 4px;
+            padding: 8px 6px;
         }
 
     /* 全て時間経過タイプなら、スマホでも左列と列間の余白を削除 */
     #current-list:not(:has(> .todo-item.has-action)) > .todo-item.no-action {
-        grid-template-columns: minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+        grid-template-columns: minmax(0, 1fr) minmax(var(--mobile-time-width), max-content) var(--mobile-menu-width);
         grid-template-areas: "name time menu";
     }
 
@@ -440,13 +456,20 @@
     .saved-todo > .weekly-todo-time {
         grid-area: time;
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
-        column-gap: 4px;
+        grid-template-columns: max-content 12px max-content;
+        column-gap: 2px;
         align-items: center;
-        width: var(--mobile-time-width);
+        justify-content: end;
+        justify-self: stretch;
+        width: auto;
+        min-width: var(--mobile-time-width);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
         font-size: 0.9rem;
+    }
+
+    .todo-item.past-date-item .todo-time {
+        grid-template-columns: max-content;
     }
 
     /* ～に向かって左右の時刻を揃え、同じ余白を確保 */
@@ -490,13 +513,13 @@
        日間スケジュール：タイプを1行目、その他を2行目に配置
        ================================================== */
     .daily-todo-row {
-        grid-template-columns: minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+        grid-template-columns: minmax(0, 1fr) minmax(var(--mobile-time-width), max-content) var(--mobile-menu-width);
         grid-template-areas:
             "type type type"
             "name time menu";
         align-items: center;
-        gap: 6px;
-        padding: 8px;
+        gap: 6px 4px;
+        padding: 8px 6px;
     }
 
     .daily-todo-type {
@@ -527,29 +550,36 @@
        ================================================== */
     .saved-todo {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) var(--mobile-time-width) var(--mobile-menu-width);
+        grid-template-columns: minmax(0, 1fr) minmax(var(--mobile-time-width), max-content) var(--mobile-menu-width);
         grid-template-areas: "name time menu";
         align-items: center;
-        gap: 6px;
+        gap: 6px 4px;
+        padding-inline: 6px;
     }
 
-        .saved-todo > br {
-            display: none;
-        }
+    /* 開始のみの行も終了時刻列の幅を確保（週間のPC表示には適用しない） */
+    .weekly-todo-time .schedule-time-end:empty::before {
+        content: "00:00";
+        visibility: hidden;
+    }
 
-        .saved-todo > .weekly-todo-time {
-            color: #5f6368;
-        }
+    .saved-todo > br {
+        display: none;
+    }
 
-        .saved-todo > .menu-dots {
-            grid-area: menu;
-        }
+    .saved-todo > .weekly-todo-time {
+        color: #5f6368;
+    }
 
-        /* 週間メニューはカードを基準に開く（グリッドの列を消費しない） */
-        .saved-todo > .dropdown {
-            top: calc(100% - 4px);
-            right: 8px;
-        }
+    .saved-todo > .menu-dots {
+        grid-area: menu;
+    }
+
+    /* 週間メニューはカードを基準に開く（グリッドの列を消費しない） */
+    .saved-todo > .dropdown {
+        top: calc(100% - 4px);
+        right: 8px;
+    }
 }
 
 /* ============================
@@ -596,10 +626,11 @@
     }
 
     .daily-todo-time {
-        grid-template-columns: 50px 20px 50px;
+        grid-template-columns: max-content 20px max-content;
         column-gap: 0;
         width: 120px;
-        font-variant-numeric: normal;
+        justify-content: end;
+        font-variant-numeric: tabular-nums;
     }
 
         .daily-todo-time > .schedule-time-sep {
@@ -634,7 +665,7 @@
     }
 
     #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item) .todo-time {
-        grid-template-columns: 50px 20px;
+        grid-template-columns: max-content 20px;
     }
 
     /* 日間スケジュール */
@@ -643,7 +674,7 @@
     }
 
     #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .daily-todo-time {
-        grid-template-columns: 50px 20px;
+        grid-template-columns: max-content 20px;
         width: 70px;
     }
 }
@@ -657,13 +688,13 @@
     #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item),
     #daily-list-container:not(:has(.schedule-time-end:not(:empty))) > .daily-todo-row,
     #week-grid:not(:has(.schedule-time-end:not(:empty))) .saved-todo {
-        --mobile-time-width: 59px;
+        --mobile-time-width: 54px;
     }
 
         /* 終了時間用の列を削除 */
         #current-list:not(:has(> .todo-item:not(.past-date-item) .time-end:not(:empty))) > .todo-item:not(.past-date-item) .todo-time,
         #daily-list-container:not(:has(.schedule-time-end:not(:empty))) .daily-todo-time,
         #week-grid:not(:has(.schedule-time-end:not(:empty))) .weekly-todo-time {
-            grid-template-columns: 43px 12px;
+            grid-template-columns: max-content 12px;
         }
 }

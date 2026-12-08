@@ -9,7 +9,16 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
+    width: max-content;
+    max-width: calc(100% - 40px);
+    /* トーストのない空白や、トースト同士の隙間は操作を遮らない */
+    pointer-events: none;
 }
+
+    /* 旧 min-width 280px + 左右の余白・枠線 45px を維持。狭い画面は上限に合わせる。 */
+    #toast-container:not(:empty) {
+        min-width: min(325px, calc(100% - 40px));
+    }
 
 .toast-item {
     background: white;
@@ -18,28 +27,86 @@
     padding: 15px 20px;
     border-radius: 8px;
     box-shadow: 0 4px 15px rgba(0,0,0,0.2);
-    min-width: 280px;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
     cursor: pointer;
-    transition: transform 0.3s ease-in, opacity 0.3s ease-in, margin-top 0.3s;
+    pointer-events: auto;
     animation: slideIn 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
 
-.toast-item.exit {
-    animation: slideOut 0.3s ease-in forwards !important;
-    opacity: 0;
+.toast-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
 }
 
-.toast-item:hover {
-    background: #f8f9fa;
-    transform: scale(1.02);
+    .toast-header strong {
+        min-width: 0;
+        padding-right: 10px;
+    }
+
+.toast-close {
+    flex: 0 0 32px;
+    font-size: 24px;
+    line-height: 24px;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: -5px;
+    margin-right: -10px;
+}
+
+.toast-message {
+    font-size: 0.9em;
+    margin-top: 5px;
+}
+
+.toast-item.exit {
+    /* 判定が移動して暗幕にクリックが抜けないよう、その場でフェードアウト */
+    animation: toastFadeOut 0.3s ease-in forwards !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .toast-item:not(.exit):hover {
+        background: #f8f9fa;
+    }
+}
+
+.toast-item:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 @keyframes slideIn {
-    0% { transform: translateX(100%); opacity: 0; }
-    100% { transform: translateX(0); opacity: 1; }
+    0% {
+        transform: translateX(100%);
+        opacity: 0;
+    }
+
+    100% {
+        transform: translateX(0);
+        opacity: 1;
+    }
 }
 
-@keyframes slideOut {
-    0% { transform: translateX(0); opacity: 1; }
-    100% { transform: translateX(120%); opacity: 0; }
+@keyframes toastFadeOut {
+    from {
+        opacity: 1;
+        transform: none;
+    }
+
+    to {
+        opacity: 0;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast-item, .toast-item.exit {
+        animation-duration: 1ms !important;
+    }
 }

@@ -186,9 +186,11 @@ const ModalManager = {
 
     setBackgroundInert(locked) {
         if (locked) {
-            // モーダルは body の直下に配置されている。アプリ本体のみ無効化する。
+            // モーダルと通知トーストは操作可能なまま、アプリ本体のみ無効化する。
             for (const element of document.body.children) {
-                if (element.classList.contains('modal-overlay') || element.matches('script, style, link')) continue;
+                if (element.id === 'toast-container' ||
+                    element.classList.contains('modal-overlay') ||
+                    element.matches('script, style, link')) continue;
                 this.backgroundInertStates.set(element, element.inert);
                 element.inert = true;
             }

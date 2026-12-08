@@ -13,13 +13,12 @@
     --card-bg: #ffffff;
 }
 
-body { 
-    font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', sans-serif; 
-    background-color: var(--bg-color); 
-    margin: 0; 
-    padding: 0; 
+body {
+    font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', sans-serif;
+    background-color: var(--bg-color);
+    margin: 0;
+    padding: 0;
     color: #3c4043;
-
     -webkit-user-select: none;
     user-select: none;
 }
@@ -33,29 +32,29 @@ input, select, textarea {
    Layout & Header (大改修：可変クリップ完全対応版)
    ============================ */
 header {
-    background: #fff; 
-    display: flex; 
-    justify-content: space-between; 
+    background: #fff;
+    display: flex;
+    justify-content: space-between;
     align-items: center;
-    padding: 10px 20px; 
-    box-shadow: 0 2px 5px rgba(0,0,0,0.05); 
+    padding: 10px 20px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
     margin-bottom: 20px;
     gap: 12px; /* 限界まで狭まった時のパーツ同士の衝突防止 */
 }
 
-.logo { 
-    font-size: 1.1rem; 
-    font-weight: bold; 
-    color: var(--primary-color); 
+.logo {
+    font-size: 1.1rem;
+    font-weight: bold;
+    color: var(--primary-color);
     white-space: nowrap; /* ロゴの途中の改行を完全防止 */
-    flex-shrink: 0;      /* 横幅が押し潰されるのを防止 */
+    flex-shrink: 0; /* 横幅が押し潰されるのを防止 */
 }
 
 .header-controls {
     display: flex;
     align-items: center;
     gap: 15px;
-    min-width: 0;       /* 内部の可変縮小をブラウザに許可する指定 */
+    min-width: 0; /* 内部の可変縮小をブラウザに許可する指定 */
     flex: 1;
     justify-content: flex-end;
 }
@@ -63,14 +62,14 @@ header {
 /* 縦並び(column)を撤廃し、最初から常に美しい横一列(row)をロック */
 .global-sort-label {
     font-size: 0.9rem;
-    color: #202124;      /* 上品な薄黒に統一 */
+    color: #202124; /* 上品な薄黒に統一 */
     display: flex;
     align-items: center;
     gap: 6px;
     white-space: nowrap; /* 「全体並び替え:」の文字自体の改行を完全ロック */
     min-width: 0;
     flex: 1;
-    max-width: 230px;    /* 画面が広がりすぎた時の余計な拡大防止 */
+    max-width: 230px; /* 画面が広がりすぎた時の余計な拡大防止 */
     justify-content: flex-end;
 }
 
@@ -78,7 +77,7 @@ header {
 #global-sort-select {
     width: 100%;
     max-width: 140px;
-    min-width: 85px;    /* スマホ幅で「個別設定に▼」となる限界値 */
+    min-width: 85px; /* スマホ幅で「個別設定に▼」となる限界値 */
     padding: 6px 10px;
     border-radius: 4px;
     border: 1px solid #dadce0;
@@ -93,18 +92,18 @@ header {
 /* 広い画面の時は、ゆったりと固定幅で表示させる */
 @media (min-width: 600px) {
     #global-sort-select {
-        width: 140px; 
+        width: 140px;
     }
 }
 
-main { 
-    padding: 0 20px 20px 20px; 
+main {
+    padding: 0 20px 20px 20px;
 }
 
-h2 { 
-    border-bottom: 2px solid var(--primary-color); 
-    padding-bottom: 10px; 
-    margin-top: 0; 
+h2 {
+    border-bottom: 2px solid var(--primary-color);
+    padding-bottom: 10px;
+    margin-top: 0;
 }
 
 .section-header {
@@ -117,13 +116,13 @@ h2 {
     gap: 10px;
 }
 
-.section-header h2 {
-    border-bottom: none; 
-    padding-bottom: 0;
-    margin: 0;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
+    .section-header h2 {
+        border-bottom: none;
+        padding-bottom: 0;
+        margin: 0;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
 
 /* ★移行統合：「現在のTodo」の未完了/完了切り替えUIスタイル */
 #current-view-mode {
@@ -155,20 +154,20 @@ h2 {
 /* ============================
    Sections
    ============================ */
-.current-section { 
-    background: var(--card-bg); 
-    padding: 20px; 
-    border-radius: 8px; 
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1); 
-    margin-bottom: 30px; 
+.current-section {
+    background: var(--card-bg);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    margin-bottom: 30px;
 }
 
-.schedule-section { 
-    background: var(--card-bg); 
-    padding: 20px; 
-    border-radius: 8px; 
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1); 
-    margin-bottom: 30px; 
+.schedule-section {
+    background: var(--card-bg);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    margin-bottom: 30px;
 }
 
 /* ============================
@@ -219,7 +218,7 @@ h2 {
     main {
         width: 100%;
         max-width: 100%;
-        padding: 0 10px 16px 10px;
+        padding: 0 6px 16px;
         overflow-x: hidden;
     }
 
@@ -227,7 +226,7 @@ h2 {
     .schedule-section {
         width: 100%;
         max-width: 100%;
-        padding: 16px 12px;
+        padding: 16px 8px;
         margin-bottom: 24px;
         overflow: hidden;
     }
