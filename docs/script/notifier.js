@@ -48,17 +48,13 @@ const TodoNotifier = {
 
         // 終了通知も含め、当日分以外のトーストを即座に消去する
         // システム通知（設定の確認用など）は日替わり処理の対象外
-        document.querySelectorAll('.toast-item').forEach(toast => {
-            if (!toast.id.startsWith('toast-') || toast.id === 'toast-system') return;
-            const notificationId = toast.id.slice('toast-'.length);
+        ToastManager.removeWhere(notificationId => {
+            if (notificationId === 'system') return false;
             const todoId = notificationId.startsWith('end-')
                 ? notificationId.slice('end-'.length)
                 : notificationId;
-
-            if (!todayIds.has(todoId)) {
-                toast.remove();
-            }
-        });
+            return !todayIds.has(todoId);
+        }, "todo-notification");
 
         // 残った通知の有無に合わせてタブの点滅を更新
         this.updateBlinkingState();
@@ -84,68 +80,31 @@ const TodoNotifier = {
         // 音を鳴らす（SoundManagerへの委譲）
         SoundManager.playNotifier(soundType);
 
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-
-        // トースト要素の作成
-        const toast = document.createElement('div');
-        toast.id = `toast-${todoId}`;
-        toast.className = 'toast-item';
-
-        // どこをクリックしても通知が消えるようにする
-        toast.style.cursor = 'pointer';
-        toast.onclick = () => this.dismiss(todoId);
-
-        // トースト内のHTML構造（タイトル、閉じるボタン、メッセージ）
-        toast.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items: flex-start;">
-                <strong style="padding-right: 10px;">${title}</strong>
-                <span class="close-btn" style="
-                    font-size: 24px; 
-                    line-height: 24px; 
-                    width: 32px; 
-                    height: 32px; 
-                    display: flex; 
-                    align-items: center; 
-                    justify-content: center;
-                    margin-top: -5px;
-                    margin-right: -10px;
-                ">×</span>
-            </div>
-            <div style="font-size:0.9em; margin-top:5px;">${message}</div>
-        `;
-
-        container.appendChild(toast);
-        this.updateBlinkingState(); // タブの点滅状態を更新
+        ToastManager.show({
+            id: todoId,
+            group: "todo-notification",
+            title,
+            message,
+            onDismiss: toast => this.dismiss(todoId, toast),
+            onRemoved: () => {
+                if (!ToastManager.has(todoId, "todo-notification")) this.activeNotifications.delete(todoId);
+                this.updateBlinkingState();
+            }
+        });
+        this.updateBlinkingState();
     },
 
-    // ユーザーが通知をクリック（または×ボタン）して閉じた時の処理
-    dismiss(todoId) {
-        // 終了通知以外は「ユーザーが手動で消した」というフラグを立て、復活を防ぐ
+    // ユーザーによる消去・タスクの完了時に開始通知の復活を防ぐ
+    dismiss(todoId, toast = null) {
         if (todoId !== "system" && !todoId.startsWith("end-")) {
             this.dismissedNotifications.add(todoId);
         }
-        this.removeNotification(todoId);
+        this.removeNotification(todoId, toast);
     },
 
-    // 画面からトースト要素をアニメーション付きで取り除く
-    removeNotification(todoId) {
-        const toast = document.getElementById(`toast-${todoId}`);
-
-        if (toast && !toast.classList.contains('exit')) {
-            toast.classList.add('exit'); // CSSアニメーション（フェードアウト/スライドアウト等）を開始
-
-            const onAnimationEnd = () => {
-                toast.remove();
-                this.activeNotifications.delete(todoId);
-                this.updateBlinkingState(); // すべての通知が消えたらタブ点滅を止める
-            };
-
-            // アニメーション完了後に確実にDOMから削除する
-            toast.addEventListener('animationend', onAnimationEnd, { once: true });
-            // 万が一アニメーションイベントが発火しなかった時のための安全策
-            setTimeout(onAnimationEnd, 500);
-        }
+    // 表示・アニメーションの処理は ToastManager に委譲
+    removeNotification(todoId, toast = null) {
+        ToastManager.remove(todoId, { toast, group: "todo-notification" });
     },
 
     // --------------------------------------------------------
@@ -219,7 +178,7 @@ const TodoNotifier = {
 
     // 表示されているトーストの数を確認し、点滅を開始/停止する
     updateBlinkingState() {
-        const toastCount = document.querySelectorAll('.toast-item').length;
+        const toastCount = ToastManager.countFor("todo-notification");
         if (toastCount > 0) {
             this.startBlinking();
         } else {

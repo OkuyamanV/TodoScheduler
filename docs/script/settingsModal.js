@@ -260,42 +260,48 @@ const NotifySettingsModal = {
         this.refreshTaskSettings();
 
         // モーダルを表示
-        document.getElementById('notify-settings-modal').style.display = 'flex';
+        ModalManager.open('notify-settings-modal');
+        ModalManager.captureSnapshot('notify-settings-modal', () => this.getSnapshot(), {
+            title: '設定画面を閉じますか？',
+            onSave: () => this.handleSave()
+        });
     },
 
     close() {
-        document.getElementById('notify-settings-modal').style.display = 'none';
+        ModalManager.close('notify-settings-modal');
     },
 
     // --------------------------------------------------------
-    // 3. 設定の保存処理
+    // 3. 保存対象の取得（未保存チェックと保存で共通使用）
     // --------------------------------------------------------
-    handleSave() {
-        // 画面上の全フォームから現在の入力値を取得
-        const startNotify = document.getElementById('notify-start-toggle').checked;
-        const endNotify = document.getElementById('notify-end-toggle').checked;
-        const startSound = document.getElementById('notify-start-sound').value;
-        const endSound = document.getElementById('notify-end-sound').value;
-        const volume = parseInt(document.getElementById('notify-volume').value) / 100; // 内部データ用に0.0〜1.0に戻す
+    getSnapshot() {
+        return {
+            startNotify: document.getElementById('notify-start-toggle').checked,
+            endNotify: document.getElementById('notify-end-toggle').checked,
+            startSound: document.getElementById('notify-start-sound').value,
+            endSound: document.getElementById('notify-end-sound').value,
+            volume: parseInt(document.getElementById('notify-volume').value) / 100,
+            completeEffect: document.getElementById('complete-effect-toggle').checked,
+            fullCompleteEffect: document.getElementById('full-complete-effect-toggle').checked,
+            completeSound: document.getElementById('complete-sound-toggle').checked,
+            completeSoundType: document.getElementById('complete-sound-type').value,
+            fullCompleteSound: document.getElementById('full-complete-sound-toggle').checked,
+            fullCompleteSoundType: document.getElementById('full-complete-sound-type').value,
 
-        const completeEffect = document.getElementById('complete-effect-toggle').checked;
-        const fullCompleteEffect = document.getElementById('full-complete-effect-toggle').checked;
-        const completeSound = document.getElementById('complete-sound-toggle').checked;
-        const completeSoundType = document.getElementById('complete-sound-type').value;
-        const fullCompleteSound = document.getElementById('full-complete-sound-toggle').checked;
-        const fullCompleteSoundType = document.getElementById('full-complete-sound-type').value;
-
-        // TodoStoreを通じてLocalStorageへ一括保存
-        TodoStore.saveNotifyConfig({
-            startNotify, endNotify, startSound, endSound, volume,
-            completeEffect, fullCompleteEffect, completeSound, completeSoundType, fullCompleteSound, fullCompleteSoundType
-        });
-
-        // 非表示の状態でも日数は保持し、保存ボタンを押した時だけ設定を確定
-        TodoStore.saveTaskConfig({
+            // 非表示・無効化された項目も保存対象なので比較に含める
             skipMissedTasks: document.getElementById('skip-missed-tasks-toggle').checked,
             maxMissedTaskDays: this.missedTaskDays
-        });
+        };
+    },
+
+    // --------------------------------------------------------
+    // 4. 設定の保存処理
+    // --------------------------------------------------------
+    handleSave() {
+        const { skipMissedTasks, maxMissedTaskDays, ...notifyConfig } = this.getSnapshot();
+
+        TodoStore.saveNotifyConfig(notifyConfig);
+        TodoStore.saveTaskConfig({ skipMissedTasks, maxMissedTaskDays });
 
         this.close();
         App.updateView();

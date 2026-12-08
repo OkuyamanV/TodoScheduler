@@ -4,6 +4,10 @@
          および新規作成・編集時のデータ流し込みを行う
    ============================ */
 const TodoModal = {
+    // 時刻ホイールの描画待ち中は、スクロール位置ではなく設定予定の時刻を使用する
+    pendingTimes: {},
+    isPast: false,
+
     // --------------------------------------------------------
     // 1. 初期化
     // --------------------------------------------------------
@@ -55,15 +59,28 @@ const TodoModal = {
         // 実際の表示とは別に、一時保存用として dataset（HTMLのカスタム属性）に時間を記録しておく
         document.getElementById('todo-modal').dataset[idPrefix] = timeStr;
 
+        // 前回の予約を無効化する（連続設定や表示切替に対応）
+        delete this.pendingTimes[idPrefix];
         const parentBlock = hEl.closest('.time-picker-block');
         if (parentBlock && parentBlock.classList.contains('hidden')) {
             return; // 非表示ならスクロール処理をスキップ
         }
 
         // モーダルが表示された直後は描画が追いつかないことがあるため、少し遅延させてからスクロールさせる
+        const pending = { time: timeStr };
+        this.pendingTimes[idPrefix] = pending;
         setTimeout(() => {
+            // 古い予約や、閉じたモーダルへのスクロールを行わない
+            if (this.pendingTimes[idPrefix] !== pending) return;
+            if (!ModalManager.isOpen('todo-modal') ||
+                parentBlock?.classList.contains('hidden')) {
+                delete this.pendingTimes[idPrefix];
+                return;
+            }
+
             hEl.scrollTo({ top: h * 40, behavior: 'auto' });
             mEl.scrollTo({ top: m * 40, behavior: 'auto' });
+            delete this.pendingTimes[idPrefix];
 
             // スクロール後にハイライト用のクラスを付与させるためのイベント発火
             setTimeout(() => {
@@ -75,6 +92,9 @@ const TodoModal = {
 
     // 現在ホイールで選択されている時間を "HH:MM" 形式で取得する
     getTime(idPrefix) {
+        const pending = this.pendingTimes[idPrefix];
+        if (pending) return pending.time;
+
         const hEl = document.getElementById(`${idPrefix}-hour`);
         const parentBlock = hEl.closest('.time-picker-block');
 
@@ -144,7 +164,8 @@ const TodoModal = {
     // モーダルを開き、必要なデータをフォームにセットする
     // dIdx: 曜日インデックス, todoId: 編集対象のID (新規ならnull), options: 特殊な初期状態の設定
     open(dIdx, todoId = null, options = { startTime: null, isStartLocked: false, isRevert: false }) {
-        const modal = document.getElementById('todo-modal');
+        // 前回開いたときの非同期処理を無効化する
+        this.pendingTimes = {};
         const startBlock = document.querySelector('.time-picker-block:first-child');
 
         // 前回の時間エラーメッセージを非表示にリセット
@@ -156,6 +177,10 @@ const TodoModal = {
             ? TodoStore.currentData.todos.find(t => t.id === todoId) : null;
         const isPast = currentTodo && TaskDate.isValidKey(currentTodo.scheduledDate) &&
             currentTodo.scheduledDate !== TaskDate.toKey();
+        this.isPast = !!isPast;
+        const screenName = options.isRevert
+            ? (isPast ? '過去のTodoを未完了に戻す画面' : 'Todoを未完了に戻す画面')
+            : (isPast ? '過去のTodo編集画面' : (todoId ? 'Todo編集画面' : 'Todo追加画面'));
 
         // 前回開いたモーダルの状態を引き継がず、対象ごとに表示項目を切り替える
         timeGroups.forEach(id => document.getElementById(id).classList.toggle('hidden', !!isPast));
@@ -164,7 +189,7 @@ const TodoModal = {
         document.getElementById('modal-title').textContent = isPast
             ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
             : 'Todoを設定';
-        modal.style.display = 'flex';
+        ModalManager.open('todo-modal');
 
         if (isPast) {
             document.getElementById('input-todo-name').value = currentTodo.name;
@@ -172,7 +197,8 @@ const TodoModal = {
             document.getElementById('carry-over-group').classList.remove('hidden');
             document.getElementById('input-is-carry-over').checked = !!currentTodo.isCarryOver;
             // 非表示の時間・タイプ・通知設定は読み込みも変更も行わない
-            setTimeout(() => document.getElementById('input-todo-name').focus(), 50);
+            this.captureSnapshot(screenName);
+            this.focusName();
             return;
         }
 
@@ -216,18 +242,59 @@ const TodoModal = {
         // セットされた値に基づいて、フォームの連動処理（非表示など）を発火させる
         document.getElementById('input-has-time').dispatchEvent(new Event('change'));
 
+        // フォームの連動処理完了後に初期状態を記録する。
+        // getTime は描画待ちの間も正しい設定予定時刻を返す。
+        this.captureSnapshot(screenName);
+
         // 少し遅延させてからタスク名入力欄にフォーカスを当てる（すぐに文字入力できるようにする）
+        this.focusName();
+    },
+
+    focusName() {
         setTimeout(() => {
-            document.getElementById('input-todo-name').focus();
+            // 別のモーダルが開いた場合や閉じた直後はフォーカスを奪わない
+            if (ModalManager.getTopModal()?.id === 'todo-modal') {
+                document.getElementById('input-todo-name').focus();
+            }
         }, 50);
     },
 
     close() {
-        document.getElementById('todo-modal').style.display = 'none';
+        ModalManager.close('todo-modal');
     },
 
     // --------------------------------------------------------
-    // 5. ユーティリティ
+    // 5. 未保存の変更内容の検出
+    // --------------------------------------------------------
+    captureSnapshot(screenName) {
+        ModalManager.captureSnapshot('todo-modal', () => this.getSnapshot(), {
+            title: `${screenName}を閉じますか？`,
+            onSave: () => TaskManager.handleSave()
+        });
+    },
+
+    getSnapshot() {
+        const name = document.getElementById('input-todo-name').value;
+        const isCarryOver = document.getElementById('input-is-carry-over').checked;
+
+        // 過去のTodoでは名前・持ち越しだけが編集対象
+        if (this.isPast) return { name, isCarryOver };
+
+        const hasTime = document.getElementById('input-has-time').value === 'true';
+        return {
+            name,
+            start: this.getTime('start'),
+            // TaskManager.handleSave と同じ正規化（開始のみなら終了は固定値）
+            end: hasTime ? this.getTime('end') : '23:59',
+            hasTime,
+            taskType: document.getElementById('input-task-type').value,
+            isCarryOver,
+            notifyOverride: document.getElementById('input-notify-override').value
+        };
+    },
+
+    // --------------------------------------------------------
+    // 6. ユーティリティ
     // --------------------------------------------------------
 
     // "HH:MM" 形式の文字列を受け取り、1時間後の時間を文字列で返す
