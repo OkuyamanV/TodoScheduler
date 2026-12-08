@@ -469,6 +469,26 @@
         </div>
     </div>
 
+    <!-- 未保存の変更を閉じる際の共通確認 -->
+    <div id="save-confirm-modal" class="modal-overlay" aria-describedby="save-confirm-message">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="save-confirm-title">変更を保存しますか？</h3>
+            </div>
+
+            <div class="modal-body" id="save-confirm-message">
+                <p>保存されていない変更があります。</p>
+                <p>変更内容を保存して閉じますか？</p>
+            </div>
+
+            <div class="modal-actions save-confirm-actions">
+                <button type="button" id="save-confirm-save" class="primary-btn">保存して閉じる</button>
+                <button type="button" id="save-confirm-cancel" class="secondary-btn">キャンセル</button>
+                <button type="button" id="save-confirm-discard" class="secondary-btn">保存せずに閉じる</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toast-container"></div>
 
     <script src="script/store.js"></script>

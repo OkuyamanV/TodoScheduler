@@ -7,11 +7,29 @@ const ModalManager = {
     scrollState: null,
     backgroundInertStates: new Map(),
     baseZIndex: 1000,
+    initialized: false,
+    backdropPress: null,
+    backdropMoveLimit: 10, // CSS px：タップ時のごく小さな指の移動は許容
+
+    // --------------------------------------------------------
+    // 0. 共通イベントの登録（初回の open 時に一度だけ実行）
+    // --------------------------------------------------------
+    init() {
+        if (this.initialized) return;
+        this.initialized = true;
+
+        document.addEventListener('pointerdown', event => this.onBackdropPointerDown(event), true);
+        document.addEventListener('pointermove', event => this.onBackdropPointerMove(event), true);
+        document.addEventListener('pointerup', event => this.onBackdropPointerUp(event), true);
+        document.addEventListener('pointercancel', () => { this.backdropPress = null; }, true);
+        document.addEventListener('click', event => this.onBackdropClick(event), true);
+        document.addEventListener('keydown', event => this.onKeyDown(event));
+    },
 
     // --------------------------------------------------------
     // 1. 開閉処理
     // --------------------------------------------------------
-    open(id) {
+    open(id, { onClose = null } = {}) {
         const modal = document.getElementById(id);
         if (!modal || !modal.classList.contains('modal-overlay')) return false;
 
@@ -19,6 +37,7 @@ const ModalManager = {
         const existingIndex = this.stack.findIndex(entry => entry.modal === modal);
         if (existingIndex !== -1) return existingIndex === this.stack.length - 1;
 
+        this.init();
         const returnFocus = document.activeElement;
 
         // 最初のモーダルを表示する前のスクロール位置を保存する
@@ -28,7 +47,7 @@ const ModalManager = {
         }
 
         modal.style.display = 'flex';
-        this.stack.push({ modal, returnFocus });
+        this.stack.push({ modal, returnFocus, onClose });
         this.syncLayers();
 
         // フォーム初期化・入力欄へのフォーカスは各モーダルで行う
@@ -37,6 +56,35 @@ const ModalManager = {
         return true;
     },
 
+    // ユーザーからの閉じる要求。変更がある場合のみ確認する。
+    requestClose(id = this.getTopModal()?.id) {
+        const top = this.getTopModal();
+        if (!top || top.id !== id) return false;
+
+        const entry = this.stack[this.stack.length - 1];
+        const confirmation = entry.closeConfirmation;
+
+        if (confirmation && this.hasUnsavedChanges(id)) {
+            // 確認が閉じた後も、同じ編集セッションが残っている場合だけ実行する
+            const isOriginalTop = () => this.stack[this.stack.length - 1] === entry;
+            SaveConfirmModal.open({
+                title: confirmation.title,
+                onSave: () => {
+                    if (isOriginalTop()) confirmation.onSave();
+                },
+                onDiscard: () => {
+                    if (isOriginalTop()) this.close(id);
+                }
+            });
+
+            // 編集画面はまだ閉じていない
+            return false;
+        }
+
+        return this.close(id);
+    },
+
+    // 閉じることが確定している場合（保存成功後など）
     close(id) {
         const index = this.stack.findIndex(entry => entry.modal.id === id);
         if (index === -1) return false;
@@ -49,6 +97,7 @@ const ModalManager = {
         modal.style.removeProperty('z-index');
         modal.inert = false;
         modal.removeAttribute('aria-modal');
+        entry.onClose?.();
 
         // 背面から閉じた場合、後続モーダルのフォーカス復帰先も更新する
         this.stack.forEach(other => {
@@ -78,7 +127,30 @@ const ModalManager = {
     },
 
     // --------------------------------------------------------
-    // 2. 表示順・操作状態
+    // 2. 未保存の変更内容の検出
+    // --------------------------------------------------------
+
+    // 入力欄の初期化完了後に呼ぶ。各モーダルは固定順のJSON互換データを返す。
+    captureSnapshot(id, getSnapshot, closeConfirmation = null) {
+        const entry = this.stack.find(item => item.modal.id === id);
+        if (!entry || typeof getSnapshot !== 'function') return false;
+
+        // シリアライズして記録し、配列等の参照による意図しない変更を防ぐ
+        entry.initialSnapshot = JSON.stringify(getSnapshot());
+        entry.getSnapshot = getSnapshot;
+        entry.closeConfirmation = closeConfirmation;
+        return true;
+    },
+
+    hasUnsavedChanges(id = this.getTopModal()?.id) {
+        const entry = this.stack.find(item => item.modal.id === id);
+        if (!entry?.getSnapshot) return false;
+
+        return JSON.stringify(entry.getSnapshot()) !== entry.initialSnapshot;
+    },
+
+    // --------------------------------------------------------
+    // 3. 表示順・操作状態
     // --------------------------------------------------------
     getTopModal() {
         return this.stack[this.stack.length - 1]?.modal ?? null;
@@ -89,6 +161,8 @@ const ModalManager = {
     },
 
     syncLayers() {
+        // 表示順が変わったら、変更前のポインター操作を無効にする
+        this.backdropPress = null;
         const top = this.getTopModal();
         this.stack.forEach(({ modal }, index) => {
             // 上の暗幕が下のモーダルを自然に暗くする
@@ -128,7 +202,77 @@ const ModalManager = {
     },
 
     // --------------------------------------------------------
-    // 3. 背面スクロールのロック・解除（Step2の処理を維持）
+    // 4. 範囲外クリック・タップと Esc キー
+    // --------------------------------------------------------
+    onBackdropPointerDown(event) {
+        this.backdropPress = null;
+        const top = this.getTopModal();
+
+        // 暗幕そのものを押した場合のみ。右クリック・複数指は対象外。
+        if (!top || event.target !== top || !event.isPrimary || event.button !== 0) return;
+
+        this.backdropPress = {
+            modal: top,
+            pointerId: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            released: false
+        };
+    },
+
+    onBackdropPointerMove(event) {
+        const press = this.backdropPress;
+        if (!press || press.pointerId !== event.pointerId || press.released) return;
+        if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > this.backdropMoveLimit) {
+            this.backdropPress = null;
+        }
+    },
+
+    onBackdropPointerUp(event) {
+        const press = this.backdropPress;
+        if (!press || press.pointerId !== event.pointerId) return;
+
+        // タッチの暗黙ポインターキャプチャを考慮し、実際の指の位置も確認する
+        if (press.modal !== this.getTopModal() ||
+            event.target !== press.modal ||
+            document.elementFromPoint(event.clientX, event.clientY) !== press.modal ||
+            Math.hypot(event.clientX - press.x, event.clientY - press.y) > this.backdropMoveLimit) {
+            this.backdropPress = null;
+            return;
+        }
+        press.released = true;
+    },
+
+    onBackdropClick(event) {
+        const press = this.backdropPress;
+        this.backdropPress = null;
+
+        // 押し始め・離した位置・click がすべて同じ最前面の暗幕の場合だけ閉じる。
+        // pointerup ではなく click で閉じることで背面への誤クリックを防ぐ。
+        if (!press?.released || event.detail === 0 || event.button !== 0 ||
+            press.modal !== this.getTopModal() || event.target !== press.modal) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        this.requestClose(press.modal.id);
+    },
+
+    onKeyDown(event) {
+        if (event.key !== 'Escape' || event.defaultPrevented ||
+            event.isComposing || event.keyCode === 229) return;
+        const top = this.getTopModal();
+        if (!top) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+        // 長押しで複数のモーダルが連続して閉じるのを防ぐ
+        if (event.repeat) return;
+
+        this.requestClose(top.id);
+    },
+
+    // --------------------------------------------------------
+    // 5. 背面スクロールのロック・解除（Step2の処理を維持）
     // --------------------------------------------------------
     lockBackground() {
         if (this.scrollState !== null) return;

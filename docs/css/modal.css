@@ -85,6 +85,38 @@ html.modal-scroll-locked {
     border-top: 1px solid #dadce0;
 }
 
+/* 未保存の変更：共通確認モーダル */
+#save-confirm-modal .modal-content {
+    width: 398px;
+    max-width: calc(100% - 24px);
+}
+
+#save-confirm-modal .modal-body p {
+    margin: 0 0 8px;
+    line-height: 1.6;
+}
+
+    #save-confirm-modal .modal-body p:last-child {
+        margin-bottom: 12px;
+    }
+
+#save-confirm-modal .save-confirm-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#save-confirm-save {
+    grid-column: 1 / -1;
+}
+
+#save-confirm-modal .save-confirm-actions button {
+    min-width: 0;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding-inline: 8px;
+}
+
 /* 設定の見出し行は区切り線の直後から操作可能にする */
 #notify-settings-modal .modal-body {
     padding-top: 0;

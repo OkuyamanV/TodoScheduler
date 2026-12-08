@@ -68,6 +68,15 @@ const DayCopyModal = {
             const idx = parseInt(btn.dataset.idx);
             btn.classList.toggle('active', this.selectedDays[idx]);
         });
+
+        ModalManager.captureSnapshot('day-copy-modal', () => this.getSnapshot(), {
+            title: '出現曜日の設定画面を閉じますか？',
+            onSave: () => this.handleSave()
+        });
+    },
+
+    getSnapshot() {
+        return [...this.selectedDays];
     },
 
     close() {
@@ -134,7 +143,7 @@ const DeleteModal = {
             onConfirm();
             this.close();
         };
-        document.getElementById('delete-cancel').onclick = () => this.close();
+        document.getElementById('delete-cancel').onclick = () => ModalManager.requestClose('delete-modal');
     },
     close() {
         ModalManager.close('delete-modal');
@@ -155,7 +164,7 @@ const FullCompleteModal = {
             onConfirm();
             this.close();
         };
-        document.getElementById('full-complete-cancel').onclick = () => this.close();
+        document.getElementById('full-complete-cancel').onclick = () => ModalManager.requestClose('full-complete-modal');
     },
     close() {
         ModalManager.close('full-complete-modal');
@@ -175,9 +184,55 @@ const AllFullCompleteModal = {
             onConfirm();
             this.close();
         };
-        document.getElementById('all-full-complete-cancel').onclick = () => this.close();
+        document.getElementById('all-full-complete-cancel').onclick = () => ModalManager.requestClose('all-full-complete-modal');
     },
     close() {
         ModalManager.close('all-full-complete-modal');
+    }
+};
+
+/* --------------------------------------------------------
+   SaveConfirmModal: 未保存の変更がある場合の共通確認モーダル
+   保存・破棄・編集継続の選択のみを担当し、各画面の保存処理は知らない
+   -------------------------------------------------------- */
+const SaveConfirmModal = {
+    id: 'save-confirm-modal',
+
+    open({ title, onSave, onDiscard }) {
+        if (ModalManager.isOpen(this.id)) return false;
+
+        const cancel = document.getElementById('save-confirm-cancel');
+        const discard = document.getElementById('save-confirm-discard');
+        const save = document.getElementById('save-confirm-save');
+        document.getElementById('save-confirm-title').textContent = title;
+
+        let handled = false;
+        const cleanup = () => {
+            handled = true;
+            cancel.onclick = null;
+            discard.onclick = null;
+            save.onclick = null;
+        };
+
+        if (!ModalManager.open(this.id, { onClose: cleanup })) return false;
+
+        const choose = action => {
+            // 二重実行や、過去の確認画面に残ったコールバックの実行を防ぐ
+            if (handled || ModalManager.getTopModal()?.id !== this.id) return;
+            handled = true;
+
+            // 確認画面だけ先に閉じ、既存の保存処理へ委譲する。
+            // バリデーション失敗時は元の編集画面が残る。
+            ModalManager.close(this.id);
+            action?.();
+        };
+
+        cancel.onclick = () => choose();
+        discard.onclick = () => choose(onDiscard);
+        save.onclick = () => choose(onSave);
+
+        // キーボードからの誤確定を避け、初期フォーカスは編集継続側にする
+        cancel.focus({ preventScroll: true });
+        return true;
     }
 };
