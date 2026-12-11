@@ -14,7 +14,10 @@ const SoundManager = {
     queue: [],
     active: null,
     pendingPreview: null,
-    unlockPromise: null,
+    UNLOCK_ATTEMPT_TIMEOUT_MS: 3_000,
+    unlockAttempt: null,
+    audioStateListeners: new Set(),
+    lastPublishedAudioState: 'uninitialized',
     initialized: false,
 
     init() {
@@ -23,23 +26,19 @@ const SoundManager = {
         const Context = window.AudioContext || window.webkitAudioContext;
         if (!Context) {
             console.warn('Web Audio APIに対応していません。');
+            this._publishAudioState();
             return Promise.resolve();
         }
         try {
             this.ctx = new Context();
         } catch (error) {
             console.warn('AudioContextの初期化に失敗しました。', error);
+            this._publishAudioState();
             return Promise.resolve();
         }
         this.initUnlock();
-        this.ctx.addEventListener('statechange', () => {
-            if (this.isAudioUnlocked) this._drain();
-            else if (this.ctx.state === 'closed') {
-                this.queue = [];
-                this.pendingPreview = null;
-                this._stopActive();
-            }
-        });
+        this.ctx.addEventListener('statechange', () => this._handleAudioStateChange());
+        this._publishAudioState();
         return this.preload();
     },
 
@@ -63,49 +62,129 @@ const SoundManager = {
         return this.loading;
     },
 
-    // ブラウザの音声再生制限をユーザー操作で解除する。
-    // 一度失敗しても、次の操作で再試行できる。
-    initUnlock() {
-        const unlock = () => {
-            if (!this.ctx || this.ctx.state === 'running' || this.ctx.state === 'closed') return;
-            this._resume();
-        };
-        window.addEventListener('click', unlock, { capture: true });
-        window.addEventListener('pointerup', unlock, { capture: true });
-        window.addEventListener('keydown', unlock, { capture: true });
-    },
+    // --------------------------------------------------------
+    // 再生制限解除と再生可能状態の管理
+    // --------------------------------------------------------
 
-    _resume() {
-        if (!this.ctx) return Promise.resolve(false);
-        if (this.ctx.state === 'running') return Promise.resolve(true);
-        if (this.ctx.state === 'closed') return Promise.resolve(false);
-        // ユーザー操作のイベント内で直接resumeを呼ぶ。
-        let pending;
-        try {
-            pending = this.ctx.resume().then(() => this.ctx.state === 'running', error => {
-                console.warn('音声再生制限の解除に失敗しました。', error);
-                return false;
-            });
-        } catch (error) {
-            console.warn('音声再生制限の解除に失敗しました。', error);
-            return Promise.resolve(false);
-        }
-        this.unlockPromise = pending;
-        pending.then(ok => {
-            if (ok) this._drain();
-            if (this.unlockPromise !== pending) return;
-            this.unlockPromise = null;
-            if (!ok) {
-                // 解除に失敗した操作を次のクリックまで持ち越さない。
-                this.queue = this.queue.filter(item => !item.waitingForUnlock);
-                this.pendingPreview = null;
-            }
-        });
-        return pending;
+    // ブラウザのユーザー操作の中で同期的に resume() を呼べるようにする。
+    initUnlock() {
+        const unlock = event => {
+            if (event?.isTrusted === false) return;
+            // Escapeやキーリピートで解除を試し続けない。
+            if (event?.type === 'keydown' && (event.repeat || event.key === 'Escape')) return;
+            // マウスは押下時、タッチ・ペンは離した時に解除を試みる。
+            if (event?.type === 'pointerdown' && event.pointerType !== 'mouse') return;
+            this.unlock();
+        };
+        window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+        window.addEventListener('pointerup', unlock, { capture: true, passive: true });
+        window.addEventListener('click', unlock, { capture: true });
+        window.addEventListener('keydown', unlock, { capture: true });
     },
 
     get isAudioUnlocked() {
         return this.ctx?.state === 'running';
+    },
+
+    get unlockPromise() {
+        return this.unlockAttempt?.promise ?? null;
+    },
+
+    // UI側はこの状態を参照するだけでよい。操作の実行とは分離する。
+    get audioState() {
+        if (!this.initialized) return 'uninitialized';
+        if (!this.ctx || this.ctx.state === 'closed') return 'unavailable';
+        if (this.isAudioUnlocked) return 'ready';
+        if (this.unlockAttempt) return 'unlocking';
+        if (this.ctx.state === 'interrupted') return 'interrupted';
+        return 'locked';
+    },
+
+    // 現在の状態を直ちに通知し、以後は変化時のみ通知する。
+    // 戻り値は購読解除用の関数（次のStepの警告UIで使用する）。
+    subscribeAudioState(listener) {
+        this.audioStateListeners.add(listener);
+        this._notifyAudioStateListener(listener, this.audioState);
+        return () => this.audioStateListeners.delete(listener);
+    },
+
+    _notifyAudioStateListener(listener, state) {
+        try { listener(state); }
+        catch (error) { console.warn('サウンド状態の通知に失敗しました。', error); }
+    },
+
+    _publishAudioState() {
+        const state = this.audioState;
+        if (this.lastPublishedAudioState === state) return;
+        this.lastPublishedAudioState = state;
+        for (const listener of [...this.audioStateListeners]) {
+            this._notifyAudioStateListener(listener, state);
+        }
+    },
+
+    _handleAudioStateChange() {
+        if (this.isAudioUnlocked) {
+            // resume() のPromiseより先に再開イベントが来る場合もある。
+            if (this.unlockAttempt) this._finishUnlock(this.unlockAttempt);
+            else {
+                this._publishAudioState();
+                this._drain();
+            }
+        } else if (this.ctx.state === 'closed') {
+            this.queue = [];
+            this.pendingPreview = null;
+            this._stopActive();
+            if (this.unlockAttempt) this._finishUnlock(this.unlockAttempt);
+            else this._publishAudioState();
+        } else {
+            this._publishAudioState();
+        }
+    },
+
+    // 同じ操作で pointerup と click が発生しても、解除要求を重複させない。
+    // 必ずユーザー操作のイベント内から呼ぶ（待機や fetch を挟まない）。
+    unlock() {
+        if (this.isAudioUnlocked) return Promise.resolve(true);
+        if (!this.ctx || this.ctx.state === 'closed') return Promise.resolve(false);
+        if (this.unlockAttempt) return this.unlockAttempt.promise;
+
+        let resolve;
+        const promise = new Promise(r => { resolve = r; });
+        const attempt = { promise, resolve, timer: null };
+        this.unlockAttempt = attempt;
+        attempt.timer = setTimeout(() => {
+            // ブラウザがresume()を保留したままでも、次の操作で再試行できるようにする。
+            this._finishUnlock(attempt);
+        }, this.UNLOCK_ATTEMPT_TIMEOUT_MS);
+
+        this._publishAudioState();
+        try {
+            this.ctx.resume().then(
+                () => this._finishUnlock(attempt),
+                error => this._finishUnlock(attempt, error)
+            );
+        } catch (error) {
+            this._finishUnlock(attempt, error);
+        }
+        return promise;
+    },
+
+    _finishUnlock(attempt, error = null) {
+        // タイムアウト・再試行後に、古いPromiseが完了しても状態を上書きしない。
+        if (this.unlockAttempt !== attempt) return;
+        clearTimeout(attempt.timer);
+        this.unlockAttempt = null;
+        // 失敗通知が来た時点ですでに再生可能なら、成功として扱う。
+        const ok = this.isAudioUnlocked;
+        if (!ok) {
+            if (error) console.warn('音声再生制限の解除に失敗しました。', error);
+            // 解除に失敗した操作を次のクリックまで持ち越さない。
+            this.queue = this.queue.filter(item => !item.waitingForUnlock);
+            this.pendingPreview = null;
+        }
+        this._publishAudioState();
+        if (ok) this._drain();
+        attempt.resolve(ok);
     },
 
 

@@ -223,6 +223,7 @@ const NotifySettingsModal = {
         const config = TodoStore.notifyConfig;
 
         // フォーム要素に現在の設定値をセットしていく
+        document.getElementById('notify-toast-toggle').checked = config.showToast;
         document.getElementById('notify-start-toggle').checked = config.startNotify;
         document.getElementById('notify-end-toggle').checked = config.endNotify;
         document.getElementById('notify-start-sound').value = config.startSound || SoundSettings.defaults.startSound;
@@ -273,6 +274,7 @@ const NotifySettingsModal = {
     // --------------------------------------------------------
     getSnapshot() {
         return {
+            showToast: document.getElementById('notify-toast-toggle').checked,
             startNotify: document.getElementById('notify-start-toggle').checked,
             endNotify: document.getElementById('notify-end-toggle').checked,
             startSound: document.getElementById('notify-start-sound').value,
@@ -297,7 +299,9 @@ const NotifySettingsModal = {
     handleSave() {
         const { skipMissedTasks, maxMissedTaskDays, ...notifyConfig } = this.getSnapshot();
 
+        const previousToastEnabled = TodoNotifier.isToastEnabled();
         TodoStore.saveNotifyConfig(notifyConfig);
+        TodoNotifier.applyToastSetting(previousToastEnabled);
         TodoStore.saveTaskConfig({ skipMissedTasks, maxMissedTaskDays });
 
         this.close();

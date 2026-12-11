@@ -37,7 +37,6 @@ const TaskManager = {
                 TodoStore.saveCurrent(TodoStore.currentData);
                 TodoModal.close();
                 App.updateView(now);
-                App.scheduleNextTick(0);
                 return;
             }
         }
@@ -85,8 +84,7 @@ const TaskManager = {
             }
             TodoStore.saveCurrent(TodoStore.currentData);
             TodoModal.close();
-            App.updateView();
-            App.scheduleNextTick(0);
+            App.updateView(now);
             return; // ここで処理完了
         }
 
@@ -118,8 +116,7 @@ const TaskManager = {
             TodoStore.saveCurrent(TodoStore.currentData);
             if (typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(targetId);
             TodoModal.close();
-            App.updateView();
-            App.scheduleNextTick(0);
+            App.updateView(now);
             return;
         }
 
@@ -242,8 +239,7 @@ const TaskManager = {
         // 4. 保存後の事後処理（通知リセット、モーダルを閉じる、再描画）
         if (typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(targetId);
         TodoModal.close();
-        App.updateView();
-        App.scheduleNextTick(0);
+        App.updateView(now);
     },
 
     // --------------------------------------------------------
@@ -363,6 +359,8 @@ const TaskManager = {
             // isFullCompletedフラグを立てることで、どのタブ（未完了/完了/ゴミ箱）からも非表示になる
             todo.isFullCompleted = true;
             TodoStore.saveCurrent(TodoStore.currentData);
+            // 自動完了したTodoにも終了通知が残るため、完全完了時に消去する。
+            TodoNotifier.dismiss('end-' + todo.id);
 
             // 豪華なエフェクトとサウンドの再生
             const config = TodoStore.notifyConfig;
@@ -396,6 +394,7 @@ const TaskManager = {
                 todo.isFullCompleted = true;
             });
             TodoStore.saveCurrent(TodoStore.currentData);
+            completedTodos.forEach(todo => TodoNotifier.dismiss('end-' + todo.id));
 
             // エフェクトとサウンドの再生（一括なので1回だけ鳴らす）
             const config = TodoStore.notifyConfig;

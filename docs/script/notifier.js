@@ -1,87 +1,120 @@
 /* ============================
-   TodoNotifier: トースト通知およびブラウザタブ点滅の制御
-   目的: 開始/終了時刻に応じたトースト（ポップアップ）通知の生成と消去、
-         およびユーザーが通知に気づきやすいようにタブのタイトルを点滅させる
+   TodoNotifier: 通知判定・通知履歴・未確認状態の管理
+   目的: 通知の発生と確認状態を管理し、表示・サウンドの処理を各 Manager に委譲する
    ============================ */
 const TodoNotifier = {
     // --------------------------------------------------------
     // 1. 状態管理（State Management）
     // --------------------------------------------------------
 
-    // 現在画面に表示されている「開始」通知のタスクIDの集合
-    activeNotifications: new Set(),
+    // 通知済みの開始通知（トーストの表示状態とは無関係、ページ更新時に初期化）
+    // 終了通知の履歴は従来通り Todo の endNotified で管理・保存する。
+    notifiedStartIds: new Set(),
 
-    // ユーザーが手動で閉じた（×を押した）「開始」通知のタスクIDの集合
-    // ※これがないと、メインループが回るたびに消した通知が何度も復活してしまいます
-    dismissedNotifications: new Set(),
+    // 未確認の通知ID（開始・終了・システム）。タブ点滅の判定に使用する。
+    unreadNotificationIds: new Set(),
 
     // タブ点滅用の元のページタイトルと、点滅用タイマーID
     originalTitle: document.title,
     blinkInterval: null,
+    initialized: false,
+
+    init() {
+        if (this.initialized) return;
+        this.initialized = true;
+
+        // 非表示時は次のユーザー操作で未確認状態を解除。
+        // キャプチャ段階で処理し、その操作自体で新たに発生する通知は確認済みにしない。
+        const acknowledge = event => {
+            if (event.isTrusted === false || this.isToastEnabled() || !this.unreadNotificationIds.size) return;
+            this.clearUnreadNotifications();
+        };
+        document.addEventListener('pointerdown', acknowledge, { capture: true, passive: true });
+        document.addEventListener('keydown', acknowledge, { capture: true });
+        document.addEventListener('wheel', acknowledge, { capture: true, passive: true });
+    },
+
+    isToastEnabled() {
+        return TodoStore.notifyConfig.showToast !== false;
+    },
+
+    // 設定が確定した時だけ呼ぶ。通知履歴・音のキューには触れない。
+    applyToastSetting(previousEnabled) {
+        const enabled = this.isToastEnabled();
+        if (previousEnabled === enabled) return;
+
+        if (enabled) {
+            // 非表示中の通知を遡って再表示しない。確認済みとして扱う。
+            this.clearUnreadNotifications();
+        } else {
+            // 通知トーストだけ閉じる。未確認状態は次の操作まで保持する。
+            ToastManager.removeWhere(() => true, "todo-notification");
+        }
+    },
 
     // 設定画面のプレビューなどで「通知が鳴るか」をテストするためのダミー通知
     requestPermission() {
         this.send("通知設定", "通知が有効になりました。", "system", SoundSettings.defaults.endSound);
     },
 
-    // タスクの時間が変更された場合などに、そのタスクに関する通知履歴をリセットする
-    resetNotification(todoId) {
-        if (this.activeNotifications.has(todoId)) {
-            this.removeNotification(todoId);
-        }
-        this.dismissedNotifications.delete(todoId);
+    isStartNotification(id) {
+        return id !== 'system' && !id.startsWith('end-');
     },
 
-    // 日替わり時、当日のタスク以外の通知と通知履歴を整理する
+    // 編集時など、通知条件が変わった場合は履歴と未確認状態をリセットする。
+    // 古いトーストは即時除去し、直後の通知チェックを妨げないようにする。
+    resetNotification(todoId) {
+        this.notifiedStartIds.delete(todoId);
+        this.unreadNotificationIds.delete(todoId);
+        this.unreadNotificationIds.delete('end-' + todoId);
+        ToastManager.removeWhere(id => id === todoId || id === 'end-' + todoId, "todo-notification");
+        this.updateBlinkingState();
+    },
+
+    // 日替わり時、当日のタスク以外の通知・履歴・未確認状態を整理する。
     clearPreviousDayNotifications(todos, todayKey) {
         const todayIds = new Set(
             todos.filter(t => t.scheduledDate === todayKey).map(t => t.id)
         );
-
-        // 持ち越し分や日替わりで消去されたタスクの通知履歴を削除
-        for (const id of this.activeNotifications) {
-            if (!todayIds.has(id)) this.activeNotifications.delete(id);
-        }
-        for (const id of this.dismissedNotifications) {
-            if (!todayIds.has(id)) this.dismissedNotifications.delete(id);
-        }
-
-        // 終了通知も含め、当日分以外のトーストを即座に消去する
-        // システム通知（設定の確認用など）は日替わり処理の対象外
-        ToastManager.removeWhere(notificationId => {
-            if (notificationId === 'system') return false;
-            const todoId = notificationId.startsWith('end-')
-                ? notificationId.slice('end-'.length)
-                : notificationId;
+        const isPreviousDay = id => {
+            if (id === 'system') return false;
+            const todoId = id.startsWith('end-') ? id.slice('end-'.length) : id;
             return !todayIds.has(todoId);
-        }, "todo-notification");
+        };
 
-        // 残った通知の有無に合わせてタブの点滅を更新
+        for (const id of this.notifiedStartIds) {
+            if (!todayIds.has(id)) this.notifiedStartIds.delete(id);
+        }
+        for (const id of this.unreadNotificationIds) {
+            if (isPreviousDay(id)) this.unreadNotificationIds.delete(id);
+        }
+
+        // システム通知は日替わり処理の対象外。
+        ToastManager.removeWhere(isPreviousDay, "todo-notification");
         this.updateBlinkingState();
     },
 
     // --------------------------------------------------------
-    // 2. 通知の生成・消去 (Send / Dismiss)
+    // 2. 通知の発行・確認 (Send / Read)
     // --------------------------------------------------------
 
-    // トースト通知のUIを生成し、画面に追加する
     send(title, message, todoId, soundType) {
-        // 【二重通知の防止】
-        // システム通知や終了通知(end-)以外で、既に表示中またはユーザーが消去済みの場合はスキップ
-        if (todoId !== "system" && !todoId.startsWith("end-") && (this.activeNotifications.has(todoId) || this.dismissedNotifications.has(todoId))) {
-            return;
+        // 開始通知は表示の有無にかかわらず、一度だけ発行する。
+        const isStart = this.isStartNotification(todoId);
+        if (isStart) {
+            if (this.notifiedStartIds.has(todoId)) return;
+            this.notifiedStartIds.add(todoId);
         }
 
-        // 開始通知の場合は、表示中リスト（active）に追加
-        if (todoId !== "system" && !todoId.startsWith("end-")) {
-            this.activeNotifications.add(todoId);
-        }
+        // 通知の発生を記録し、サウンドと表示をそれぞれの Manager に委譲する。
+        this.unreadNotificationIds.add(todoId);
+        SoundManager.playNotifier(soundType, isStart ? 'start' : 'end');
+        if (this.isToastEnabled()) this.showNotification(title, message, todoId);
+        this.updateBlinkingState();
+    },
 
-        // 音を鳴らす（SoundManagerへの委譲）
-        // トーストIDの既存区分から再生目的を特定する（システム通知は終了音扱い）。
-        const playbackType = todoId === 'system' || todoId.startsWith('end-') ? 'end' : 'start';
-        SoundManager.playNotifier(soundType, playbackType);
-
+    // トーストの生成・表示状態・アニメーションは ToastManager が管理する。
+    showNotification(title, message, todoId) {
         ToastManager.show({
             id: todoId,
             group: "todo-notification",
@@ -89,99 +122,111 @@ const TodoNotifier = {
             message,
             onDismiss: toast => this.dismiss(todoId, toast),
             onRemoved: () => {
-                if (!ToastManager.has(todoId, "todo-notification")) this.activeNotifications.delete(todoId);
-                this.updateBlinkingState();
+                // 同じIDのトーストが複数ある場合は最後の消去まで未確認扱い。
+                if (this.isToastEnabled() && !ToastManager.has(todoId, "todo-notification")) {
+                    this.markNotificationRead(todoId);
+                }
             }
         });
+    },
+
+    // 確認済みにする。通知履歴には影響させない。
+    markNotificationRead(todoId) {
+        if (this.unreadNotificationIds.delete(todoId)) this.updateBlinkingState();
+    },
+
+    // 全通知を確認済みにする（トーストの消去や通知履歴の初期化は行わない）。
+    clearUnreadNotifications() {
+        this.unreadNotificationIds.clear();
         this.updateBlinkingState();
     },
 
-    // ユーザーによる消去・タスクの完了時に開始通知の復活を防ぐ
+    // ユーザーによる消去・タスク完了時の開始通知の復活を防ぐ。
     dismiss(todoId, toast = null) {
-        if (todoId !== "system" && !todoId.startsWith("end-")) {
-            this.dismissedNotifications.add(todoId);
-        }
+        if (this.isStartNotification(todoId)) this.notifiedStartIds.add(todoId);
         this.removeNotification(todoId, toast);
     },
 
-    // 表示・アニメーションの処理は ToastManager に委譲
     removeNotification(todoId, toast = null) {
         ToastManager.remove(todoId, { toast, group: "todo-notification" });
+        // 表示がなければ即座に確認済み。表示中なら従来通り消去完了時に更新する。
+        if (!ToastManager.has(todoId, "todo-notification")) {
+            this.markNotificationRead(todoId);
+        }
     },
 
     // --------------------------------------------------------
     // 3. メインループからの監視処理 (Check Routine)
     // --------------------------------------------------------
 
-    // App.js の tick() から呼ばれ、現在時刻とタスク状況を比較して通知を出すか判断する
+    // 当日分の通知を全件判定する。サウンドの再生時間・再生結果には依存しない。
     check(todos, now = new Date()) {
         const todayKey = TaskDate.toKey(now);
-        const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+        const currentTime = TaskDate.toTimeKey(now);
         const config = TodoStore.notifyConfig;
+        const endNotifications = [];
+        const startNotifications = [];
+        const finishedTodos = [];
 
-        for (let i = 0; i < todos.length; i++) {
-            const t = todos[i];
-            // 当日の未完了タスクのみ、開始・終了通知の対象とする
+        for (const t of todos) {
+            // 当日の未完了タスクのみ開始・終了通知の対象。
             if (t.scheduledDate !== todayKey ||
                 t.isCompleted || t.isFullCompleted || t.isDeleted) continue;
 
-            // 状態判定
-            const isRunning = (t.start <= currentTime && t.end > currentTime);
-            const isFinished = (t.end <= currentTime);
-
-            // タスク個別の通知設定（override）と、全体設定（config）をかけ合わせて、通知を出すべきかを決定する
+            const isRunning = t.start <= currentTime && t.end > currentTime;
+            const isFinished = t.end <= currentTime;
             const override = t.notifyOverride || 'default';
-            const shouldNotifyStart = (override === 'all' || override === 'start' || (override === 'default' && config.startNotify));
-            const shouldNotifyEnd = (override === 'all' || override === 'end' || (override === 'default' && config.endNotify));
+            const shouldNotifyStart = override === 'all' || override === 'start' ||
+                (override === 'default' && config.startNotify);
+            const shouldNotifyEnd = override === 'all' || override === 'end' ||
+                (override === 'default' && config.endNotify);
 
-            // ① 【最優先】タスク終了時の通知
-            if (shouldNotifyEnd && t.hasTime && t.end !== "23:59" && isFinished) {
-                if (!t.endNotified) {
-                    t.endNotified = true; // 同じ終了通知が何度も鳴らないようにフラグを立てて保存
-                    TodoStore.saveCurrent(TodoStore.currentData);
-
-                    // 終了通知はIDに 'end-' というプレフィックスを付けることで、開始通知と区別する
-                    this.send("⏱ Todo終了の時間です", `${t.name} の終了時間になりました。`, `end-${t.id}`, config.endSound);
-
-                    // ★重要: 終了通知のメロディが鳴っている最中に別の通知処理が走って音が重なるのを防ぐため、
-                    // メロディの長さを計算し、App側に「その時間＋500msは次の処理を待ってくれ」と要求して即 return する
-                    const durationMs = SoundManager.getDurationMs(config.endSound);
-                    return durationMs + 500;
-                }
-            }
-
-            // ② タスク開始時の通知
-            // （※もし上の終了通知が発火して return された場合、この処理は次回のループへ先送りされる）
-            if (shouldNotifyStart && isRunning) {
-                // 表示中でなく、消去済みでもない場合のみ通知
-                if (!this.activeNotifications.has(t.id) && !this.dismissedNotifications.has(t.id)) {
-                    const timeDisplay = t.end === "23:59" ? `${t.start}～` : `${t.start}～${t.end}`;
-                    this.send("⏱ Todo開始の時間です", `${t.name} (${timeDisplay})`, t.id, config.startSound);
-                }
-            }
-
-            // ③ 終了時間を過ぎたタスクのクリーンアップ
-            // 開始通知が出しっぱなしになっていれば消し、履歴からも削除する
             if (isFinished) {
-                this.dismissedNotifications.delete(t.id);
-                if (this.activeNotifications.has(t.id)) {
-                    this.removeNotification(t.id);
+                finishedTodos.push(t);
+                if (shouldNotifyEnd && t.hasTime && t.end !== "23:59" && !t.endNotified) {
+                    endNotifications.push(t);
                 }
+            } else if (isRunning && shouldNotifyStart &&
+                !this.notifiedStartIds.has(t.id)) {
+                startNotifications.push(t);
             }
         }
 
-        // 何も重なるような重大な通知（終了通知）が出なかった時は、falseを返してAppに通常間隔でのループを許可する
-        return false;
+        // 全終了通知のフラグを一度に保存してから通知する。
+        if (endNotifications.length) {
+            const previous = endNotifications.map(t => t.endNotified);
+            endNotifications.forEach(t => { t.endNotified = true; });
+            try {
+                TodoStore.saveCurrent(TodoStore.currentData);
+            } catch (error) {
+                endNotifications.forEach((t, i) => { t.endNotified = previous[i]; });
+                throw error;
+            }
+        }
+
+        // 配列上の並びに関係なく、終了通知を全件送ってから開始通知を送る。
+        for (const t of endNotifications) {
+            this.send("⏱ Todo終了の時間です", `${t.name} の終了時間になりました。`, `end-${t.id}`, config.endSound);
+        }
+        for (const t of finishedTodos) {
+            this.notifiedStartIds.delete(t.id);
+            if (this.unreadNotificationIds.has(t.id) || ToastManager.has(t.id, "todo-notification")) {
+                this.removeNotification(t.id);
+            }
+        }
+        for (const t of startNotifications) {
+            const timeDisplay = t.end === "23:59" ? `${t.start}～` : `${t.start}～${t.end}`;
+            this.send("⏱ Todo開始の時間です", `${t.name} (${timeDisplay})`, t.id, config.startSound);
+        }
     },
 
     // --------------------------------------------------------
     // 4. ブラウザタブの点滅演出 (Blinking Tab Title)
     // --------------------------------------------------------
 
-    // 表示されているトーストの数を確認し、点滅を開始/停止する
+    // 未確認通知の有無だけで点滅を開始/停止する。
     updateBlinkingState() {
-        const toastCount = ToastManager.countFor("todo-notification");
-        if (toastCount > 0) {
+        if (this.unreadNotificationIds.size > 0) {
             this.startBlinking();
         } else {
             this.stopBlinking();

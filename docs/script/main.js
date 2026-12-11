@@ -12,10 +12,8 @@ const App = {
     // 最後に画面を更新した「分」（分が変わった時だけ画面を再描画するためのキャッシュ）
     lastUpdatedMinute: "",
 
-    // メインループの間隔（通常時は10秒ごと、通知が迫っている時は1秒ごとに早回しする）
+    // メインループはサウンドと無関係な固定間隔で動作する。
     BASE_INTERVAL: 10000,
-    SHORT_INTERVAL: 1000,
-    currentInterval: 10000,
     timerId: null,
 
     // --------------------------------------------------------
@@ -28,6 +26,7 @@ const App = {
         TodoModal.init();
         DayCopyModal.init();
         NotifySettingsModal.init();
+        TodoNotifier.init();
 
         // ユーザー操作のイベントリスナーを登録
         this.bindEvents();
@@ -40,7 +39,8 @@ const App = {
         TodoStore.migrateScheduledDates();
 
         // 最初の画面描画を実行し、メインループ（タイマー）をスタート
-        this.updateView(now);
+        // 起動時の過去の時間経過タスクの扱いと初回チェックのタイミングは維持する。
+        this.updateView(now, { checkNotifications: false });
         this.scheduleNextTick(1000);
     },
 
@@ -166,32 +166,16 @@ const App = {
     // 定期的に実行される「心臓部」。時間経過の監視と通知を行う。
     tick() {
         const now = new Date();
-        const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
+        const currentTime = TaskDate.toTimeKey(now);
         const isDayChanged = TodoStore.currentData.date !== now.toDateString();
 
-        // 日替わり時のみ通知判定より先に持ち越し・通知整理・タスク展開を行う
-        if (isDayChanged) {
-            this.lastUpdatedMinute = currentTime;
+        if (isDayChanged || this.lastUpdatedMinute !== currentTime) {
+            // 新規展開も含めた通知チェックを、自動完了より先に行う。
             this.updateView(now);
-        }
-
-        // 通知システムに「今、通知すべきタスクはあるか？」をチェックさせる
-        const reqShortInterval = TodoNotifier.check(TodoStore.currentData.todos, now);
-
-        // 通常時は従来どおり、通知判定の後に再計算・再描画する
-        // （時間経過タイプの終了通知が自動完了より先に行われるようにする）
-        if (!isDayChanged && this.lastUpdatedMinute !== currentTime) {
-            this.lastUpdatedMinute = currentTime;
-            this.updateView(now);
-        }
-
-        // 通知が直前に迫っている場合はチェック頻度を上げ（1秒間隔）、そうでない場合は通常（10秒間隔）に戻す
-        if (typeof reqShortInterval === 'number') {
-            this.currentInterval = reqShortInterval;
         } else {
-            this.currentInterval = reqShortInterval ? this.SHORT_INTERVAL : this.BASE_INTERVAL;
+            TodoNotifier.check(TodoStore.currentData.todos, now);
         }
-        this.scheduleNextTick(this.currentInterval);
+        this.scheduleNextTick(this.BASE_INTERVAL);
     },
 
     // 次の tick() をスケジュールする
@@ -271,7 +255,7 @@ const App = {
     // 7. 画面の再計算・再描画 (View Update & Automation)
     // --------------------------------------------------------
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
-    updateView(now = new Date()) {
+    updateView(now = new Date(), { checkNotifications = true } = {}) {
         const currentDay = now.getDay(); // 0:日 〜 6:土
         const todayStr = now.toDateString();
         const scheduledDate = TaskDate.toKey(now);
@@ -298,17 +282,7 @@ const App = {
 
         todos.push(...missedTodos);
 
-        // 【自動処理B】当日分の時間経過タイプだけを自動完了
-        todos.forEach(t => {
-            if (t.scheduledDate === scheduledDate &&
-                !t.isCompleted && !t.isFullCompleted && !t.isDeleted &&
-                t.taskType === 'duration' && t.hasTime && t.end !== "23:59" && t.end <= time) {
-                t.isCompleted = true;
-                t.completedTime = t.end;
-            }
-        });
-
-        // 【自動処理C・D】当日分の通常展開（過去分とは別の条件）
+        // 【自動処理B・C】当日分の通常展開（過去分とは別の条件）
         const isStarted = todo => todo.start <= time &&
             !(todo.taskType === 'duration' && todo.hasTime && todo.end <= time);
 
@@ -339,6 +313,24 @@ const App = {
         if (isDayChanged) {
             TodoNotifier.clearPreviousDayNotifications(todos, scheduledDate);
         }
+
+        // 展開済みデータに対して通知を即時判定する。
+        // 終了通知が自動完了によって取りこぼされないように、必ず先に行う。
+        if (checkNotifications) TodoNotifier.check(TodoStore.currentData.todos, now);
+
+        // 【自動処理D】当日分の時間経過タイプだけを自動完了
+        let autoCompleted = false;
+        TodoStore.currentData.todos.forEach(t => {
+            if (t.scheduledDate === scheduledDate &&
+                !t.isCompleted && !t.isFullCompleted && !t.isDeleted &&
+                t.taskType === 'duration' && t.hasTime && t.end !== "23:59" && t.end <= time) {
+                t.isCompleted = true;
+                t.completedTime = t.end;
+                autoCompleted = true;
+            }
+        });
+        if (autoCompleted) TodoStore.saveCurrent(TodoStore.currentData);
+        this.lastUpdatedMinute = time;
 
         // 【描画準備】データをソート（並び替え）する
         const sortedFullData = {};
