@@ -21,7 +21,7 @@ const TodoNotifier = {
 
     // 設定画面のプレビューなどで「通知が鳴るか」をテストするためのダミー通知
     requestPermission() {
-        this.send("通知設定", "通知が有効になりました。", "system", "chime");
+        this.send("通知設定", "通知が有効になりました。", "system", SoundSettings.defaults.endSound);
     },
 
     // タスクの時間が変更された場合などに、そのタスクに関する通知履歴をリセットする

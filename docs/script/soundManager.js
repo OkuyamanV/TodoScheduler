@@ -1,190 +1,159 @@
-/* ============================
-   SoundManager: サウンド再生の総合コントローラー
-   目的: CelebrationScore（楽譜データ）を読み込み、Web Audio API (CelebrationEngine) 
-         を使って正確なタイミングと音量・音色で再生する。
-   ============================ */
+/* SoundManager: WAVの事前読み込み・キャッシュ・サウンドの再生。
+   Step4では従来の再生種別ごとの挙動を維持し、再生キューはまだ導入しない。 */
 const SoundManager = {
-    // 完了音（長めのメロディなど）の再生中オシレーター（音の発生源）を保持する配列。
-    // 途中で別の音が鳴った時などに、前の音を強制停止するために使用する。
-    activeCompleteOscillators: [],
+    ctx: null,
+    buffers: new Map(),
+    loading: null,
+    activeCompleteSources: new Set(),
+    unlockPromise: null,
+    completeRequest: 0,
+    initialized: false,
 
-    // ユーザー操作によって音声再生が許可されたかどうか
-    // false の間に発生した通知音は「溜めずに捨てる」
-    isAudioUnlocked: false,
+    init() {
+        if (this.initialized) return this.loading || Promise.resolve();
+        this.initialized = true;
+        const Context = window.AudioContext || window.webkitAudioContext;
+        if (!Context) {
+            console.warn('Web Audio APIに対応していません。');
+            return Promise.resolve();
+        }
+        try {
+            this.ctx = new Context();
+        } catch (error) {
+            console.warn('AudioContextの初期化に失敗しました。', error);
+            return Promise.resolve();
+        }
+        this.initUnlock();
+        return this.preload();
+    },
 
-    // 初回クリック/タップでAudioContextを解放する
+    // 音源の失敗がアプリや他の音源の読み込みを止めない。
+    preload() {
+        if (!this.ctx) return Promise.resolve();
+        if (this.loading) return this.loading;
+        const ctx = this.ctx;
+        this.loading = Promise.all(Object.entries(SoundDefinitions).map(async ([id, sound]) => {
+            if (this.buffers.has(id)) return;
+            try {
+                // Windowのfetchを直接呼び出す（Illegal invocationを防ぐ）。
+                const response = await window.fetch(sound.path);
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+                this.buffers.set(id, buffer);
+            } catch (error) {
+                console.warn('サウンドの読み込みに失敗しました: ' + id, error);
+            }
+        })).finally(() => { this.loading = null; });
+        return this.loading;
+    },
+
+    // ブラウザの音声再生制限をユーザー操作で解除する。
+    // 一度失敗しても、次の操作で再試行できる。
     initUnlock() {
         const unlock = () => {
-            this.isAudioUnlocked = true;
-
-            if (CelebrationEngine.ctx.state === 'suspended') {
-                CelebrationEngine.ctx.resume().catch(() => {
-                    // 失敗してもアプリ本体は止めない
-                });
-            }
+            if (!this.ctx || this.ctx.state === 'running' || this.ctx.state === 'closed') return;
+            this._resume();
         };
-
-        window.addEventListener('pointerdown', unlock, { once: true, capture: true });
-        window.addEventListener('keydown', unlock, { once: true, capture: true });
+        window.addEventListener('click', unlock, { capture: true });
+        window.addEventListener('pointerup', unlock, { capture: true });
+        window.addEventListener('keydown', unlock, { capture: true });
     },
 
-    // --------------------------------------------------------
-    // 1. 公開メソッド (Public Methods)
-    // --------------------------------------------------------
+    _resume() {
+        if (!this.ctx) return Promise.resolve(false);
+        if (this.ctx.state === 'running') return Promise.resolve(true);
+        if (this.ctx.state === 'closed') return Promise.resolve(false);
+        // ユーザー操作のイベント内で直接resumeを呼ぶ。
+        let pending;
+        try {
+            pending = this.ctx.resume().then(() => this.ctx.state === 'running', error => {
+                console.warn('音声再生制限の解除に失敗しました。', error);
+                return false;
+            });
+        } catch (error) {
+            console.warn('音声再生制限の解除に失敗しました。', error);
+            return Promise.resolve(false);
+        }
+        this.unlockPromise = pending;
+        pending.finally(() => {
+            if (this.unlockPromise === pending) this.unlockPromise = null;
+        });
+        return pending;
+    },
 
-    // 通知音（開始・終了時などの短い音）を再生する
-    // key: 再生する楽譜のキー（'chime', 'beep'など）
-    // customVolume: 設定画面でのプレビュー再生時などに使用する一時的な音量
+    get isAudioUnlocked() {
+        return this.ctx?.state === 'running';
+    },
+
+    // 通知音は従来どおり、再生要求ごとに再生する。
+    // 未解除・未読込時の通知音は溜め込まない。
     playNotifier(key, customVolume = null) {
-        if (!key || key === 'none') return;
-        this._play(key, false, customVolume);
+        return this._play(key, false, customVolume);
     },
 
-    // 完了音（タスク完了時・完全完了時のメロディ）を再生する
+    // 完了音と試聴は従来どおり前の完了音・試聴音を停止する。
     playComplete(key, customVolume = null) {
-        if (!key || key === 'none') return;
+        if (!Object.prototype.hasOwnProperty.call(SoundDefinitions, key)) return false;
         this.stopComplete();
-        this._play(key, true, customVolume);
+        if (!this.buffers.has(key) || !this.ctx) return false;
+        if (this.isAudioUnlocked) return this._play(key, true, customVolume);
+
+        // 初回のクリックで解除中の場合、最新の操作だけを解除直後に再生する。
+        // 自動通知はこの待機処理の対象外。
+        const pending = this.unlockPromise;
+        const request = this.completeRequest;
+        if (pending) {
+            pending.then(ok => {
+                if (ok && request === this.completeRequest) this._play(key, true, customVolume);
+            });
+        }
+        return false;
     },
 
-    // 再生中の完了音をすべて強制停止する
     stopComplete() {
-        this.activeCompleteOscillators.forEach(osc => {
-            try { osc.stop(); } catch(e) { /* 既に停止済みのエラーは無視 */ }
-        });
-        this.activeCompleteOscillators = [];
+        this.completeRequest++;
+        for (const source of this.activeCompleteSources) {
+            try { source.stop(); } catch (_) { /* 停止済み */ }
+        }
+        this.activeCompleteSources.clear();
     },
 
-    // 指定された楽譜の「総再生時間（ミリ秒）」を計算する
-    // エフェクトの表示時間とサウンドの長さを同期させたい場合などに使用する
+    // 既存の通知処理との互換用。Step6で再生時間への依存を除く予定。
     getDurationMs(key) {
-        const score = CelebrationScore[key];
-        if (!score) return 0;
-        
-        let maxDurationSec = 0; // 全パートの中で一番長い再生時間（秒）
-        
-        Object.values(score).forEach(part => {
-            let partDurationSec = 0;
-            part.notes.forEach(([noteName, duration]) => {
-                partDurationSec += duration * 0.1; // 1 duration = 0.1秒 として計算
-            });
-            if (partDurationSec > maxDurationSec) maxDurationSec = partDurationSec;
-        });
-        
-        return maxDurationSec * 1000; // ミリ秒に変換して返す
+        return (this.buffers.get(key)?.duration || 0) * 1000;
     },
 
-    // --------------------------------------------------------
-    // 2. 内部メソッド (Private Methods)
-    // --------------------------------------------------------
-
-    // 楽譜データを解析し、各音符の再生をスケジュールするコアロジック
-    _play(key, isComplete, customVolume = null) {
-        const score = CelebrationScore[key];
-        if (!score) return;
-        
-        // ユーザー操作前に発生した音は、溜めずに捨てる
-        // これにより、初回クリック時に過去の通知音が一気に鳴るのを防ぐ
-        if (!this.isAudioUnlocked && CelebrationEngine.ctx.state !== 'running') {
-            return;
+    _play(key, isComplete, customVolume) {
+        const buffer = this.buffers.get(key);
+        if (!buffer || !this.isAudioUnlocked) return false;
+        const volume = customVolume ?? TodoStore.notifyConfig.volume ?? 0.5;
+        const gainValue = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.5;
+        let source, gain;
+        try {
+            source = this.ctx.createBufferSource();
+            gain = this.ctx.createGain();
+            source.buffer = buffer;
+            gain.gain.value = gainValue;
+            source.connect(gain);
+            gain.connect(this.ctx.destination);
+            source.onended = () => {
+                this.activeCompleteSources.delete(source);
+                source.disconnect();
+                gain.disconnect();
+            };
+            if (isComplete) this.activeCompleteSources.add(source);
+            // AudioBufferは事前ロード済み。意図的な50msの待機は行わない。
+            source.start(0);
+            return true;
+        } catch (error) {
+            if (source) {
+                this.activeCompleteSources.delete(source);
+                source.onended = null;
+                try { source.disconnect(); } catch (_) { }
+            }
+            if (gain) { try { gain.disconnect(); } catch (_) { } }
+            console.warn('サウンドの再生に失敗しました: ' + key, error);
+            return false;
         }
-
-        // ユーザー操作後で、まだAudioContextがsuspendedなら再開を試みる
-        if (CelebrationEngine.ctx.state === 'suspended') {
-            CelebrationEngine.ctx.resume().catch(() => {
-                // resume失敗時もアプリ本体は止めない
-            });
-        }
-
-        // 処理のわずかな遅延による「過去の時間に再生をスケジュールしようとして発生するエラー」
-        // を防ぐため、全体の開始時間を「現在時刻＋0.05秒後」に設定する
-        const now = CelebrationEngine.ctx.currentTime + 0.05;
-        
-        // 音量の決定（引数指定があればそれを、なければ設定値、設定がなければデフォルト0.5）
-        const masterVolume = customVolume ?? TodoStore.notifyConfig.volume ?? 0.5;
-
-        // メロディや和音など、各パート（トラック）ごとにループ処理
-        Object.entries(score).forEach(([partKey, part]) => {
-            let currentTime = now; // このパートの再生開始ポインタ
-            
-            part.notes.forEach(([noteName, duration]) => {
-                const freq = CelebrationEngine.noteToFreq(noteName);
-                
-                // 休符（freq === 0）以外の場合のみ音を生成する
-                if (freq > 0) {
-                    let freqMultiplier = 1;
-                    // 低音域（ド/262Hz 未満）は人間の耳に聞こえにくいため、音量を少し持ち上げて補正する
-                    if (freq < 262) {
-                        freqMultiplier = 1 + ((262 - freq) / 262) * 1.0; 
-                    }
-                    
-                    const volume = part.volume * masterVolume * freqMultiplier;
-                    
-                    // オシレーター（発信器）を生成して再生をスケジュール
-                    const osc = this._createOscillator(freq, part.type, duration * 0.1, currentTime, volume);
-                    
-                    // 完了音の場合は、後から停止できるように配列に保存しておく
-                    if (isComplete) this.activeCompleteOscillators.push(osc);
-                }
-                
-                // 次の音符の開始時間を、現在の音符の長さ分だけ進める
-                currentTime += duration * 0.1;
-            });
-        });
-    },
-
-    // 指定された周波数、音色、長さ、タイミングで1つの音符を生成・スケジュールする
-    _createOscillator(freq, type, duration, startTime, volume) {
-        const ctx = CelebrationEngine.ctx;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain(); // 音量コントローラー
-        
-        // Web Audio API のエラーを防ぐため、音量は必ず 0 より大きくする
-        const safeVolume = Math.max(volume, 0.001);
-        
-        /* === ピアノ音色の特別なエンベロープ（音量変化）制御 === */
-        if (type === 'piano') {
-            osc.type = 'triangle'; // ピアノっぽさを出すために三角波を使用
-            osc.frequency.setValueAtTime(freq, startTime);
-            
-            // 鳴り始めは音量ゼロ
-            gain.gain.setValueAtTime(0, startTime);
-            
-            // アタック（Attack）: 叩いた瞬間に0.01秒で最大音量まで一気に立ち上げる
-            gain.gain.linearRampToValueAtTime(safeVolume, startTime + 0.01);
-            
-            // ディケイ〜サスティン（Decay〜Sustain）: 
-            // setTargetAtTime を使い、最大音量から10%の音量へ向かって、自然なカーブ（指数関数的）で減衰させる
-            gain.gain.setTargetAtTime(safeVolume * 0.1, startTime + 0.01, 0.3); 
-            
-            // リリース（Release）: 
-            // duration（指定された音の長さ＝鍵盤を離した時点）を過ぎたら、素早く音量ゼロへ減衰させる
-            gain.gain.setTargetAtTime(0, startTime + duration, 0.05); 
-
-            osc.connect(gain);
-            gain.connect(ctx.destination); // 最終出力（スピーカー）へ接続
-            osc.start(startTime);
-            osc.stop(startTime + duration + 0.5); // 余韻を鳴らし切るために、実際の停止は少し遅らせる
-        } 
-        /* === 通常の持続音（ピー、プーなど）の制御 === */
-        else {
-            osc.type = type; // 'sine', 'square', 'sawtooth' など
-            osc.frequency.setValueAtTime(freq, startTime);
-            
-            gain.gain.setValueAtTime(0, startTime);
-            
-            // ノイズ（プチッというポップノイズ）を防ぐため、0.01秒だけかけてフェードイン
-            gain.gain.linearRampToValueAtTime(safeVolume, startTime + 0.01);
-            
-            // 音の終わりの少し手前から、素早くフェードアウトして自然に消す
-            gain.gain.setTargetAtTime(0, Math.max(startTime + 0.01, startTime + duration - 0.05), 0.02);
-            
-            osc.connect(gain);
-            gain.connect(ctx.destination);
-            osc.start(startTime);
-            osc.stop(startTime + duration);
-        }
-        
-        return osc;
     }
 };

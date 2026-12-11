@@ -380,13 +380,21 @@
 
                                 <div class="input-group" style="margin-bottom: 15px;">
                                     <label style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                                        <span class="setting-item-label">通知音量</span>
+                                        <span id="notify-volume-label" class="setting-item-label">通知音量</span>
                                         <span id="notify-volume-value" style="font-size: 0.85rem; color: #5f6368; font-weight: normal;">50%</span>
                                     </label>
-                                    <div style="display: flex; align-items: center; gap: 10px; margin-top: 5px;">
-                                        <span style="font-size: 1.1rem; line-height: 1;">🔈</span>
-                                        <input type="range" id="notify-volume" min="0" max="100" step="1" style="flex: 1; cursor: pointer; height: 6px;">
-                                        <span style="font-size: 1.1rem; line-height: 1;">🔊</span>
+                                    <div class="volume-control">
+                                        <svg class="volume-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                            <!-- 音波なし：スピーカー本体をアイコン領域の中央に配置 -->
+                                            <path d="M7.5 9 H11 L16.5 4.5 V19.5 L11 15 H7.5 Z" />
+                                        </svg>
+                                        <div class="volume-slider-track" id="notify-volume-track">
+                                            <input type="range" id="notify-volume" min="0" max="100" step="1" value="50" aria-labelledby="notify-volume-label">
+                                        </div>
+                                        <svg class="volume-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                                            <path d="M3 9 H6.5 L12 4.5 V19.5 L6.5 15 H3 Z" />
+                                            <path d="M15.5 8.5 A5 5 0 0 1 15.5 15.5 M18.5 5.5 A9 9 0 0 1 18.5 18.5" />
+                                        </svg>
                                     </div>
                                 </div>
                             </div>
@@ -491,9 +499,8 @@
 
     <div id="toast-container"></div>
 
+    <script src="script/soundDefinitions.js"></script>
     <script src="script/store.js"></script>
-    <script src="script/celebrationEngine.js"></script>
-    <script src="script/celebrationScore.js"></script>
     <script src="script/soundManager.js"></script>
 
     <script src="script/renderer.js"></script>
