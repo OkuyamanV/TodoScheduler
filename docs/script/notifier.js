@@ -78,7 +78,9 @@ const TodoNotifier = {
         }
 
         // 音を鳴らす（SoundManagerへの委譲）
-        SoundManager.playNotifier(soundType);
+        // トーストIDの既存区分から再生目的を特定する（システム通知は終了音扱い）。
+        const playbackType = todoId === 'system' || todoId.startsWith('end-') ? 'end' : 'start';
+        SoundManager.playNotifier(soundType, playbackType);
 
         ToastManager.show({
             id: todoId,

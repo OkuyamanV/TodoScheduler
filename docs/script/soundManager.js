@@ -1,12 +1,20 @@
-/* SoundManager: WAVの事前読み込み・キャッシュ・サウンドの再生。
-   Step4では従来の再生種別ごとの挙動を維持し、再生キューはまだ導入しない。 */
+/* SoundManager: WAVの事前読み込み・単一サウンド再生・再生キュー管理。 */
 const SoundManager = {
     ctx: null,
     buffers: new Map(),
     loading: null,
-    activeCompleteSources: new Set(),
+    // 一般サウンドは種別ごとに最大1件（再生中も重複判定対象）。
+    MAX_WAIT_MS: Object.freeze({
+        start: 60_000,
+        end: 60_000,
+        complete: 3_000,
+        fullComplete: 3_000
+    }),
+    PREVIEW_UNLOCK_MAX_WAIT_MS: 3_000, // 解除処理中の試聴だけに適用する安全策
+    queue: [],
+    active: null,
+    pendingPreview: null,
     unlockPromise: null,
-    completeRequest: 0,
     initialized: false,
 
     init() {
@@ -24,6 +32,14 @@ const SoundManager = {
             return Promise.resolve();
         }
         this.initUnlock();
+        this.ctx.addEventListener('statechange', () => {
+            if (this.isAudioUnlocked) this._drain();
+            else if (this.ctx.state === 'closed') {
+                this.queue = [];
+                this.pendingPreview = null;
+                this._stopActive();
+            }
+        });
         return this.preload();
     },
 
@@ -75,8 +91,15 @@ const SoundManager = {
             return Promise.resolve(false);
         }
         this.unlockPromise = pending;
-        pending.finally(() => {
-            if (this.unlockPromise === pending) this.unlockPromise = null;
+        pending.then(ok => {
+            if (ok) this._drain();
+            if (this.unlockPromise !== pending) return;
+            this.unlockPromise = null;
+            if (!ok) {
+                // 解除に失敗した操作を次のクリックまで持ち越さない。
+                this.queue = this.queue.filter(item => !item.waitingForUnlock);
+                this.pendingPreview = null;
+            }
         });
         return pending;
     },
@@ -85,50 +108,138 @@ const SoundManager = {
         return this.ctx?.state === 'running';
     },
 
-    // 通知音は従来どおり、再生要求ごとに再生する。
-    // 未解除・未読込時の通知音は溜め込まない。
-    playNotifier(key, customVolume = null) {
-        return this._play(key, false, customVolume);
+
+    // 自動通知は未解除時に蓄積しない。
+    playNotifier(key, type) {
+        if (type !== 'start' && type !== 'end') return false;
+        return this._request(key, type, false);
     },
 
-    // 完了音と試聴は従来どおり前の完了音・試聴音を停止する。
-    playComplete(key, customVolume = null) {
-        if (!Object.prototype.hasOwnProperty.call(SoundDefinitions, key)) return false;
-        this.stopComplete();
-        if (!this.buffers.has(key) || !this.ctx) return false;
-        if (this.isAudioUnlocked) return this._play(key, true, customVolume);
+    // 完了操作は初回のユーザー操作による解除中のみ待機可能。
+    playComplete(key, type = 'complete') {
+        if (type !== 'complete' && type !== 'fullComplete') return false;
+        return this._request(key, type, true);
+    },
 
-        // 初回のクリックで解除中の場合、最新の操作だけを解除直後に再生する。
-        // 自動通知はこの待機処理の対象外。
-        const pending = this.unlockPromise;
-        const request = this.completeRequest;
-        if (pending) {
-            pending.then(ok => {
-                if (ok && request === this.completeRequest) this._play(key, true, customVolume);
-            });
+    // 試聴だけは割り込み可能。未読込・なしでは何も停止しない。
+    playPreview(key, customVolume = null) {
+        if (!this._hasSound(key)) return false;
+        const item = { type: 'preview', key, customVolume, requestedAt: Date.now() };
+        if (!this.isAudioUnlocked) {
+            if (!this.unlockPromise) return false;
+            this.pendingPreview = item; // 解除中も最新の試聴だけ
+            return true;
         }
-        return false;
+        this.pendingPreview = null;
+        this._pruneExpired();
+        this._stopActive();
+        const started = this._start(item);
+        if (!started) this._drain();
+        return started;
     },
 
-    stopComplete() {
-        this.completeRequest++;
-        for (const source of this.activeCompleteSources) {
-            try { source.stop(); } catch (_) { /* 停止済み */ }
-        }
-        this.activeCompleteSources.clear();
-    },
-
-    // 既存の通知処理との互換用。Step6で再生時間への依存を除く予定。
+    // Step6で通知監視からの再生時間依存を削除するまで保持。
     getDurationMs(key) {
         return (this.buffers.get(key)?.duration || 0) * 1000;
     },
 
-    _play(key, isComplete, customVolume) {
-        const buffer = this.buffers.get(key);
-        if (!buffer || !this.isAudioUnlocked) return false;
-        const volume = customVolume ?? TodoStore.notifyConfig.volume ?? 0.5;
+    _hasSound(key) {
+        return !!this.ctx && this.ctx.state !== 'closed' &&
+            Object.prototype.hasOwnProperty.call(SoundDefinitions, key) &&
+            this.getDurationMs(key) > 0;
+    },
+
+    _expired(item, now = Date.now()) {
+        return now - item.requestedAt >= this.MAX_WAIT_MS[item.type];
+    },
+
+    _pruneExpired(now = Date.now()) {
+        this.queue = this.queue.filter(item => !this._expired(item, now));
+        if (this.pendingPreview && now - this.pendingPreview.requestedAt >= this.PREVIEW_UNLOCK_MAX_WAIT_MS) {
+            this.pendingPreview = null;
+        }
+    },
+
+    _remainingMs() {
+        if (!this.active) return 0;
+        const elapsedMs = (this.ctx.currentTime - this.active.startedAt) * 1000;
+        return Math.max(0, this.active.durationMs - Math.max(0, elapsedMs));
+    },
+
+    _request(key, type, interactive) {
+        if (!this._hasSound(key)) return false;
+        const waitingForUnlock = !this.isAudioUnlocked;
+        if (waitingForUnlock && (!interactive || !this.unlockPromise)) return false;
+
+        const now = Date.now();
+        this._pruneExpired(now);
+        if (this.active?.item.type === type || this.queue.some(item => item.type === type)) return false;
+
+        // FIFOを基本に、終了通知だけ開始通知の前に挿入。
+        let index = this.queue.length;
+        if (type === 'end') {
+            const startIndex = this.queue.findIndex(item => item.type === 'start');
+            if (startIndex !== -1) index = startIndex;
+        }
+
+        const waitMs = this._remainingMs() +
+            this.queue.slice(0, index).reduce((sum, item) => sum + this.getDurationMs(item.key), 0);
+        // 解除待ちの試聴があれば、先に鳴る予定の音として見積もる。
+        const previewMs = this.pendingPreview ? this.getDurationMs(this.pendingPreview.key) : 0;
+        if (waitMs + previewMs >= this.MAX_WAIT_MS[type]) return false;
+
+        this.queue.splice(index, 0, { type, key, requestedAt: now, waitingForUnlock });
+        this._drain();
+        return true;
+    },
+
+    // イベント駆動で次のサウンドへ進む。専用タイマーは不要。
+    _drain() {
+        this._pruneExpired();
+        if (!this.isAudioUnlocked) return;
+        for (const item of this.queue) item.waitingForUnlock = false;
+
+        // 初回のユーザー操作で解除中だった試聴は最優先。
+        if (this.pendingPreview) {
+            const item = this.pendingPreview;
+            this.pendingPreview = null;
+            // 解除に時間がかかった場合、古い試聴要求は鳴らさない。
+            if (Date.now() - item.requestedAt < this.PREVIEW_UNLOCK_MAX_WAIT_MS) {
+                this._stopActive();
+                if (this._start(item)) return;
+            }
+        }
+
+        if (this.active) return;
+        while (this.queue.length && this.isAudioUnlocked) {
+            const item = this.queue.shift();
+            if (this._expired(item) || !this._hasSound(item.key)) continue;
+            if (this._start(item)) return;
+        }
+    },
+
+    _dispose(playback) {
+        playback.source.onended = null;
+        try { playback.source.disconnect(); } catch (_) { }
+        try { playback.gain.disconnect(); } catch (_) { }
+    },
+
+    _stopActive() {
+        const playback = this.active;
+        if (!playback) return;
+        // 停止された音のonendedが後から来ても、次の再生には影響しない。
+        this.active = null;
+        playback.source.onended = null;
+        try { playback.source.stop(); } catch (_) { }
+        this._dispose(playback);
+    },
+
+    _start(item) {
+        if (!this.isAudioUnlocked || !this._hasSound(item.key)) return false;
+        const buffer = this.buffers.get(item.key);
+        const volume = item.customVolume ?? TodoStore.notifyConfig.volume ?? 0.5;
         const gainValue = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.5;
-        let source, gain;
+        let source, gain, playback;
         try {
             source = this.ctx.createBufferSource();
             gain = this.ctx.createGain();
@@ -136,23 +247,29 @@ const SoundManager = {
             gain.gain.value = gainValue;
             source.connect(gain);
             gain.connect(this.ctx.destination);
-            source.onended = () => {
-                this.activeCompleteSources.delete(source);
-                source.disconnect();
-                gain.disconnect();
+            playback = {
+                item, source, gain,
+                durationMs: buffer.duration * 1000,
+                startedAt: this.ctx.currentTime
             };
-            if (isComplete) this.activeCompleteSources.add(source);
-            // AudioBufferは事前ロード済み。意図的な50msの待機は行わない。
+            source.onended = () => {
+                if (this.active !== playback) return;
+                this.active = null;
+                this._dispose(playback);
+                this._drain();
+            };
+            this.active = playback;
+            // WAVの終了イベント直後に再生。意図的な待機時間を設けない。
             source.start(0);
             return true;
         } catch (error) {
+            if (this.active === playback) this.active = null;
             if (source) {
-                this.activeCompleteSources.delete(source);
                 source.onended = null;
                 try { source.disconnect(); } catch (_) { }
             }
             if (gain) { try { gain.disconnect(); } catch (_) { } }
-            console.warn('サウンドの再生に失敗しました: ' + key, error);
+            console.warn('サウンドの再生に失敗しました: ' + item.key, error);
             return false;
         }
     }

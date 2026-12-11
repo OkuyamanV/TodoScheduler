@@ -153,7 +153,7 @@ const TodoModal = {
         // ③ 完全完了サウンドのプレビュー再生ボタン
         document.getElementById('btn-preview-full-complete').onclick = () => {
             const type = document.getElementById('full-complete-sound-type').value;
-            SoundManager.playComplete(type);
+            SoundManager.playPreview(type);
         };
     },
 
