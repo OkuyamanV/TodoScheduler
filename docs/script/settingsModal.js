@@ -10,17 +10,10 @@ const NotifySettingsModal = {
     // 1. 初期化とイベント紐付け
     // --------------------------------------------------------
     init() {
-        // ① 音源のマスターリストを定義
-        const soundList = [
-            { val: 'beep', name: '電子音' },
-            { val: 'melody', name: 'メロディ' },
-            { val: 'chime', name: 'チャイム' },
-            { val: 'piano', name: 'ピアノ' },
-            { val: 'calm', name: '穏やか' },
-            { val: 'fanfare', name: 'ファンファーレ' },
-            { val: 'levelUp', name: 'レベルアップ' },
-            { val: 'clear', name: 'クリア' }
-        ];
+        // ① サウンド定義から選択肢を生成（ID・表示名の一元管理）
+        const soundList = Object.entries(SoundDefinitions).map(([val, sound]) => ({
+            val, name: sound.name
+        }));
 
         // HTMLのセレクトボックス（<select>）の中身を動的に生成する
         // 通知音用は「なし（none）」を選択肢に含め、完了音用はリストのみとする
@@ -55,12 +48,9 @@ const NotifySettingsModal = {
             SoundManager.playComplete(val, vol);
         };
 
-        // ③ 音量スライダーを動かした時に、右側の「〇〇%」というテキストをリアルタイム更新する
-        const volumeSlider = document.getElementById('notify-volume');
-        const volumeValue = document.getElementById('notify-volume-value');
-        volumeSlider.oninput = () => {
-            volumeValue.textContent = `${volumeSlider.value}%`;
-        };
+        // ③ 音量スライダーの表示（パーセントとバーの色）を同期する
+        document.getElementById('notify-volume').oninput = () => this.updateVolumeDisplay();
+        this.updateVolumeDisplay();
 
         // ④ UIの連動制御（ON/OFFトグルに応じて、関連する入力を有効化/無効化する）
         const setupToggleDependency = (checkboxId, selectId, buttonId) => {
@@ -90,6 +80,13 @@ const NotifySettingsModal = {
         // 保存・キャンセルボタンの紐付け
         document.getElementById('notify-cancel').onclick = () => this.close();
         document.getElementById('notify-save-btn').onclick = () => this.handleSave();
+    },
+
+    // 音量値の変更時・設定画面を開いた時に表示を更新する
+    updateVolumeDisplay() {
+        const percent = document.getElementById('notify-volume').value + '%';
+        document.getElementById('notify-volume-value').textContent = percent;
+        document.getElementById('notify-volume-track').style.setProperty('--volume-progress', percent);
     },
 
     // --------------------------------------------------------
@@ -228,23 +225,23 @@ const NotifySettingsModal = {
         // フォーム要素に現在の設定値をセットしていく
         document.getElementById('notify-start-toggle').checked = config.startNotify;
         document.getElementById('notify-end-toggle').checked = config.endNotify;
-        document.getElementById('notify-start-sound').value = config.startSound || 'chime';
-        document.getElementById('notify-end-sound').value = config.endSound || 'chime';
+        document.getElementById('notify-start-sound').value = config.startSound || SoundSettings.defaults.startSound;
+        document.getElementById('notify-end-sound').value = config.endSound || SoundSettings.defaults.endSound;
 
         // ※ エフェクト系のトグルは、未設定(undefined)の場合はデフォルトでON(true)にする
         document.getElementById('complete-effect-toggle').checked = config.completeEffect !== undefined ? config.completeEffect : true;
         document.getElementById('full-complete-effect-toggle').checked = config.fullCompleteEffect !== undefined ? config.fullCompleteEffect : true;
 
         document.getElementById('complete-sound-toggle').checked = !!config.completeSound;
-        document.getElementById('complete-sound-type').value = config.completeSoundType || 'melody';
+        document.getElementById('complete-sound-type').value = config.completeSoundType || SoundSettings.defaults.completeSoundType;
         document.getElementById('full-complete-sound-toggle').checked = !!config.fullCompleteSound;
-        document.getElementById('full-complete-sound-type').value = config.fullCompleteSoundType || 'melody';
+        document.getElementById('full-complete-sound-type').value = config.fullCompleteSoundType || SoundSettings.defaults.fullCompleteSoundType;
 
         // 音量のセット（0.0〜1.0 の内部データを 0〜100 のパーセント表示に変換する）
         const savedVol = config.volume !== undefined ? config.volume : 0.5;
         const volPercent = Math.round(savedVol * 100);
         document.getElementById('notify-volume').value = volPercent;
-        document.getElementById('notify-volume-value').textContent = `${volPercent}%`;
+        this.updateVolumeDisplay();
 
         // 値のセットアップが終わったら、手動で'change'イベントを発火させ、
         // 「トグルがOFFならセレクトボックスをグレーアウトする」というUI連動を即座に反映させる

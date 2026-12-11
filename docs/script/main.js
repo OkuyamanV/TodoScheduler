@@ -23,7 +23,7 @@ const App = {
     // --------------------------------------------------------
     init() {
         // 各種機能（エフェクトエンジン、各モーダル）の初期化
-        SoundManager.initUnlock();
+        SoundManager.init(); // 音源ロードは非同期。タスク処理は待たない。
         EffectManager.init();
         TodoModal.init();
         DayCopyModal.init();
@@ -48,16 +48,6 @@ const App = {
     // 2. イベントの紐付け (Event Binding)
     // --------------------------------------------------------
     bindEvents() {
-        // [オーディオ制約の解除] 
-        // ブラウザの仕様で、ユーザーが画面をクリックするまで音が出せないため、最初のクリックでロックを解除する
-        const unlockAudio = () => {
-            if (typeof CelebrationEngine !== 'undefined' && CelebrationEngine.ctx.state === 'suspended') {
-                CelebrationEngine.ctx.resume();
-            }
-            document.removeEventListener('click', unlockAudio);
-        };
-        document.addEventListener('click', unlockAudio);
-
         // 各セクションの「並び替え」ラジオボタンが変更されたら即座に画面を再描画
         document.querySelectorAll('input[name="sort-current"], input[name="sort-week"], input[name="sort-daily"]').forEach(input => {
             input.onchange = () => { this.updateView(); };
