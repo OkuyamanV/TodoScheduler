@@ -14,14 +14,14 @@ const SoundDefinitions = Object.freeze(Object.fromEntries(
 const SoundSettings = {
     defaults: Object.freeze({
         startNotify: true,
-        startSound: 'piano1',
+        startSound: 'game1',
         endNotify: true,
-        endSound: 'game1',
+        endSound: 'game2',
         volume: 0.5,
         completeEffect: true,
         fullCompleteEffect: true,
         completeSound: true,
-        completeSoundType: 'game2',
+        completeSoundType: 'game3',
         fullCompleteSound: true,
         fullCompleteSoundType: 'game4'
     }),
