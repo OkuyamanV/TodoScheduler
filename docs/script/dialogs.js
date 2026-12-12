@@ -176,13 +176,15 @@ const FullCompleteModal = {
    目的: 複数のタスクを一括で完全完了にする前の確認とリスト表示
    -------------------------------------------------------- */
 const AllFullCompleteModal = {
-    open(infoText, onConfirm) {
+    open(infoText, onConfirm, onAfterConfirm = null) {
         document.getElementById('all-full-complete-modal-info').textContent = infoText;
         ModalManager.open('all-full-complete-modal');
 
         document.getElementById('all-full-complete-confirm').onclick = () => {
             onConfirm();
             this.close();
+            // 背面スクロールのロック解除・位置復元後にのみ実行する。
+            if (!ModalManager.getTopModal()) onAfterConfirm?.();
         };
         document.getElementById('all-full-complete-cancel').onclick = () => ModalManager.requestClose('all-full-complete-modal');
     },
