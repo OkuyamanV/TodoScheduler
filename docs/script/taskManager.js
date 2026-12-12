@@ -378,8 +378,8 @@ const TaskManager = {
         // 現在の完了済みタスク（完全完了・削除済みを除く）を抽出
         const completedTodos = TodoStore.currentData.todos.filter(t => t.isCompleted && !t.isFullCompleted && !t.isDeleted);
 
-        // タスクが2つ以上ない場合は処理しない
-        if (completedTodos.length < 2) return;
+        // 完全完了の対象がない場合は処理しない
+        if (completedTodos.length === 0) return;
 
         // モーダルに表示する全タスクのテキストを生成（改行区切り）
         const infoText = completedTodos.map(todo => {
@@ -402,6 +402,12 @@ const TaskManager = {
             if (config.fullCompleteEffect !== false) EffectManager.playFullComplete();
 
             App.updateView();
+        }, () => {
+            // モーダルを閉じ、背面のスクロール位置が復元された後に判定する。
+            // 現在は完了したTodoが section-current に統合されている。
+            if (document.getElementById('current-view-mode')?.value === 'completed') {
+                TodoRenderer.scrollSectionIntoViewIfNeeded('section-current');
+            }
         });
     }
 };

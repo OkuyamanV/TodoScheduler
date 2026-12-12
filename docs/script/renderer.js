@@ -3,6 +3,23 @@
    目的: TodoStoreのデータを元にHTML文字列を生成し、画面(DOM)に反映させる
    ============================ */
 const TodoRenderer = {
+    // 見出しが画面外にある場合のみ、対象セクションの先頭へ移動する。
+    // DOMの位置を基準にするため、セクションの並び順には依存しない。
+    scrollSectionIntoViewIfNeeded(sectionId) {
+        const section = document.getElementById(sectionId);
+        const heading = section?.querySelector('.section-header h2');
+        if (!heading) return;
+
+        const rect = heading.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return; // 非表示のセクション
+        if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+
+        const margin = 12;
+        const top = Math.max(0, window.scrollY + section.getBoundingClientRect().top - margin);
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
+    },
+
     // --------------------------------------------------------
     // 1. 現在のTodo（今日のリスト）の描画
     // --------------------------------------------------------
@@ -115,8 +132,8 @@ const TodoRenderer = {
                 `;
             });
 
-            // 完了済みのタスクが2つ以上ある場合のみボタンを表示する
-            if (sorted.length >= 2) {
+            // 完了済みのタスクが1つ以上ある場合にボタンを表示する
+            if (sorted.length >= 1) {
                 const allCompleteBtnHtml = `<button class="add-btn" style="background: var(--complete-color); color: white; border: none; margin-top: 15px; font-weight: bold; border-radius: 6px; box-shadow: 0 2px 4px rgba(111, 188, 240, 0.4);" onclick="App.confirmAllFullComplete()">✓ 全てのタスクを完全完了</button>`;
                 listEl.innerHTML += allCompleteBtnHtml;
             }
@@ -158,6 +175,7 @@ const TodoRenderer = {
                                 <span class="menu-dots" onclick="App.toggleMenu('incomplete-${t.id}')">⋮</span>
                                 <div class="dropdown" id="menu-incomplete-${t.id}">
                                     <button onclick="App.editCurrentTodo('${t.id}')">編集</button>
+                                    <button class="complete-btn" style="color: var(--complete-color); font-weight: bold;" onclick="App.completeTodo('${t.id}')">完了</button>
                                     <button class="delete-btn" onclick="App.deleteCurrentTodo('${t.id}')">削除</button>
                                 </div>
                             </div>

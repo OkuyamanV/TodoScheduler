@@ -53,6 +53,14 @@ const ModalManager = {
         // フォーム初期化・入力欄へのフォーカスは各モーダルで行う
         modal.setAttribute('tabindex', '-1');
         modal.focus({ preventScroll: true });
+
+        // 新しく開いたモーダルのみ、メインのスクロール領域を先頭に戻す。
+        // 極端に高さが小さい場合は .modal-content 自体がスクロール領域になる。
+        // 時刻ホイールなどの内部スクロールや、背面モーダルには触れない。
+        const content = modal.querySelector('.modal-content');
+        const body = modal.querySelector('.modal-body');
+        if (content) content.scrollTop = 0;
+        if (body) body.scrollTop = 0;
         return true;
     },
 
