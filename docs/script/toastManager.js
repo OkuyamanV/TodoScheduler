@@ -24,8 +24,9 @@ const ToastManager = {
         return [...this.entries].filter(entry => entry.group === group).length;
     },
 
-    has(id, group = "default") {
-        return [...this.entries].some(entry => entry.id === id && entry.group === group);
+    has(id, group = "default", { includeExiting = true } = {}) {
+        return [...this.entries].some(entry => entry.id === id && entry.group === group &&
+            (includeExiting || !entry.exiting));
     },
 
     init() {
@@ -60,7 +61,7 @@ const ToastManager = {
         });
     },
 
-    show({ id, title, message, group = "default", onDismiss, onRemoved }) {
+    show({ id, title, message, group = "default", variant = "default", action = null, onDismiss, onRemoved }) {
         const container = this.container;
         if (!container) return null;
         this.init();
@@ -72,20 +73,24 @@ const ToastManager = {
             toast.id = 'toast-' + id + '-' + (++this.nextSuffix);
         }
         toast.className = 'toast-item';
+        if (variant === 'warning') toast.classList.add('toast-warning');
         toast.setAttribute('role', 'button');
         toast.setAttribute('tabindex', '0');
-        toast.setAttribute('aria-label', title + '：' + message + '（閉じる）');
+        toast.setAttribute('aria-label', title + '：' + message + '（' + (action ? action.label : '閉じる') + '）');
 
         const header = document.createElement('div');
         header.className = 'toast-header';
         const heading = document.createElement('strong');
         heading.textContent = title;
-        const cross = document.createElement('span');
-        cross.className = 'toast-close';
-        cross.textContent = '×';
-        cross.setAttribute('aria-hidden', 'true');
         header.appendChild(heading);
-        header.appendChild(cross);
+        // 操作型トーストは閉じるボタンではなく、指定されたアクションを実行する。
+        if (!action) {
+            const cross = document.createElement('span');
+            cross.className = 'toast-close';
+            cross.textContent = '×';
+            cross.setAttribute('aria-hidden', 'true');
+            header.appendChild(cross);
+        }
         const body = document.createElement('div');
         body.className = 'toast-message';
         body.textContent = message;
@@ -93,16 +98,17 @@ const ToastManager = {
         toast.appendChild(body);
 
         const entry = { id, group, toast, onRemoved, exiting: false, timer: null, finish: null };
-        const dismiss = () => {
+        const activate = event => {
             if (entry.exiting || !this.entries.has(entry)) return;
-            if (onDismiss) onDismiss(toast);
+            if (action) action.onActivate(event);
+            else if (onDismiss) onDismiss(toast);
             else this.remove(id, { toast, group });
         };
-        toast.onclick = dismiss;
+        toast.onclick = activate;
         toast.addEventListener('keydown', event => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
-            if (!event.repeat) dismiss();
+            if (!event.repeat) activate(event);
         });
 
         this.entries.add(entry);

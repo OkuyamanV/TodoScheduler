@@ -3,6 +3,12 @@ const SoundManager = {
     ctx: null,
     buffers: new Map(),
     loading: null,
+    MAX_CONCURRENT_LOADS: 4,
+    LOAD_TIMEOUT_MS: 10_000,
+    loadStates: new Map(),
+    loadQueue: [],
+    loadJobs: new Map(),
+    resolveLoading: null,
     // 一般サウンドは種別ごとに最大1件（再生中も重複判定対象）。
     MAX_WAIT_MS: Object.freeze({
         start: 60_000,
@@ -10,10 +16,11 @@ const SoundManager = {
         complete: 3_000,
         fullComplete: 3_000
     }),
-    PREVIEW_UNLOCK_MAX_WAIT_MS: 3_000, // 解除処理中の試聴だけに適用する安全策
+    PREVIEW_MAX_WAIT_MS: 3_000, // 読み込み・解除待ちの合計に適用
     queue: [],
     active: null,
     pendingPreview: null,
+    queueExpiryTimer: null,
     UNLOCK_ATTEMPT_TIMEOUT_MS: 3_000,
     unlockAttempt: null,
     audioStateListeners: new Set(),
@@ -42,24 +49,131 @@ const SoundManager = {
         return this.preload();
     },
 
-    // 音源の失敗がアプリや他の音源の読み込みを止めない。
+    // --------------------------------------------------------
+    // 音源読み込み（再生キューから独立した優先読み込みキュー）
+    // --------------------------------------------------------
+
+    // 不明なIDはnull。読み込み待ちと失敗を区別する。
+    getLoadState(key) {
+        if (!Object.prototype.hasOwnProperty.call(SoundDefinitions, key)) return null;
+        if (this.getDurationMs(key) > 0) return 'ready';
+        return this.loadStates.get(key) || 'unloaded';
+    },
+
     preload() {
-        if (!this.ctx) return Promise.resolve();
+        if (!this.ctx || this.ctx.state === 'closed') return Promise.resolve();
         if (this.loading) return this.loading;
-        const ctx = this.ctx;
-        this.loading = Promise.all(Object.entries(SoundDefinitions).map(async ([id, sound]) => {
-            if (this.buffers.has(id)) return;
-            try {
-                // Windowのfetchを直接呼び出す（Illegal invocationを防ぐ）。
-                const response = await window.fetch(sound.path);
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
-                this.buffers.set(id, buffer);
-            } catch (error) {
-                console.warn('サウンドの読み込みに失敗しました: ' + id, error);
+
+        // 読み込み失敗した音源はこのページ内で自動再試行しない。
+        this.loadQueue = Object.keys(SoundDefinitions).filter(id => this.getLoadState(id) === 'unloaded');
+        if (!this.loadQueue.length) return Promise.resolve();
+
+        const pending = new Promise(resolve => { this.resolveLoading = resolve; });
+        this.loading = pending;
+        this._pumpLoads();
+        return pending;
+    },
+
+    _nextLoadIndex() {
+        // 現在の再生要求 > 設定された4種 > その他。未開始分のみ並べ替える。
+        const requested = [this.pendingPreview?.key, ...this.queue.map(item => item.key)];
+        const config = TodoStore.notifyConfig || {};
+        const configured = [config.startSound, config.endSound, config.completeSoundType, config.fullCompleteSoundType];
+        const priority = [...new Set([...requested, ...configured])];
+        let best = 0;
+        let bestRank = Infinity;
+        for (let i = 0; i < this.loadQueue.length; i++) {
+            const rank = priority.indexOf(this.loadQueue[i]);
+            if (rank !== -1 && rank < bestRank) {
+                best = i;
+                bestRank = rank;
             }
-        })).finally(() => { this.loading = null; });
-        return this.loading;
+        }
+        return best;
+    },
+
+    _pumpLoads() {
+        if (!this.ctx || this.ctx.state === 'closed') return;
+        while (this.loadQueue.length && this.loadJobs.size < this.MAX_CONCURRENT_LOADS) {
+            const [id] = this.loadQueue.splice(this._nextLoadIndex(), 1);
+            this._loadSound(id);
+        }
+        this._resolvePreloadIfDone();
+    },
+
+    _resolvePreloadIfDone() {
+        if (this.loadQueue.length || this.loadJobs.size || !this.resolveLoading) return;
+        const resolve = this.resolveLoading;
+        this.resolveLoading = null;
+        this.loading = null;
+        resolve();
+    },
+
+    _loadSound(id) {
+        const ctx = this.ctx;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const job = { controller, timer: null, startedAt: Date.now() };
+        this.loadJobs.set(id, job);
+        this.loadStates.set(id, 'loading');
+        job.timer = setTimeout(() => {
+            // fetchは中止し、デコードの遅延完了は無視する（デコード自体は中止不可）。
+            controller?.abort();
+            this._finishLoad(id, job, null, new Error('読み込みタイムアウト'));
+        }, this.LOAD_TIMEOUT_MS);
+
+        // Windowのfetchを直接呼ぶ（Illegal invocation防止）。
+        const load = async () => {
+            try {
+                const options = controller ? { signal: controller.signal } : undefined;
+                const response = await window.fetch(SoundDefinitions[id].path, options);
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                if (this.loadJobs.get(id) !== job) return;
+                const raw = await response.arrayBuffer();
+                if (this.loadJobs.get(id) !== job) return;
+                const buffer = await ctx.decodeAudioData(raw);
+                if (!(buffer?.duration > 0) || !Number.isFinite(buffer.duration)) throw new Error('音源の長さが不正です');
+                this._finishLoad(id, job, buffer);
+            } catch (error) {
+                this._finishLoad(id, job, null, error);
+            }
+        };
+        load();
+    },
+
+    _finishLoad(id, job, buffer, error = null) {
+        // タイムアウト・終了後に古い非同期処理が完了しても無視する。
+        if (this.loadJobs.get(id) !== job) return;
+        clearTimeout(job.timer);
+        this.loadJobs.delete(id);
+        // バックグラウンド等でタイマーの実行が遅れても期限は厳守する。
+        if (Date.now() - job.startedAt >= this.LOAD_TIMEOUT_MS) {
+            job.controller?.abort();
+            buffer = null;
+            error = new Error('読み込みタイムアウト');
+        }
+        if (buffer && this.ctx.state !== 'closed') {
+            this.buffers.set(id, buffer);
+            this.loadStates.set(id, 'ready');
+        } else {
+            this.loadStates.set(id, 'failed');
+            if (error) console.warn('サウンドの読み込みに失敗しました: ' + id, error);
+        }
+
+        // 全音源を待たず、この音源の完了時点で再生キューを進める。
+        this._drain();
+        this._pumpLoads();
+    },
+
+    _cancelLoads() {
+        for (const id of this.loadQueue) this.loadStates.set(id, 'failed');
+        this.loadQueue = [];
+        for (const [id, job] of this.loadJobs) {
+            this.loadStates.set(id, 'failed');
+            clearTimeout(job.timer);
+            job.controller?.abort();
+        }
+        this.loadJobs.clear();
+        this._resolvePreloadIfDone();
     },
 
     // --------------------------------------------------------
@@ -133,6 +247,8 @@ const SoundManager = {
         } else if (this.ctx.state === 'closed') {
             this.queue = [];
             this.pendingPreview = null;
+            this._scheduleQueueExpiry();
+            this._cancelLoads();
             this._stopActive();
             if (this.unlockAttempt) this._finishUnlock(this.unlockAttempt);
             else this._publishAudioState();
@@ -180,10 +296,10 @@ const SoundManager = {
             if (error) console.warn('音声再生制限の解除に失敗しました。', error);
             // 解除に失敗した操作を次のクリックまで持ち越さない。
             this.queue = this.queue.filter(item => !item.waitingForUnlock);
-            this.pendingPreview = null;
+            if (this.pendingPreview?.waitingForUnlock) this.pendingPreview = null;
         }
         this._publishAudioState();
-        if (ok) this._drain();
+        this._drain();
         attempt.resolve(ok);
     },
 
@@ -200,43 +316,69 @@ const SoundManager = {
         return this._request(key, type, true);
     },
 
-    // 試聴だけは割り込み可能。未読込・なしでは何も停止しない。
+    // 試聴は最新の要求のみ保持。再生可能になってから割り込む。
     playPreview(key, customVolume = null) {
-        if (!this._hasSound(key)) return false;
-        const item = { type: 'preview', key, customVolume, requestedAt: Date.now() };
-        if (!this.isAudioUnlocked) {
-            if (!this.unlockPromise) return false;
-            this.pendingPreview = item; // 解除中も最新の試聴だけ
+        if (!this._canRequest(key)) return false;
+        const waitingForUnlock = !this.isAudioUnlocked;
+        if (waitingForUnlock && !this.unlockPromise) return false;
+        const item = { type: 'preview', key, customVolume, requestedAt: Date.now(), waitingForUnlock };
+        this._pruneExpired();
+
+        if (waitingForUnlock || !this._hasSound(key)) {
+            this.pendingPreview = item;
+            this._drain();
+            this.preload();
             return true;
         }
+
         this.pendingPreview = null;
-        this._pruneExpired();
         this._stopActive();
         const started = this._start(item);
         if (!started) this._drain();
+        else this._scheduleQueueExpiry();
         return started;
     },
 
-    // Step6で通知監視からの再生時間依存を削除するまで保持。
     getDurationMs(key) {
         return (this.buffers.get(key)?.duration || 0) * 1000;
     },
 
+    _canRequest(key) {
+        if (!this.ctx || this.ctx.state === 'closed') return false;
+        const state = this.getLoadState(key);
+        return state !== null && state !== 'failed';
+    },
+
     _hasSound(key) {
-        return !!this.ctx && this.ctx.state !== 'closed' &&
-            Object.prototype.hasOwnProperty.call(SoundDefinitions, key) &&
-            this.getDurationMs(key) > 0;
+        return this._canRequest(key) && this.getDurationMs(key) > 0;
+    },
+
+    _waitLimit(item) {
+        return item.type === 'preview' ? this.PREVIEW_MAX_WAIT_MS : this.MAX_WAIT_MS[item.type];
     },
 
     _expired(item, now = Date.now()) {
-        return now - item.requestedAt >= this.MAX_WAIT_MS[item.type];
+        return now - item.requestedAt >= this._waitLimit(item);
     },
 
     _pruneExpired(now = Date.now()) {
-        this.queue = this.queue.filter(item => !this._expired(item, now));
-        if (this.pendingPreview && now - this.pendingPreview.requestedAt >= this.PREVIEW_UNLOCK_MAX_WAIT_MS) {
+        this.queue = this.queue.filter(item => !this._expired(item, now) && this._canRequest(item.key));
+        if (this.pendingPreview && (this._expired(this.pendingPreview, now) || !this._canRequest(this.pendingPreview.key))) {
             this.pendingPreview = null;
         }
+    },
+
+    // 読み込みが止まっていても期限切れを放置しない。最も近い期限にだけタイマーを設定。
+    _scheduleQueueExpiry() {
+        clearTimeout(this.queueExpiryTimer);
+        this.queueExpiryTimer = null;
+        const items = this.pendingPreview ? [...this.queue, this.pendingPreview] : this.queue;
+        if (!items.length) return;
+        const deadline = Math.min(...items.map(item => item.requestedAt + this._waitLimit(item)));
+        this.queueExpiryTimer = setTimeout(() => {
+            this.queueExpiryTimer = null;
+            this._drain();
+        }, Math.max(0, deadline - Date.now()));
     },
 
     _remainingMs() {
@@ -246,7 +388,7 @@ const SoundManager = {
     },
 
     _request(key, type, interactive) {
-        if (!this._hasSound(key)) return false;
+        if (!this._canRequest(key)) return false;
         const waitingForUnlock = !this.isAudioUnlocked;
         if (waitingForUnlock && (!interactive || !this.unlockPromise)) return false;
 
@@ -263,37 +405,49 @@ const SoundManager = {
 
         const waitMs = this._remainingMs() +
             this.queue.slice(0, index).reduce((sum, item) => sum + this.getDurationMs(item.key), 0);
-        // 解除待ちの試聴があれば、先に鳴る予定の音として見積もる。
+        // 未読込の長さは不明なので0として下限を見積もり、実際の期限でも判定する。
+        // 待機中の試聴があれば、先に鳴る予定の音として見積もる。
         const previewMs = this.pendingPreview ? this.getDurationMs(this.pendingPreview.key) : 0;
         if (waitMs + previewMs >= this.MAX_WAIT_MS[type]) return false;
 
         this.queue.splice(index, 0, { type, key, requestedAt: now, waitingForUnlock });
         this._drain();
+        if (!this._hasSound(key)) this.preload();
         return true;
     },
 
-    // イベント駆動で次のサウンドへ進む。専用タイマーは不要。
+    // 読み込み完了・解除・再生終了・期限切れのイベントでキューを進める。
     _drain() {
-        this._pruneExpired();
-        if (!this.isAudioUnlocked) return;
-        for (const item of this.queue) item.waitingForUnlock = false;
+        try {
+            this._pruneExpired();
+            if (!this.isAudioUnlocked) return;
+            for (const item of this.queue) item.waitingForUnlock = false;
 
-        // 初回のユーザー操作で解除中だった試聴は最優先。
-        if (this.pendingPreview) {
-            const item = this.pendingPreview;
-            this.pendingPreview = null;
-            // 解除に時間がかかった場合、古い試聴要求は鳴らさない。
-            if (Date.now() - item.requestedAt < this.PREVIEW_UNLOCK_MAX_WAIT_MS) {
-                this._stopActive();
+            // 試聴は音源が準備できた時だけ割り込む。待機中は通常再生を妨げない。
+            if (this.pendingPreview) {
+                this.pendingPreview.waitingForUnlock = false;
+                if (this._hasSound(this.pendingPreview.key)) {
+                    const item = this.pendingPreview;
+                    this.pendingPreview = null;
+                    this._stopActive();
+                    if (this._start(item)) return;
+                }
+            }
+
+            if (this.active) return;
+            while (this.queue.length && this.isAudioUnlocked) {
+                const item = this.queue[0];
+                if (this._expired(item) || !this._canRequest(item.key)) {
+                    this.queue.shift();
+                    continue;
+                }
+                // キューの順序を保つ。読み込み完了または期限切れを待つ。
+                if (!this._hasSound(item.key)) return;
+                this.queue.shift();
                 if (this._start(item)) return;
             }
-        }
-
-        if (this.active) return;
-        while (this.queue.length && this.isAudioUnlocked) {
-            const item = this.queue.shift();
-            if (this._expired(item) || !this._hasSound(item.key)) continue;
-            if (this._start(item)) return;
+        } finally {
+            this._scheduleQueueExpiry();
         }
     },
 

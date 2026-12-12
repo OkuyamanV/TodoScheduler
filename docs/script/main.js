@@ -22,6 +22,7 @@ const App = {
     init() {
         // 各種機能（エフェクトエンジン、各モーダル）の初期化
         SoundManager.init(); // 音源ロードは非同期。タスク処理は待たない。
+        AudioWarningToast.init();
         EffectManager.init();
         TodoModal.init();
         DayCopyModal.init();
