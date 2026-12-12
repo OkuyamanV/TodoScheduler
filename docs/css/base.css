@@ -151,6 +151,20 @@ h2 {
     flex-shrink: 0;
 }
 
+/* 並び替えラジオボタンと文字の位置合わせ */
+.section-header .controls label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.section-header .controls input[type="radio"] {
+    margin: 0;
+    flex-shrink: 0;
+    transform: translateY(1px);
+}
+
 /* ============================
    Sections
    ============================ */
