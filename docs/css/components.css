@@ -365,7 +365,16 @@
     border-radius: 4px;
     cursor: pointer;
     white-space: nowrap;
+    /* アイコンと文字の中央揃え */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
 }
+
+    #notify-setup .gear-icon {
+        transform: translateY(1px);
+    }
 
 /* ============================
    スマホ幅レイアウト：タスク名は空き幅に応じて省略
