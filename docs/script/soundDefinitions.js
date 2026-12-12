@@ -13,6 +13,10 @@ const SoundDefinitions = Object.freeze(Object.fromEntries(
 
 const SoundSettings = {
     defaults: Object.freeze({
+        // CSSのスマホ幅（600px以下）と一致させ、読み込み時に一度だけ決定する。
+        showToast: typeof window === 'undefined' || (typeof window.matchMedia === 'function'
+            ? !window.matchMedia('(max-width: 600px)').matches
+            : !(window.innerWidth <= 600)),
         startNotify: true,
         startSound: 'game1',
         endNotify: true,
@@ -46,6 +50,7 @@ const SoundSettings = {
 
     normalize(saved) {
         const config = { ...this.defaults, ...(saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {}) };
+        if (typeof config.showToast !== 'boolean') config.showToast = this.defaults.showToast;
         for (const key of ['startSound', 'endSound', 'completeSoundType', 'fullCompleteSoundType']) {
             config[key] = this.resolveId(config[key], this.defaults[key], key === 'startSound' || key === 'endSound');
         }
@@ -55,16 +60,19 @@ const SoundSettings = {
     load() {
         let raw = null;
         let saved = null;
+        let readSucceeded = false;
         try {
             raw = localStorage.getItem('notifyConfig');
+            readSucceeded = true;
             if (raw !== null) saved = JSON.parse(raw);
         } catch (error) {
             console.warn('通知設定の読み込みに失敗しました。', error);
         }
         const config = this.normalize(saved);
-        // 保存済みのデータのみ移行。初回起動時は保存を強制しない。
-        if (saved && typeof saved === 'object' && !Array.isArray(saved) &&
-            JSON.stringify(saved) !== JSON.stringify(config)) {
+        // 初回も初期値を保存し、再起動や画面幅の変更で設定が変わらないようにする。
+        // 既存設定に新項目がなければ補間する。読み込み失敗時は上書きしない。
+        if (readSucceeded && (raw === null || (saved && typeof saved === 'object' && !Array.isArray(saved) &&
+            JSON.stringify(saved) !== JSON.stringify(config)))) {
             try { localStorage.setItem('notifyConfig', JSON.stringify(config)); }
             catch (error) { console.warn('通知設定の移行結果を保存できませんでした。', error); }
         }

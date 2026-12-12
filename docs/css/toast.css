@@ -1,4 +1,4 @@
-/* ============================
+ï»¿/* ============================
    Toast Notifications
    ============================ */
 #toast-container {
@@ -11,11 +11,11 @@
     gap: 10px;
     width: max-content;
     max-width: calc(100% - 40px);
-    /* ƒg[ƒXƒg‚Ì‚È‚¢‹ó”’‚âAƒg[ƒXƒg“¯m‚ÌŒ„ŠÔ‚Í‘€ì‚ğÕ‚ç‚È‚¢ */
+    /* ãƒˆãƒ¼ã‚¹ãƒˆã®ãªã„ç©ºç™½ã‚„ã€ãƒˆãƒ¼ã‚¹ãƒˆåŒå£«ã®éš™é–“ã¯æ“ä½œã‚’é®ã‚‰ãªã„ */
     pointer-events: none;
 }
 
-    /* ‹Œ min-width 280px + ¶‰E‚Ì—]”’E˜gü 45px ‚ğˆÛB‹·‚¢‰æ–Ê‚ÍãŒÀ‚É‡‚í‚¹‚éB */
+    /* æ—§ min-width 280px + å·¦å³ã®ä½™ç™½ãƒ»æ ç·š 45px ã‚’ç¶­æŒã€‚ç‹­ã„ç”»é¢ã¯ä¸Šé™ã«åˆã‚ã›ã‚‹ã€‚ */
     #toast-container:not(:empty) {
         min-width: min(325px, calc(100% - 40px));
     }
@@ -66,7 +66,7 @@
 }
 
 .toast-item.exit {
-    /* ”»’è‚ªˆÚ“®‚µ‚ÄˆÃ–‹‚ÉƒNƒŠƒbƒN‚ª”²‚¯‚È‚¢‚æ‚¤A‚»‚Ìê‚ÅƒtƒF[ƒhƒAƒEƒg */
+    /* åˆ¤å®šãŒç§»å‹•ã—ã¦æš—å¹•ã«ã‚¯ãƒªãƒƒã‚¯ãŒæŠœã‘ãªã„ã‚ˆã†ã€ãã®å ´ã§ãƒ•ã‚§ãƒ¼ãƒ‰ã‚¢ã‚¦ãƒˆ */
     animation: toastFadeOut 0.3s ease-in forwards !important;
 }
 
@@ -109,4 +109,45 @@
     .toast-item, .toast-item.exit {
         animation-duration: 1ms !important;
     }
+}
+
+/* ã‚·ã‚¹ãƒ†ãƒ è­¦å‘Šè‰²ï¼šãƒ¦ãƒ¼ã‚¶ãƒ¼ã®ãƒ†ãƒ¼ãƒã‚«ãƒ©ãƒ¼ã¨ã¯ç‹¬ç«‹ã—ã¦ç®¡ç†ã™ã‚‹ã€‚ */
+:root {
+    --system-warning-color: #D9AA32;
+    --system-warning-background: #FFF5D9;
+    --system-warning-text: #916514;
+    --system-warning-message: #725318;
+    --system-warning-hover: #FFEFBE;
+}
+
+.toast-item.toast-warning {
+    background: var(--system-warning-background);
+    border-left-color: var(--system-warning-color);
+    color: var(--system-warning-text);
+    padding: 10px 14px;
+}
+
+.toast-warning .toast-header strong {
+    padding-right: 0;
+    font-size: 0.95em;
+}
+
+    .toast-warning .toast-header strong::before {
+        content: "âš ï¸ ";
+    }
+
+.toast-warning .toast-message {
+    color: var(--system-warning-message);
+    font-size: 0.85em;
+    margin-top: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .toast-item.toast-warning:not(.exit):hover {
+        background: var(--system-warning-hover);
+    }
+}
+
+.toast-item.toast-warning:focus-visible {
+    outline-color: var(--system-warning-text);
 }
