@@ -175,6 +175,7 @@ const TodoRenderer = {
                                 <span class="menu-dots" onclick="App.toggleMenu('incomplete-${t.id}')">⋮</span>
                                 <div class="dropdown" id="menu-incomplete-${t.id}">
                                     <button onclick="App.editCurrentTodo('${t.id}')">編集</button>
+                                    <button class="complete-btn" style="color: var(--complete-color); font-weight: bold;" onclick="App.completeTodo('${t.id}')">完了</button>
                                     <button class="delete-btn" onclick="App.deleteCurrentTodo('${t.id}')">削除</button>
                                 </div>
                             </div>
