@@ -79,6 +79,23 @@ const TaskDate = {
 };
 
 /* ============================
+   TaskSchedule: スケジュールと展開済みTodoの同期判定
+   目的: 完了済み・過去分などを元スケジュールの変更から保護する
+   ============================ */
+const TaskSchedule = {
+    // 展開済み判定とは別の判定。展開元ID・予定日は変更しない。
+    canSync(todo, todayKey = TaskDate.toKey()) {
+        return !!todo &&
+            todo.scheduledDate === todayKey &&
+            !!(todo.fromDailyId || todo.fromWeeklyId) &&
+            !todo.isAdhoc &&
+            !todo.isCompleted &&
+            !todo.isFullCompleted &&
+            !todo.isDeleted;
+    }
+};
+
+/* ============================
    TaskFactory: タスク生成の雛形関数
    目的: どこでタスクを作っても必ず同じプロパティを持つようにし、バグを防ぐ
    ============================ */

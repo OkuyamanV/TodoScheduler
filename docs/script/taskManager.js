@@ -159,19 +159,10 @@ const TaskManager = {
                     });
                 }
 
-                // 2. 展開元が同じ当日分のコピーのみ連動して更新する（過去分は独立）
-                const cTodoIndex = TodoStore.currentData.todos.findIndex(t =>
-                    t.fromDailyId === todoId && t.scheduledDate === todayKey
-                );
-                if (cTodoIndex !== -1) {
-                    const cTodo = TodoStore.currentData.todos[cTodoIndex];
-                    TodoStore.currentData.todos[cTodoIndex] = TaskFactory.create({
-                        ...cTodo,
-                        name, start, end, hasTime, taskType, isCarryOver, notifyOverride,
-                        endNotified: isFutureMove ? false : cTodo.endNotified
-                    });
-                    if (isFutureMove && typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(cTodo.id);
-                }
+                // 2. 同期対象の当日分のコピーにのみ編集を反映する
+                this._updateSyncedCurrentTodo('fromDailyId', todoId, todayKey, {
+                    name, start, end, hasTime, taskType, isCarryOver, notifyOverride
+                }, isFutureMove);
             } else {
                 // 新規の日間タスク作成
                 targetId = "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
@@ -203,19 +194,10 @@ const TaskManager = {
                     });
                 }
 
-                // 2. 展開元が同じ当日分のコピーのみ連動して更新する（過去分は独立）
-                const cTodoIndex = TodoStore.currentData.todos.findIndex(t =>
-                    t.fromWeeklyId === todoId && t.scheduledDate === todayKey
-                );
-                if (cTodoIndex !== -1) {
-                    const cTodo = TodoStore.currentData.todos[cTodoIndex];
-                    TodoStore.currentData.todos[cTodoIndex] = TaskFactory.create({
-                        ...cTodo,
-                        name, start, end, hasTime, taskType, isCarryOver, notifyOverride,
-                        endNotified: isFutureMove ? false : cTodo.endNotified
-                    });
-                    if (isFutureMove && typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(cTodo.id);
-                }
+                // 2. 同期対象の当日分のコピーにのみ編集を反映する
+                this._updateSyncedCurrentTodo('fromWeeklyId', todoId, todayKey, {
+                    name, start, end, hasTime, taskType, isCarryOver, notifyOverride
+                }, isFutureMove);
             } else {
                 // 新規の週間タスク作成
                 targetId = "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
@@ -243,6 +225,35 @@ const TaskManager = {
     },
 
     // --------------------------------------------------------
+    // スケジュールと当日分の展開済みTodoとの同期
+    // --------------------------------------------------------
+
+    // 日間・週間の編集処理で共用する。同期対象外のTodo・通知履歴は変更しない。
+    _updateSyncedCurrentTodo(sourceKey, sourceId, todayKey, changes, isFutureMove) {
+        const index = TodoStore.currentData.todos.findIndex(todo =>
+            todo[sourceKey] === sourceId && TaskSchedule.canSync(todo, todayKey)
+        );
+        if (index === -1) return;
+
+        const todo = TodoStore.currentData.todos[index];
+        TodoStore.currentData.todos[index] = TaskFactory.create({
+            ...todo,
+            ...changes,
+            endNotified: isFutureMove ? false : todo.endNotified
+        });
+        if (isFutureMove && typeof TodoNotifier !== 'undefined') {
+            TodoNotifier.resetNotification(todo.id);
+        }
+    },
+
+    // 指定した展開元の同期対象だけを削除する。保存・再描画は呼び出し側で行う。
+    removeSyncedCurrentTodos(sourceKey, sourceId, todayKey = TaskDate.toKey()) {
+        TodoStore.currentData.todos = TodoStore.currentData.todos.filter(todo =>
+            !(todo[sourceKey] === sourceId && TaskSchedule.canSync(todo, todayKey))
+        );
+    },
+
+    // --------------------------------------------------------
     // タスクの削除（大元データの削除）
     // --------------------------------------------------------
 
@@ -259,11 +270,8 @@ const TaskManager = {
             TodoStore.data[dIdx] = TodoStore.data[dIdx].filter(t => t.id !== todoId);
             TodoStore.saveWeekly(TodoStore.data);
 
-            // 2. 展開元が同じ当日分のコピーのみ連動して削除する
-            const todayKey = TaskDate.toKey();
-            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t =>
-                !(t.fromWeeklyId === todoId && t.scheduledDate === todayKey)
-            );
+            // 2. 同期対象の当日分のコピーのみ連動して削除する
+            this.removeSyncedCurrentTodos('fromWeeklyId', todoId);
             TodoStore.saveCurrent(TodoStore.currentData);
             App.updateView();
         });
@@ -281,11 +289,8 @@ const TaskManager = {
             TodoStore.dailyData = TodoStore.dailyData.filter(t => t.id !== todoId);
             TodoStore.saveDaily(TodoStore.dailyData);
 
-            // 2. 展開元が同じ当日分のコピーのみ連動して削除する
-            const todayKey = TaskDate.toKey();
-            TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t =>
-                !(t.fromDailyId === todoId && t.scheduledDate === todayKey)
-            );
+            // 2. 同期対象の当日分のコピーのみ連動して削除する
+            this.removeSyncedCurrentTodos('fromDailyId', todoId);
             TodoStore.saveCurrent(TodoStore.currentData);
             App.updateView();
         });
