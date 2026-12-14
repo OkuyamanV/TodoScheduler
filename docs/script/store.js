@@ -26,6 +26,7 @@
    - isAdhoc        : Boolean // 今日単発で追加されたタスクかどうか（true: 単発）
    - fromWeeklyId   : String  // 週間スケジュールから生成された場合、その元データのID（単発・日間の場合は null）
    - fromDailyId    : String  // 日間スケジュールから生成された場合、その元データのID（単発・週間の場合は null）
+   - isScheduleDetached : Boolean // 展開元IDは保持するが、スケジュールとの同期は行わない
    ============================ */
 
 /* ============================
@@ -91,7 +92,8 @@ const TaskSchedule = {
             !todo.isAdhoc &&
             !todo.isCompleted &&
             !todo.isFullCompleted &&
-            !todo.isDeleted;
+            !todo.isDeleted &&
+            !todo.isScheduleDetached;
     },
 
     // 出現曜日設定で同じTodoとして扱う既存の比較条件。
@@ -102,6 +104,50 @@ const TaskSchedule = {
             a.end === b.end &&
             a.hasTime === b.hasTime &&
             a.taskType === b.taskType;
+    },
+
+    // 復活時の比較では、旧データの省略された初期値や開始のみの終了時刻を正規化する。
+    _normalizeSettingsForComparison(todo) {
+        const hasTime = todo.hasTime !== undefined ? !!todo.hasTime : true;
+        return {
+            name: todo.name || "",
+            start: todo.start || "09:00",
+            end: hasTime ? (todo.end || "10:00") : "23:59",
+            hasTime,
+            taskType: todo.taskType || "duration",
+            isCarryOver: !!todo.isCarryOver,
+            notifyOverride: todo.notifyOverride || "default"
+        };
+    },
+
+    // 復活時は曜日設定の比較条件に加えて、持ち越し・個別通知設定も一致する必要がある。
+    matchesTaskSettings(a, b) {
+        if (!a || !b) return false;
+        const left = this._normalizeSettingsForComparison(a);
+        const right = this._normalizeSettingsForComparison(b);
+        return this.matchesWeeklyTodo(left, right) &&
+            left.isCarryOver === right.isCarryOver &&
+            left.notifyOverride === right.notifyOverride;
+    },
+
+    // 保存時点で当日に適用されている元スケジュールを、出自IDから取得する。
+    // 同名・同時刻の別タスクや一時保存中の週間テンプレートには紐付けない。
+    getActiveSource(todo, now = new Date()) {
+        if (!todo || todo.isAdhoc || todo.scheduledDate !== TaskDate.toKey(now)) return null;
+        const day = now.getDay();
+        if (todo.fromDailyId) {
+            if (!TodoStore.dailyActiveDays.includes(day)) return null;
+            return TodoStore.dailyData.find(source => source.id === todo.fromDailyId) || null;
+        }
+        if (todo.fromWeeklyId) {
+            return TodoStore.data[day].find(source => source.id === todo.fromWeeklyId) || null;
+        }
+        return null;
+    },
+
+    // 完了時の内容ではなく、復活時に保存する設定と現在の元スケジュールを比較する。
+    canReconnect(todo, now = new Date()) {
+        return this.matchesTaskSettings(todo, this.getActiveSource(todo, now));
     },
 
     // 曜日設定で取り外した当日分の週間テンプレートの記録だけ取得する。
@@ -141,7 +187,8 @@ const TaskFactory = {
 
             isAdhoc: !!params.isAdhoc,
             fromWeeklyId: params.fromWeeklyId || null,
-            fromDailyId: params.fromDailyId || null
+            fromDailyId: params.fromDailyId || null,
+            isScheduleDetached: !!params.isScheduleDetached
         };
     }
 };

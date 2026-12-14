@@ -282,6 +282,7 @@ const App = {
             : [...currentData.todos];
 
         todos.push(...missedTodos);
+        let removedDailyTodoIds = [];
 
         // 【自動処理B・C】当日分の通常展開（過去分とは別の条件）
         const isStarted = todo => todo.start <= time &&
@@ -298,7 +299,11 @@ const App = {
         } else {
             // 適用曜日から外した場合も、同期対象の当日分だけ撤去する。
             // 完了済みなどの展開済み情報は残し、再適用時の重複展開を防ぐ。
-            todos = todos.filter(t => !(t.fromDailyId && TaskSchedule.canSync(t, scheduledDate)));
+            const { remainingTodos, removedTodoIds } = TaskManager.partitionCurrentTodos(
+                todos, t => t.fromDailyId && TaskSchedule.canSync(t, scheduledDate)
+            );
+            todos = remainingTodos;
+            removedDailyTodoIds = removedTodoIds;
         }
 
         // 最終展開日時とTodoを同時に保存（端末の時計が戻った場合は記録を巻き戻さない）
@@ -314,6 +319,8 @@ const App = {
             weeklyDayCopyHistory: TaskSchedule.getWeeklyDayCopyHistory(currentData, scheduledDate)
         });
 
+        // 適用曜日の変更で撤去したTodoの通知も、保存後に消去する。
+        TodoNotifier.clearTodoNotifications(removedDailyTodoIds);
         if (isDayChanged) {
             TodoNotifier.clearPreviousDayNotifications(todos, scheduledDate);
         }

@@ -88,7 +88,7 @@ const DayCopyModal = {
         const now = new Date();
         const todayKey = TaskDate.toKey(now);
         const currentDay = now.getDay();
-        const originalCurrentCount = TodoStore.currentData.todos.length;
+        const removedTodoIds = [];
         let history = TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData, todayKey);
         let historyChanged = false;
 
@@ -158,19 +158,20 @@ const DayCopyModal = {
                 TodoStore.data[i] = TodoStore.data[i].filter(t => t.id !== removedId);
                 if (i === currentDay) {
                     // 通常の週間Todo削除と同じ同期判定で当日分の未完了Todoのみ撤去する。
-                    TaskManager.removeSyncedCurrentTodos('fromWeeklyId', removedId, todayKey);
+                    removedTodoIds.push(...TaskManager.removeSyncedCurrentTodos('fromWeeklyId', removedId, todayKey));
                 }
             }
         }
 
         // 週間スケジュールと、変更があった場合のみ現在のTodo・一時記録を保存する。
         TodoStore.saveWeekly(TodoStore.data);
-        if (historyChanged || TodoStore.currentData.todos.length !== originalCurrentCount) {
+        if (historyChanged || removedTodoIds.length) {
             TodoStore.saveCurrent({
                 ...TodoStore.currentData,
                 weeklyDayCopyHistory: history
             });
         }
+        TodoNotifier.clearTodoNotifications(removedTodoIds);
         this.close();
         App.updateView(now);
     }
