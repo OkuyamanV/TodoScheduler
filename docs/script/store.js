@@ -106,8 +106,50 @@ const TaskSchedule = {
             a.taskType === b.taskType;
     },
 
+    // 曜日設定と一括編集で共用する。同一曜日に複数ある場合は従来通り最初の一致を扱う。
+    findWeeklyMatches(dayIdx, todoId) {
+        const source = TodoStore.data[dayIdx]?.find(todo => todo.id === todoId);
+        if (!source) return null;
+        return Array.from({ length: 7 }, (_, i) =>
+            i === dayIdx ? source :
+                TodoStore.data[i].find(todo => this.matchesWeeklyTodo(todo, source)) || null
+        );
+    },
+
+    // 編集開始時の元設定と対象IDを保持する。フォームを書き換えた後に再検索しない。
+    captureWeeklyEdit(dayIdx, todoId) {
+        const matches = this.findWeeklyMatches(dayIdx, todoId);
+        if (!matches) return null;
+        return {
+            dayIdx,
+            todoId,
+            original: { ...matches[dayIdx] },
+            matchedIds: matches.map(todo => todo?.id ?? null)
+        };
+    },
+
+    // 曜日ごとに異なる設定を維持するため、編集元の変更箇所だけを抽出する。
+    getChangedTaskSettings(original, edited) {
+        const before = this.getTaskSettings(original);
+        const after = this.getTaskSettings(edited);
+        return Object.fromEntries(
+            Object.entries(after).filter(([key, value]) => before[key] !== value)
+        );
+    },
+
+    // 変更後のタイプと時刻設定に従って、連動する項目を正規化する。
+    applyTaskSettings(todo, changes) {
+        const updated = { ...todo, ...changes };
+        if (!updated.hasTime) {
+            updated.end = "23:59";
+            updated.taskType = 'check';
+        }
+        if (updated.taskType !== 'check') updated.isCarryOver = false;
+        return updated;
+    },
+
     // 復活時の比較では、旧データの省略された初期値や開始のみの終了時刻を正規化する。
-    _normalizeSettingsForComparison(todo) {
+    getTaskSettings(todo) {
         const hasTime = todo.hasTime !== undefined ? !!todo.hasTime : true;
         return {
             name: todo.name || "",
@@ -123,8 +165,8 @@ const TaskSchedule = {
     // 復活時は曜日設定の比較条件に加えて、持ち越し・個別通知設定も一致する必要がある。
     matchesTaskSettings(a, b) {
         if (!a || !b) return false;
-        const left = this._normalizeSettingsForComparison(a);
-        const right = this._normalizeSettingsForComparison(b);
+        const left = this.getTaskSettings(a);
+        const right = this.getTaskSettings(b);
         return this.matchesWeeklyTodo(left, right) &&
             left.isCarryOver === right.isCarryOver &&
             left.notifyOverride === right.notifyOverride;
@@ -148,6 +190,21 @@ const TaskSchedule = {
     // 完了時の内容ではなく、復活時に保存する設定と現在の元スケジュールを比較する。
     canReconnect(todo, now = new Date()) {
         return this.matchesTaskSettings(todo, this.getActiveSource(todo, now));
+    },
+
+    // 曜日設定と一括編集からの再追加で、当日分の保護された展開元IDを引き継ぐ。
+    takeWeeklyDayCopyId(history, baseTodo, todayKey) {
+        const index = history.findIndex(entry =>
+            this.matchesWeeklyTodo(entry.source, baseTodo) &&
+            TodoStore.currentData.todos.some(todo =>
+                todo.fromWeeklyId === entry.source.id && todo.scheduledDate === todayKey
+            ) &&
+            !Object.values(TodoStore.data).some(todos =>
+                todos.some(todo => todo.id === entry.source.id)
+            )
+        );
+        if (index === -1) return null;
+        return history.splice(index, 1)[0].source.id;
     },
 
     // 曜日設定で取り外した当日分の週間テンプレートの記録だけ取得する。

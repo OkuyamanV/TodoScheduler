@@ -222,6 +222,32 @@
         </div>
     </div>
 
+    <!-- 週間Todo編集時の適用先選択（編集元は固定） -->
+    <div id="weekly-edit-modal" class="modal-overlay" aria-describedby="weekly-edit-note">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>他の曜日にも変更を適用しますか？</h3>
+            </div>
+            <div class="modal-body">
+                <div id="weekly-edit-days" class="weekly-edit-days" role="group" aria-label="変更を適用する曜日">
+                    <button type="button" class="day-btn" data-idx="0">日</button>
+                    <button type="button" class="day-btn" data-idx="1">月</button>
+                    <button type="button" class="day-btn" data-idx="2">火</button>
+                    <button type="button" class="day-btn" data-idx="3">水</button>
+                    <button type="button" class="day-btn" data-idx="4">木</button>
+                    <button type="button" class="day-btn" data-idx="5">金</button>
+                    <button type="button" class="day-btn" data-idx="6">土</button>
+                </div>
+                <p id="weekly-edit-note">※編集元の曜日は操作できません</p>
+            </div>
+            <div class="modal-actions weekly-edit-actions">
+                <button type="button" id="weekly-edit-cancel" class="secondary-btn">キャンセル</button>
+                <button type="button" id="weekly-edit-source-only" class="secondary-btn">適用しない</button>
+                <button type="button" id="weekly-edit-save" class="primary-btn">保存する</button>
+            </div>
+        </div>
+    </div>
+
     <div id="delete-modal" class="modal-overlay">
         <div class="modal-content" style="width: 398px;">
             <div class="modal-header">

@@ -114,9 +114,11 @@ const App = {
 
     // 週間タスクの編集
     editTodo(dIdx, todoId) {
-        let todo = TodoStore.data[dIdx].find(t => t.id === todoId) || TodoStore.currentData.todos.find(t => t.id === todoId);
-        this.currentContext = { dayIdx: dIdx, todoId: todoId, isAdhoc: !!(todo && todo.isAdhoc), isDaily: false };
-        TodoModal.open(dIdx, todoId, { isStartLocked: !!(todo && todo.isAdhoc) });
+        const weeklyEdit = TaskSchedule.captureWeeklyEdit(dIdx, todoId);
+        const todo = weeklyEdit?.original || TodoStore.currentData.todos.find(t => t.id === todoId);
+        if (!todo) return;
+        this.currentContext = { dayIdx: dIdx, todoId, isAdhoc: !!todo.isAdhoc, isDaily: false, weeklyEdit };
+        TodoModal.open(dIdx, todoId, { isStartLocked: !!todo.isAdhoc });
     },
 
     // 日間（ルーチン）タスクの編集
