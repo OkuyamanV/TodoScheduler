@@ -1,0 +1,24 @@
+// Step 5 未起動日テスト：元の開発環境データを復元
+(() => {
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return;
+    const key = 'todoSchedulerStep5DebugBackup';
+    const raw = localStorage.getItem(key);
+    if (raw === null) {
+        console.warn('テスト用バックアップがありません。');
+        return;
+    }
+    if (!confirm('テストデータを破棄して、テスト前の開発環境データを復元しますか？')) return;
+    const backup = JSON.parse(raw);
+    for (const name of ['currentTodoList', 'dailyTodo', 'dailyActiveDays', 'weeklyTodo', 'taskConfig']) {
+        if (!Object.prototype.hasOwnProperty.call(backup, name)) {
+            console.error('バックアップが不完全です。復元を中断しました。');
+            return;
+        }
+    }
+    for (const [name, value] of Object.entries(backup)) {
+        if (value === null) localStorage.removeItem(name);
+        else localStorage.setItem(name, value);
+    }
+    localStorage.removeItem(key);
+    location.reload();
+})();
