@@ -20,6 +20,8 @@
 
 自動テストは Node.js 24 以上で `npm test` を実行してください。詳しくは [テストガイド](tests/README.md) を参照してください。
 
+技術資料： [システム構成](development/ARCHITECTURE.md) / [設計判断](development/DESIGN_DECISIONS.md)
+
 ## License
 
 現在、ライセンスは未設定です。
