@@ -296,8 +296,9 @@ const App = {
                 this._expandScheduledTodo(todo, 'fromDailyId', scheduledDate, todos)
             );
         } else {
-            // 日間スケジュールの適用曜日から外した場合、当日分だけ撤去
-            todos = todos.filter(t => !(t.fromDailyId && t.scheduledDate === scheduledDate));
+            // 適用曜日から外した場合も、同期対象の当日分だけ撤去する。
+            // 完了済みなどの展開済み情報は残し、再適用時の重複展開を防ぐ。
+            todos = todos.filter(t => !(t.fromDailyId && TaskSchedule.canSync(t, scheduledDate)));
         }
 
         // 最終展開日時とTodoを同時に保存（端末の時計が戻った場合は記録を巻き戻さない）
@@ -308,7 +309,9 @@ const App = {
             ...currentData,
             date: todayStr,
             todos,
-            lastTaskExpansionAt
+            lastTaskExpansionAt,
+            // 曜日再設定用のIDは当日限り。日替わり時に古い記録を破棄する。
+            weeklyDayCopyHistory: TaskSchedule.getWeeklyDayCopyHistory(currentData, scheduledDate)
         });
 
         if (isDayChanged) {

@@ -92,6 +92,27 @@ const TaskSchedule = {
             !todo.isCompleted &&
             !todo.isFullCompleted &&
             !todo.isDeleted;
+    },
+
+    // 出現曜日設定で同じTodoとして扱う既存の比較条件。
+    matchesWeeklyTodo(a, b) {
+        return !!a && !!b &&
+            a.name === b.name &&
+            a.start === b.start &&
+            a.end === b.end &&
+            a.hasTime === b.hasTime &&
+            a.taskType === b.taskType;
+    },
+
+    // 曜日設定で取り外した当日分の週間テンプレートの記録だけ取得する。
+    // 日付を跨いだ記録や旧データの未定義フィールドは引き継がない。
+    getWeeklyDayCopyHistory(currentData, todayKey = TaskDate.toKey()) {
+        const history = currentData.weeklyDayCopyHistory;
+        if (!Array.isArray(history)) return [];
+        return history.filter(entry =>
+            entry?.scheduledDate === todayKey &&
+            typeof entry.source?.id === 'string' && entry.source.id.length > 0
+        );
     }
 };
 
@@ -180,11 +201,13 @@ const TodoStore = {
     // date: どの日付のデータか（日替わり判定に使用）
     // todos: 実際のタスクオブジェクトの配列
     // lastTaskExpansionAt: 最後に正常に保存された展開処理の日時（Unix時刻・ミリ秒 / 初回はnull）
+    // weeklyDayCopyHistory: 出現曜日設定で削除した当日分の週間テンプレートの一時記録
     // LocalStorage Key: 'currentTodoList'
     currentData: {
         date: "",
         todos: [],
         lastTaskExpansionAt: null,
+        weeklyDayCopyHistory: [],
         ...(JSON.parse(localStorage.getItem('currentTodoList')) || {})
     },
 
