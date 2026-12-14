@@ -1,0 +1,72 @@
+// Step 5 未起動日テスト：localhost 専用
+// 新規スニペットに貼り付けて Ctrl+Enter。元のデータはバックアップする。
+(() => {
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+        console.warn('本番環境では実行できません。');
+        return;
+    }
+    if (typeof TaskConfig === 'undefined') {
+        console.warn('Step 5 の store.js / main.js を先に適用してください。');
+        return;
+    }
+
+    // 任意に変更してテスト
+    const skipMissedTasks = false;
+    const maxMissedTaskDays = 3; // 1〜6
+    const inactiveDays = 3;      // 最後の展開から何日前か
+    if (!confirm('開発環境のTodo・スケジュール・タスク設定をテストデータに置き換えます。続行しますか？')) return;
+
+    const backupKey = 'todoSchedulerStep5DebugBackup';
+    const keys = ['currentTodoList', 'dailyTodo', 'dailyActiveDays', 'weeklyTodo', 'taskConfig'];
+    if (localStorage.getItem(backupKey) === null) {
+        localStorage.setItem(backupKey, JSON.stringify(
+            Object.fromEntries(keys.map(key => [key, localStorage.getItem(key)]))
+        ));
+    }
+
+    const now = new Date();
+    const last = new Date(now);
+    last.setDate(last.getDate() - inactiveDays);
+    last.setHours(18, 0, 0, 0);
+    const yesterday = new Date(now);
+    yesterday.setDate(yesterday.getDate() - 1);
+    const ancient = new Date(now);
+    ancient.setDate(ancient.getDate() - 10);
+
+    const make = (id, name, start, props = {}) => TaskFactory.create({
+        id, name: '【テスト】' + name, start, end: '23:59',
+        taskType: 'check', isCarryOver: true, hasTime: false,
+        notifyOverride: 'none', ...props
+    });
+
+    const daily = [
+        make('test-before', '最終展開より前', '17:59'),
+        make('test-equal', '最終展開と同時', '18:00'),
+        make('test-after', '最終展開より後', '18:01'),
+        make('test-no-carry', '持ち越しなし', '00:00', { isCarryOver: false }),
+        make('test-duration', '時間経過', '00:00', {
+            taskType: 'duration', isCarryOver: false, hasTime: true, end: '00:01'
+        }),
+        make('test-timed', '終了時刻あり', '20:00', { hasTime: true, end: '21:00' })
+    ];
+    const weekly = Object.fromEntries(Array.from({length: 7}, (_, day) => [day, []]));
+    weekly[yesterday.getDay()].push(make('test-weekly', '昨日の曜日予定', '07:00'));
+
+    const todos = [
+        make('test-ancient', '10日前から持ち越し', '08:00', {
+            scheduledDate: TaskDate.toKey(ancient), isAdhoc: true
+        }),
+        TaskFactory.create({
+            ...daily[5], id: 'test-already-completed',
+            scheduledDate: TaskDate.toKey(last), fromDailyId: daily[5].id,
+            isCompleted: true, completedTime: '17:30'
+        })
+    ];
+
+    TodoStore.saveDaily(daily);
+    TodoStore.saveDailyActiveDays([0, 1, 2, 3, 4, 5, 6]);
+    TodoStore.saveWeekly(weekly);
+    TodoStore.saveTaskConfig({ skipMissedTasks, maxMissedTaskDays });
+    TodoStore.saveCurrent({ date: last.toDateString(), todos, lastTaskExpansionAt: last.getTime() });
+    location.reload();
+})();

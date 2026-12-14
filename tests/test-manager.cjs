@@ -1,0 +1,293 @@
+const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const ids = ['todo-modal','day-copy-modal','delete-modal','full-complete-modal','all-full-complete-modal','notify-settings-modal','save-confirm-modal','weekly-edit-modal'];
+let count = 0;
+function test(name, fn) { fn(); count++; console.log('PASS', name); }
+function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
+    const nodes=new Map(), scrolls=[], props=new Map(), timers=[], listeners=new Map();
+    let hit=null;
+    let active=null;
+    function get(id) {
+        if(!nodes.has(id)) {
+            const attrs=new Map(), classes=new Set(ids.includes(id)?['modal-overlay']:[]);
+            const node={id, attrs, inert:false, isConnected:true, value:'', checked:false, style:{
+                display:ids.includes(id)?'none':'',zIndex:'',
+                removeProperty(k){if(k==='z-index')this.zIndex=''}
+            },dataset:{},scrollTop:0,tagName:'DIV',
+            classList:{contains:k=>classes.has(k),add:k=>classes.add(k),remove:k=>classes.delete(k),toggle(k,v){if(v??!classes.has(k))classes.add(k);else classes.delete(k)}},
+            setAttribute(k,v){attrs.set(k,v)},removeAttribute(k){attrs.delete(k)},
+            matches(sel){return sel.split(', ').some(s=>s.toUpperCase()===this.tagName)},
+            contains(other){return this===other||!!other?.parent&&this.contains(other.parent)},
+            closest(sel){if(sel==='.time-picker-block')return this.wheelBlock??null;return this.inert&&sel==='[inert]'?this:this.parent?.closest(sel)??null},
+            querySelector(sel){if(sel==='.modal-header h3')return get(id+'-heading');if(ids.includes(id)&&['.modal-content','.modal-body'].includes(sel))return get(id+sel);return null},
+            focus(){if(!this.closest('[inert]'))active=this},
+            dispatchEvent(e){this['on'+e.type]?.(e)},addEventListener(){},
+            scrollTo(o){this.scrollTop=o.top}
+            };
+            nodes.set(id,node);
+        }
+        return nodes.get(id);
+    }
+    const main=get('main'), header=get('header'), toast=get('toast-container'), script=get('script');
+    script.tagName='SCRIPT';
+    const button=get('opener');button.parent=header;button.focus();
+    const overlays=ids.map(get);
+    for(const suffix of ["title","cancel","discard","save"])get("save-confirm-"+suffix).parent=get(ids[6]);
+    const form=get('input-todo-name');form.parent=get('todo-modal');
+    const startBlock=get('start-block'),endBlock=get('end-block');
+    for(const prefix of ['start','end'])for(const unit of ['hour','min']){
+        const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
+    }
+    for(const id of ['time-error-msg','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
+    const root=get('root');root.clientWidth=clientWidth;root.style={setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)};
+    const win={scrollX:x,scrollY:y,innerWidth,scrollTo(o){scrolls.push({...o});this.scrollX=o.left;this.scrollY=o.top}};
+    const data=Array.from({length:7},()=>[]);
+    data[1].push({id:'seed',name:'seed',start:'08:00',end:'09:00',hasTime:true,taskType:'check'});
+    let saves=0,updates=0;
+    const document={addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn)},elementFromPoint(){return hit},documentElement:root,body:{children:[header,main,...overlays,toast,script]},getElementById:id=>nodes.get(id)??null,querySelector:s=>s==='.time-picker-block:first-child'?startBlock:endBlock,get activeElement(){return active},querySelectorAll:s=>s==='#copy-day-buttons .day-btn'?dayButtons:[]};
+    const stored={weeklyTodo:JSON.stringify(data)};
+    class FakeDate extends Date {constructor(...args){super(...(args.length?args:['2026-12-07T12:00:00+09:00']))}static now(){return new FakeDate().getTime()}}
+    const ctx=vm.createContext({document,window:win,Date:FakeDate,localStorage:{getItem:k=>stored[k]??null,setItem(k,v){stored[k]=v;saves++}},TodoNotifier:{clearTodoNotifications(){},resetNotification(){}},App:{currentContext:{},updateView(){updates++},scheduleNextTick(){}},Event:class{constructor(type){this.type=type}},setTimeout:(fn)=>timers.push(fn)});
+    const run=s=>vm.runInContext(s,ctx);
+    run(fs.readFileSync(__dirname+'/../docs/script/soundDefinitions.js','utf8'));
+    run(fs.readFileSync(__dirname+'/../docs/script/store.js','utf8'));
+    saves=0;
+    run(fs.readFileSync(__dirname+'/../docs/script/modalManager.js','utf8'));
+    run(fs.readFileSync(__dirname+'/../docs/script/dialogs.js','utf8'));
+    run(fs.readFileSync(__dirname+'/../docs/script/todoModal.js','utf8'));
+    const open=id=>run(`ModalManager.open('${id}')`),close=id=>run(`ModalManager.close('${id}')`);
+    const top=()=>run('ModalManager.getTopModal()?.id ?? null'), stack=()=>JSON.parse(run('JSON.stringify(ModalManager.stack.map(e=>e.modal.id))'));
+    run(fs.readFileSync(__dirname+'/../docs/script/taskManager.js','utf8'));
+    run('TodoModal.bindUIEvents()');
+    const dirty=id=>run(`ModalManager.hasUnsavedChanges(${id?JSON.stringify(id):''})`);
+    const flush=()=>{while(timers.length)timers.shift()()};
+    const locked=()=>root.classList.contains('modal-scroll-locked');
+    function emit(type,target,overrides={}) {
+        const event={target,button:0,isPrimary:true,pointerId:1,clientX:12,clientY:12,detail:1,
+            defaultPrevented:false,stopped:false,
+            preventDefault(){this.defaultPrevented=true},stopPropagation(){this.stopped=true},
+            ...overrides};
+        hit=overrides.hit??target;
+        for(const fn of listeners.get(type)??[])fn(event);
+        return event;
+    }
+    function tap(target,overrides={}) {
+        emit('pointerdown',target,overrides);emit('pointerup',target,overrides);return emit('click',target,overrides);
+    }
+    return {dirty,flush,emit,tap,listeners,get,open,close,top,stack,locked,run,props,scrolls,win,active:()=>active,button,header,main,toast,script,form,dayButtons,data:run('TodoStore.data'),saves:()=>saves,updates:()=>updates,timers};
+}
+test('initial closed state leaves page unchanged',()=>{const h=setup();assert.equal(h.top(),null);assert.equal(h.locked(),false);assert.equal(h.main.inert,false);assert.equal(h.scrolls.length,0)});
+test('all registered modals independently lock, focus, close and restore',()=>{for(const id of ids){const h=setup();assert.equal(h.open(id),true);assert.equal(h.top(),id);assert.equal(h.get(id).style.display,'flex');assert.equal(h.get(id).style.zIndex,'1000');assert.equal(h.get(id).attrs.get('role'),'dialog');assert.equal(h.get(id).attrs.get('aria-modal'),'true');assert.equal(h.get(id).inert,false);assert.ok(h.locked());assert.ok(h.main.inert&&h.header.inert&&!h.toast.inert);assert.ok(!h.script.inert);assert.equal(h.active(),h.get(id));assert.equal(h.close(id),true);assert.equal(h.get(id).style.display,'none');assert.equal(h.get(id).style.zIndex,'');assert.ok(!h.get(id).attrs.has('aria-modal'));assert.equal(h.top(),null);assert.ok(!h.locked());assert.equal(h.main.inert,false);assert.equal(h.active(),h.button);assert.deepEqual(h.scrolls,[{left:0,top:600,behavior:'instant'}])}});
+test('opening DOM order backwards still stacks correctly and preserves underlying input and scroll',()=>{const h=setup(),a=ids[5],b=ids[2];h.open(a);h.get(a).value='unsaved';h.get(a).scrollTop=123;h.get(a).focus();h.open(b);assert.deepEqual(h.stack(),[a,b]);assert.equal(h.get(a).style.display,'flex');assert.equal(h.get(a).style.zIndex,'1000');assert.equal(h.get(b).style.zIndex,'1001');assert.equal(h.get(a).inert,true);assert.equal(h.get(b).inert,false);assert.ok(!h.get(a).attrs.has('aria-modal'));h.get(a).focus();assert.equal(h.active(),h.get(b));h.close(b);assert.equal(h.get(a).inert,false);assert.equal(h.get(a).value,'unsaved');assert.equal(h.get(a).scrollTop,123);assert.equal(h.get(a).attrs.get('aria-modal'),'true');assert.equal(h.active(),h.get(a));assert.equal(h.scrolls.length,0);h.close(a);assert.equal(h.scrolls.length,1)});
+test('3 layers and non-top close update z-order without releasing lock or stealing focus',()=>{const h=setup();h.open(ids[0]);h.form.focus();h.open(ids[1]);h.open(ids[2]);h.close(ids[1]);assert.deepEqual(h.stack(),[ids[0],ids[2]]);assert.equal(h.get(ids[2]).style.zIndex,'1001');assert.equal(h.active(),h.get(ids[2]));h.close(ids[2]);assert.equal(h.active(),h.form);assert.ok(h.locked());h.close(ids[0]);assert.equal(h.active(),h.button);assert.equal(h.scrolls.length,1)});
+test('closing bottom before top restores original trigger',()=>{const h=setup();h.open(ids[0]);h.form.focus();h.open(ids[2]);h.close(ids[0]);assert.ok(h.locked());assert.equal(h.get(ids[2]).style.zIndex,'1000');h.close(ids[2]);assert.equal(h.active(),h.button);assert.equal(h.scrolls.length,1)});
+test('invalid ID, non-modal element, and duplicate open/close are harmless',()=>{const h=setup();assert.equal(h.open('missing'),false);assert.equal(h.open('main'),false);assert.equal(h.close(ids[0]),false);h.open(ids[0]);assert.equal(h.open(ids[0]),true);h.open(ids[2]);assert.equal(h.open(ids[0]),false);assert.deepEqual(h.stack(),[ids[0],ids[2]]);h.close(ids[2]);h.close(ids[2]);assert.deepEqual(h.stack(),[ids[0]]);h.close(ids[0]);assert.equal(h.scrolls.length,1)});
+test('first lock captures original x/y and scrollbar width, no relock on nested opens',()=>{const h=setup({x:8,y:1234,clientWidth:1263});h.open(ids[0]);assert.equal(h.props.get('--modal-scroll-top'),'-1234px');assert.equal(h.props.get('--modal-scroll-left'),'-8px');assert.equal(h.props.get('--modal-scrollbar-width'),'17px');h.win.scrollX=0;h.win.scrollY=0;h.open(ids[2]);h.close(ids[0]);assert.equal(h.props.get('--modal-scroll-top'),'-1234px');h.close(ids[2]);assert.deepEqual(h.scrolls,[{left:8,top:1234,behavior:'instant'}]);assert.equal(h.props.size,0);h.win.scrollY=222;h.open(ids[1]);h.close(ids[1]);assert.equal(h.scrolls[1].top,222)});
+test('mobile scrollbar width zero and pre-existing inert retained',()=>{const h=setup({innerWidth:390,clientWidth:390});h.toast.inert=true;h.open(ids[0]);assert.equal(h.props.get('--modal-scrollbar-width'),'0px');h.close(ids[0]);assert.equal(h.toast.inert,true);assert.equal(h.main.inert,false)});
+test('delayed Todo autofocus cannot steal focus from confirmation or closed editor',()=>{const h=setup();h.open(ids[0]);h.run('TodoModal.focusName()');h.open(ids[2]);h.timers.shift()();assert.equal(h.active(),h.get(ids[2]));h.close(ids[2]);h.run('TodoModal.focusName()');h.close(ids[0]);h.timers.shift()();assert.equal(h.active(),h.button)});
+test('delayed Todo autofocus still focuses input when editor topmost',()=>{const h=setup();h.open(ids[0]);h.run('TodoModal.focusName()');h.timers.shift()();assert.equal(h.active(),h.form)});
+test('all 3 confirmation dialogs: cancel never executes callback, confirm executes once before close',()=>{for(const [name,id,prefix] of [['DeleteModal','delete-modal','delete'],['FullCompleteModal','full-complete-modal','full-complete'],['AllFullCompleteModal','all-full-complete-modal','all-full-complete']]){const h=setup();let confirmed=0;h.get(id+'-info');h.get(prefix+'-confirm');h.get(prefix+'-cancel');h.run('let count=0;let topAtConfirm=null;');h.open(ids[5]);for(const action of ['cancel','confirm']){h.run(`${name}.open('test',()=>{count++;topAtConfirm=ModalManager.getTopModal().id})`);assert.equal(h.top(),id);assert.equal(h.get(id+'-info').textContent,'test');h.get(prefix+'-'+action).onclick();assert.equal(h.top(),ids[5]);assert.ok(h.locked());assert.equal(h.run('count'),action==='cancel'?0:1);}assert.equal(h.run('topAtConfirm'),id);h.close(ids[5]);assert.equal(h.scrolls.length,1)}});
+test('weekday dialog keeps selection and original cancel/save semantics',()=>{const h=setup();h.get('copy-cancel');h.get('copy-save');h.run('DayCopyModal.init();DayCopyModal.open(1,"seed")');assert.equal(h.top(),ids[1]);assert.equal(h.dayButtons[1].classList.contains('active'),true);h.dayButtons[3].onclick();h.get('copy-cancel').onclick();assert.equal(h.top(),null);assert.equal(h.data[3].length,0);assert.equal(h.saves(),0);h.run('DayCopyModal.open(1,"seed")');assert.equal(h.dayButtons[3].classList.contains('active'),false);h.dayButtons[3].onclick();h.get('copy-save').onclick();assert.equal(h.data[3].length,1);assert.equal(h.data[3][0].name,'seed');assert.equal(h.saves(),1);assert.equal(h.updates(),1);assert.equal(h.top(),null)});
+
+test('all registered modals close on mouse or touch backdrop, consume click and release lock',()=>{
+    for(const id of ids)for(const pointerType of ['mouse','touch','pen']){
+        const h=setup();h.open(id);const e=h.tap(h.get(id),{pointerType});
+        assert.equal(h.top(),null);assert.ok(e.defaultPrevented&&e.stopped);assert.equal(h.scrolls.length,1);
+    }
+});
+test('clicking inner content or buttons never dismisses',()=>{
+    const h=setup();h.open(ids[0]);h.tap(h.form);assert.equal(h.top(),ids[0]);assert.equal(h.scrolls.length,0);
+});
+test('drag from content onto backdrop, or from backdrop onto content, does not dismiss',()=>{
+    const h=setup();h.open(ids[0]);const modal=h.get(ids[0]);
+    h.emit('pointerdown',h.form);h.emit('pointerup',modal);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal);h.emit('pointerup',h.form);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal,{pointerType:'touch'});h.emit('pointerup',modal,{hit:h.form,pointerType:'touch'});h.emit('click',modal);assert.equal(h.top(),ids[0]);
+});
+test('swipe, a drag that returns, cancel and missing pointerup do not dismiss',()=>{
+    const h=setup();h.open(ids[0]);const modal=h.get(ids[0]);
+    h.emit('pointerdown',modal);h.emit('pointermove',modal,{clientY:50});h.emit('pointerup',modal);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal);h.emit('pointerup',modal,{clientX:70});h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal);h.emit('pointercancel',modal);h.emit('pointerup',modal);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal);h.emit('pointerup',modal,{clientX:17,clientY:15});h.emit('click',modal);assert.equal(h.top(),null);
+});
+test('right click, nonprimary, second finger, mismatched pointer and synthetic click do not dismiss',()=>{
+    const h=setup();h.open(ids[0]);const modal=h.get(ids[0]);
+    h.tap(modal,{button:2});h.tap(modal,{isPrimary:false});h.tap(modal,{detail:0});
+    h.emit('pointerdown',modal);h.emit('pointerdown',modal,{isPrimary:false,pointerId:2});h.emit('pointerup',modal);h.emit('click',modal);
+    h.emit('pointerdown',modal);h.emit('pointerup',modal,{pointerId:3});h.emit('click',modal);
+    assert.equal(h.top(),ids[0]);h.tap(modal);assert.equal(h.top(),null);
+});
+test('only top modal dismissed by backdrop; underlying remains locked and preserved',()=>{
+    const h=setup();h.open(ids[5]);h.get(ids[5]).value='unsaved';h.open(ids[2]);h.tap(h.get(ids[5]));assert.equal(h.top(),ids[2]);
+    h.tap(h.get(ids[2]));assert.equal(h.top(),ids[5]);assert.equal(h.get(ids[5]).value,'unsaved');assert.ok(h.locked());assert.equal(h.scrolls.length,0);
+    h.tap(h.get(ids[5]));assert.equal(h.top(),null);assert.equal(h.scrolls.length,1);
+});
+test('modal stack changes invalidate pointer sequence, even if same modal reopens',()=>{
+    const h=setup();h.open(ids[0]);const modal=h.get(ids[0]);h.emit('pointerdown',modal);
+    h.open(ids[2]);h.close(ids[2]);h.emit('pointerup',modal);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+    h.emit('pointerdown',modal);h.emit('pointerup',modal);h.close(ids[0]);h.open(ids[0]);h.emit('click',modal);assert.equal(h.top(),ids[0]);
+});
+test('Escape closes only top and repeat cannot dismiss underlying layer',()=>{
+    const h=setup();h.open(ids[5]);h.open(ids[2]);const e=h.emit('keydown',h.get(ids[2]),{key:'Escape'});assert.ok(e.defaultPrevented&&e.stopped);
+    assert.equal(h.top(),ids[5]);assert.ok(h.locked());h.emit('keydown',h.get(ids[5]),{key:'Escape',repeat:true});assert.equal(h.top(),ids[5]);
+    h.emit('keydown',h.get(ids[5]),{key:'Escape'});assert.equal(h.top(),null);assert.equal(h.scrolls.length,1);
+    assert.equal(h.emit('keydown',h.main,{key:'Escape'}).defaultPrevented,false);
+});
+test('Escape during IME composition, consumed key, and other keys are ignored',()=>{
+    const h=setup();h.open(ids[0]);
+    for(const options of [{key:'Escape',isComposing:true},{key:'Escape',keyCode:229},{key:'Escape',defaultPrevented:true},{key:'Enter'},{key:'Tab'}])h.emit('keydown',h.form,options);
+    assert.equal(h.top(),ids[0]);h.emit('keydown',h.form,{key:'Escape'});assert.equal(h.top(),null);
+});
+test('requestClose is top-only, default top and no modal are safe',()=>{
+    const h=setup();assert.equal(h.run('ModalManager.requestClose()'),false);h.open(ids[0]);h.open(ids[2]);
+    assert.equal(h.run('ModalManager.requestClose("todo-modal")'),false);assert.equal(h.top(),ids[2]);assert.equal(h.run('ModalManager.requestClose()'),true);assert.equal(h.top(),ids[0]);
+});
+test('listener registration only once across reopen and repeated init',()=>{
+    const h=setup();for(const id of ids){h.open(id);h.close(id)}h.run('ModalManager.init()');
+    assert.equal(h.listeners.size,6);for(const list of h.listeners.values())assert.equal(list.length,1);
+});
+test('all confirm dialogs dismiss on backdrop or Escape without executing destructive callback',()=>{
+    for(const [name,id,prefix] of [['DeleteModal','delete-modal','delete'],['FullCompleteModal','full-complete-modal','full-complete'],['AllFullCompleteModal','all-full-complete-modal','all-full-complete']]){
+        const h=setup();h.get(id+'-info');h.get(prefix+'-confirm');h.get(prefix+'-cancel');h.run('let confirms=0');
+        h.run(`${name}.open('test',()=>confirms++)`);h.tap(h.get(id));assert.equal(h.top(),null);
+        h.run(`${name}.open('test',()=>confirms++)`);h.emit('keydown',h.get(id),{key:'Escape'});assert.equal(h.top(),null);assert.equal(h.run('confirms'),0);
+        h.run(`${name}.open('test',()=>confirms++)`);h.get(prefix+'-confirm').onclick();assert.equal(h.run('confirms'),1);
+    }
+});
+test('backdrop and Esc route through requestClose, explicit cancel and save bypass it',()=>{
+    const h=setup();h.get('copy-cancel');h.get('copy-save');h.run('DayCopyModal.init();let requests=[];ModalManager.requestClose=function(id){requests.push(id);return false}');h.run('DayCopyModal.open(1,"seed")');
+    h.tap(h.get(ids[1]));h.emit('keydown',h.get(ids[1]),{key:'Escape'});
+    assert.equal(h.run('requests.length'),2);assert.equal(h.top(),ids[1]);h.get('copy-cancel').onclick();assert.equal(h.run('requests.length'),2);assert.equal(h.top(),null);h.run('DayCopyModal.open(1,"seed")');h.get('copy-save').onclick();assert.equal(h.run('requests.length'),2);assert.equal(h.top(),null);
+});
+
+test('untracked confirm and closed or unknown modal report clean',()=>{
+    const h=setup();assert.equal(h.dirty(),false);h.open(ids[2]);assert.equal(h.dirty(),false);assert.equal(h.dirty('unknown'),false);h.close(ids[2]);
+    assert.equal(h.run('ModalManager.captureSnapshot("missing",()=>({x:1}))'),false);
+});
+test('snapshot data stored by value, isolated per stack entry and discarded on close',()=>{
+    const h=setup();h.open(ids[0]);h.run('let state={arr:[1,2]};ModalManager.captureSnapshot("todo-modal",()=>state)');assert.equal(h.dirty(),false);
+    h.run('state.arr[0]=3');assert.equal(h.dirty(),true);h.open(ids[5]);h.run('let settings={x:1};ModalManager.captureSnapshot("notify-settings-modal",()=>settings)');
+    assert.equal(h.dirty(),false);assert.equal(h.dirty(ids[0]),true);h.close(ids[5]);assert.equal(h.dirty(ids[5]),false);assert.equal(h.dirty(),true);
+    h.run('state.arr[0]=1');assert.equal(h.dirty(),false);h.close(ids[0]);assert.equal(h.dirty(ids[0]),false);h.open(ids[0]);assert.equal(h.dirty(),false);
+});
+test('weekday snapshot catches changes, restoring clean and recaptures on reopen',()=>{
+    const h=setup();h.get('copy-cancel');h.get('copy-save');h.run('DayCopyModal.init();DayCopyModal.open(1,"seed")');assert.equal(h.dirty(),false);
+    h.dayButtons[3].onclick();assert.equal(h.dirty(),true);h.dayButtons[3].onclick();assert.equal(h.dirty(),false);
+    h.dayButtons[1].onclick();assert.equal(h.dirty(),true);h.get('copy-cancel').onclick();assert.equal(h.top(),null);assert.equal(h.dirty(ids[1]),false);
+    h.run('DayCopyModal.open(1,"seed")');assert.equal(h.dirty(),false);assert.equal(h.saves(),0);
+});
+const formChange=(h,id,value)=>{h.get(id).value=value;h.get(id).dispatchEvent({type:'change'})};
+const snapshot=h=>JSON.parse(h.run('JSON.stringify(TodoModal.getSnapshot())'));
+test('new todo baseline uses initial planned times before and after async wheel initialization',()=>{
+    const h=setup();h.run('TodoModal.open(null)');assert.equal(h.dirty(),false);assert.deepEqual(snapshot(h),{name:'',start:'09:00',end:'10:00',hasTime:true,taskType:'duration',isCarryOver:false,notifyOverride:'default'});
+    h.flush();assert.equal(h.dirty(),false);assert.equal(h.get('start-hour').scrollTop,360);assert.equal(h.get('end-hour').scrollTop,400);
+});
+test('each editable Todo field detects changes; reverting all fields clears dirty',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    h.form.value='text';assert.equal(h.dirty(),true);h.form.value='';assert.equal(h.dirty(),false);
+    h.get('start-min').scrollTop=200;assert.equal(h.dirty(),true);h.get('start-min').scrollTop=0;assert.equal(h.dirty(),false);
+    h.get('end-hour').scrollTop=440;assert.equal(h.dirty(),true);h.get('end-hour').scrollTop=400;assert.equal(h.dirty(),false);
+    formChange(h,'input-task-type','check');assert.equal(h.dirty(),true);h.get('input-is-carry-over').checked=true;assert.equal(h.dirty(),true);
+    formChange(h,'input-task-type','duration');assert.equal(h.dirty(),false);
+    h.get('input-notify-override').value='none';assert.equal(h.dirty(),true);h.get('input-notify-override').value='default';assert.equal(h.dirty(),false);
+});
+test('start-only task ignores hidden end time but detects name/start/carry/notification',()=>{
+    const h=setup();h.run('TodoStore.dailyData=[{id:"short",name:"short",start:"07:30",end:"23:59",hasTime:false,taskType:"check",isCarryOver:false,notifyOverride:"default"}];TodoModal.open(null,"short")');
+    assert.equal(h.dirty(),false);assert.equal(snapshot(h).end,'23:59');h.flush();assert.equal(h.dirty(),false);h.get('end-hour').scrollTop=480;assert.equal(h.dirty(),false);
+    h.get('start-min').scrollTop=0;assert.equal(h.dirty(),true);h.get('start-min').scrollTop=1200;assert.equal(h.dirty(),false);
+    h.get('input-is-carry-over').checked=true;assert.equal(h.dirty(),true);h.get('input-is-carry-over').checked=false;assert.equal(h.dirty(),false);
+    formChange(h,'input-has-time','true');assert.equal(h.dirty(),true);formChange(h,'input-has-time','false');assert.equal(h.dirty(),false);h.flush();assert.equal(h.dirty(),false);
+});
+test('past edit and revert only compare name and carry, ignoring hidden fields/date',()=>{
+    const h=setup();h.run('TodoStore.currentData.todos=[{id:"past",name:"past",scheduledDate:"2026-12-06",isCarryOver:true}];App.currentContext={isCurrentEdit:true};TodoModal.open(null,"past")');
+    assert.deepEqual(snapshot(h),{name:'past',isCarryOver:true});assert.equal(h.dirty(),false);h.get('start-hour').scrollTop=1000;h.get('input-notify-override').value='none';h.get('input-todo-scheduled-date').value='2020/01/01';assert.equal(h.dirty(),false);
+    h.get('input-is-carry-over').checked=false;assert.equal(h.dirty(),true);h.get('input-is-carry-over').checked=true;assert.equal(h.dirty(),false);
+    h.form.value='new';assert.equal(h.dirty(),true);h.close(ids[0]);h.run('App.currentContext={isRevert:true};TodoModal.open(null,"past",{isRevert:true})');assert.equal(h.dirty(),false);assert.equal(h.form.value,'past');
+});
+test('normal edit, locked start and new session recapture fresh baseline; old wheel callbacks cannot override',()=>{
+    const h=setup();h.run('TodoModal.open(null,null,{startTime:"14:15",isStartLocked:true})');assert.equal(snapshot(h).start,'14:15');assert.equal(h.dirty(),false);
+    const oldCallbacks=h.timers.splice(0);h.close(ids[0]);h.run('TodoModal.open(null,null,{startTime:"16:45",isStartLocked:true})');assert.equal(snapshot(h).start,'16:45');
+    for(const fn of oldCallbacks)fn();assert.equal(snapshot(h).start,'16:45');assert.equal(h.dirty(),false);h.flush();assert.equal(snapshot(h).end,'17:45');assert.equal(h.dirty(),false);
+    h.close(ids[0]);h.run('TodoModal.open(1,"seed")');assert.equal(snapshot(h).start,"08:00");assert.equal(h.dirty(),false);h.flush();assert.equal(h.dirty(),false);
+});
+test('dirty Todo discard closes without storing',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.form.value='unsaved';assert.equal(h.dirty(),true);
+    h.run('ModalManager.requestClose("todo-modal")');assert.equal(h.top(),ids[6]);h.get('save-confirm-discard').onclick();assert.equal(h.top(),null);assert.equal(h.dirty(ids[0]),false);h.run('TodoModal.open(null)');assert.equal(h.form.value,'');assert.equal(h.dirty(),false);
+});
+
+test('clean editor or restored values close directly',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.form.value='test';h.form.value='';h.tap(h.get(ids[0]));assert.equal(h.top(),null);
+    h.run('TodoModal.open(null)');h.emit('keydown',h.form,{key:'Escape'});assert.equal(h.top(),null);
+});
+test('dirty editor cancel by button, Esc, backdrop preserves scroll, snapshot, input and lock',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();h.form.value='test';h.form.focus();h.get(ids[0]).scrollTop=120;
+    for(const how of ['button','esc','backdrop']){
+        h.tap(h.get(ids[0]));assert.deepEqual(h.stack(),[ids[0],ids[6]]);assert.equal(h.get(ids[0]).inert,true);assert.equal(h.active(),h.get('save-confirm-cancel'));
+        const stale=h.get('save-confirm-save').onclick;
+        if(how==='button')h.get('save-confirm-cancel').onclick();else if(how==='esc')h.emit('keydown',h.get(ids[6]),{key:'Escape'});else h.tap(h.get(ids[6]));
+        assert.equal(h.top(),ids[0]);assert.equal(h.form.value,'test');assert.equal(h.get(ids[0]).scrollTop,120);assert.equal(h.dirty(),true);assert.equal(h.active(),h.form);assert.ok(h.locked());assert.equal(h.get('save-confirm-save').onclick,null);stale();assert.equal(h.top(),ids[0]);assert.equal(h.saves(),0);
+    }
+});
+test('save confirmation delegates to actual weekday save exactly once',()=>{
+    const h=setup();h.get('copy-cancel');h.get('copy-save');h.run('DayCopyModal.init();DayCopyModal.open(1,"seed")');h.dayButtons[3].onclick();h.tap(h.get(ids[1]));
+    assert.equal(h.top(),ids[6]);assert.match(h.get('save-confirm-title').textContent,/曜日/);
+    const save=h.get('save-confirm-save').onclick;save();save();assert.equal(h.top(),null);assert.equal(h.data[3].length,1);assert.equal(h.saves(),1);assert.equal(h.updates(),1);
+});
+test('invalid Todo time returns to editor; real past Todo save retains original date',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();h.form.value='name';h.get('end-hour').scrollTop=320;
+    h.emit('keydown',h.form,{key:'Escape'});h.get('save-confirm-save').onclick();
+    assert.equal(h.top(),ids[0]);assert.equal(h.get('time-error-msg').style.display,'block');assert.equal(h.form.value,'name');assert.equal(h.saves(),0);assert.ok(h.dirty());
+    h.close(ids[0]);h.run('TodoStore.currentData.todos=[{id:"past",name:"past",scheduledDate:"2026-12-06",isCarryOver:true}];App.currentContext={todoId:"past",isCurrentEdit:true};TodoModal.open(null,"past")');
+    h.form.value='edited';h.tap(h.get(ids[0]));assert.match(h.get('save-confirm-title').textContent,/過去/);
+    h.get('save-confirm-save').onclick();assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos[0].name'),'edited');assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-06');assert.equal(h.saves(),1);
+});
+test('old editor identity prevents stale save after direct close and reopen',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.form.value='changed';h.tap(h.get(ids[0]));
+    const callback=h.get('save-confirm-save').onclick;h.close(ids[0]);h.close(ids[6]);h.run('TodoModal.open(null)');callback();
+    assert.equal(h.top(),ids[0]);assert.equal(h.dirty(),false);assert.equal(h.saves(),0);
+});
+test('actual main.js cancel binding discards dirty Todo without confirmation',()=>{
+ const h=setup();h.get('modal-cancel');const line=fs.readFileSync(__dirname+'/../docs/script/main.js','utf8').split(/\r?\n/).find(s=>s.includes("getElementById('modal-cancel').onclick"));
+ h.run(line);h.run('TodoModal.open(null)');h.form.value='dirty';assert.ok(h.dirty());h.get('modal-cancel').onclick();assert.equal(h.top(),null);assert.equal(h.saves(),0);h.run('TodoModal.open(null)');assert.equal(h.form.value,'');assert.equal(h.dirty(),false);
+});
+test('toast clicks leave dirty editor and confirmation alone; gaps still act as backdrop',()=>{
+ const h=setup();h.run('TodoModal.open(null)');h.form.value='dirty';const item=h.get('toast-1');item.parent=h.toast;const cross=h.get('toast-cross');cross.parent=item;
+ assert.equal(h.toast.inert,false);h.tap(cross);assert.equal(h.top(),ids[0]);assert.ok(h.dirty());
+ h.tap(h.get(ids[0]));assert.equal(h.top(),ids[6]);h.tap(item);assert.equal(h.top(),ids[6]);assert.equal(h.toast.inert,false);h.tap(h.get(ids[6]));assert.equal(h.top(),ids[0]);assert.ok(h.dirty());
+});
+test('toast removed between pointerdown and pointerup cannot close modal',()=>{
+ const h=setup();h.open(ids[0]);const item=h.get('toast-1');item.parent=h.toast;h.emit('pointerdown',item);h.emit('pointerup',h.get(ids[0]));h.emit('click',h.get(ids[0]));assert.equal(h.top(),ids[0]);
+});
+test('toast arriving between backdrop press and release invalidates dismissal',()=>{
+ const h=setup();h.open(ids[0]);const item=h.get('toast-1');item.parent=h.toast;h.emit('pointerdown',h.get(ids[0]));h.emit('pointerup',h.get(ids[0]),{hit:item});h.emit('click',h.get(ids[0]));assert.equal(h.top(),ids[0]);
+});
+console.log(count+' modal manager test groups passed');
+
+
+test('fresh open resets both primary scroll containers of every modal',()=>{for(const id of ids){const h=setup(),body=h.get(id+'.modal-body'),content=h.get(id+'.modal-content');body.scrollTop=245;content.scrollTop=100;h.open(id);assert.equal(body.scrollTop,0);assert.equal(content.scrollTop,0);body.scrollTop=200;content.scrollTop=70;h.close(id);h.open(id);assert.equal(body.scrollTop,0);assert.equal(content.scrollTop,0);assert.equal(h.win.scrollY,600)}});
+test('nested confirm reset only its own scroll; duplicate open and return preserve parent position',()=>{const h=setup(),a=ids[5],b=ids[6],body=h.get(a+'.modal-body'),content=h.get(a+'.modal-content');h.open(a);body.scrollTop=260;content.scrollTop=40;h.open(a);assert.equal(body.scrollTop,260);assert.equal(content.scrollTop,40);h.get(b+'.modal-body').scrollTop=99;h.get(b+'.modal-content').scrollTop=88;h.run('let changed=0;ModalManager.captureSnapshot("notify-settings-modal",()=>({changed}),{title:"設定画面を閉じますか？",onSave:()=>{}});changed=1;ModalManager.requestClose("notify-settings-modal")');assert.equal(h.top(),b);assert.equal(h.get(b+'.modal-body').scrollTop,0);assert.equal(h.get(b+'.modal-content').scrollTop,0);assert.equal(body.scrollTop,260);assert.equal(content.scrollTop,40);h.get('save-confirm-cancel').onclick();assert.equal(h.top(),a);assert.equal(body.scrollTop,260);assert.equal(content.scrollTop,40);assert.equal(h.dirty(),true);h.close(a);h.open(a);assert.equal(body.scrollTop,0);assert.equal(content.scrollTop,0)});
+test('internal time wheels and page position are untouched by scroll reset',()=>{const h=setup({y:1234});const wheel=h.get('start-hour');wheel.scrollTop=320;h.get(ids[0]+'.modal-body').scrollTop=150;h.open(ids[0]);assert.equal(wheel.scrollTop,320);assert.equal(h.win.scrollY,1234);h.close(ids[0]);assert.equal(h.win.scrollY,1234)});
+console.log('TOTAL with new scroll tests: '+count);
+
+test('post-confirm callback follows successful modal close and background restoration',()=>{
+ const h=setup({y:987});h.get('all-full-complete-modal-info');h.get('all-full-complete-cancel');h.get('all-full-complete-confirm');
+ h.run('let events=[];AllFullCompleteModal.open("one",()=>{events.push(["confirm",ModalManager.getTopModal().id,document.documentElement.classList.contains("modal-scroll-locked")])},()=>{events.push(["after",ModalManager.getTopModal(),window.scrollY,document.documentElement.classList.contains("modal-scroll-locked")])})');
+ h.get('all-full-complete-confirm').onclick();
+ assert.deepEqual(JSON.parse(h.run('JSON.stringify(events)')),[['confirm','all-full-complete-modal',true],['after',null,987,false]]);
+ assert.equal(h.scrolls.length,1);assert.equal(h.top(),null);
+});
+test('no post-confirm callback on cancel, Escape, backdrop or remaining parent modal',()=>{
+ for(const action of ['cancel','escape','backdrop','nested']){
+ const h=setup();h.get('all-full-complete-modal-info');h.get('all-full-complete-cancel');h.get('all-full-complete-confirm');
+ if(action==='nested')h.open('notify-settings-modal');
+ h.run('let calls=0;AllFullCompleteModal.open("one",()=>{},()=>calls++)');
+ if(action==='cancel')h.get('all-full-complete-cancel').onclick();
+ else if(action==='escape')h.emit('keydown',h.get('all-full-complete-modal'),{key:'Escape'});
+ else if(action==='backdrop')h.tap(h.get('all-full-complete-modal'));
+ else h.get('all-full-complete-confirm').onclick();
+ assert.equal(h.run('calls'),0);
+ }
+});
+console.log('STEP4 TOTAL: '+count);

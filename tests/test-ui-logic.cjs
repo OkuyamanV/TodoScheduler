@@ -1,0 +1,62 @@
+const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
+let count=0;const test=(name,fn)=>{fn();count++;console.log('PASS',name)};
+const els=new Map(),get=id=>{if(!els.has(id)){let classes=new Set();els.set(id,{style:{},dataset:{},value:'',checked:false,innerHTML:'',textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),toggle(c,v){if(v??!classes.has(c))classes.add(c);else classes.delete(c)}},focus(){},dispatchEvent(){},closest(){return get('startBlock')}})}return els.get(id)};
+const context=vm.createContext({ModalManager:{open:id=>get(id).style.display='flex',close:id=>get(id).style.display='none',getTopModal:()=>({id:'todo-modal'}),captureSnapshot(){},isOpen:()=>true},localStorage:{getItem:()=>null,setItem(){}},document:{getElementById:get,querySelector:()=>get('startBlock')},setTimeout(){},Event:class{},App:{currentContext:{},updateView(){},scheduleNextTick(){}},DeleteModal:{open:t=>get('deleteText').textContent=t},FullCompleteModal:{open:t=>get('fullText').textContent=t},AllFullCompleteModal:{open:t=>get('allText').textContent=t}});
+const run=s=>vm.runInContext(s,context);
+for(const f of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/renderer.js','../docs/script/todoModal.js','../docs/script/taskManager.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
+run(`const today=TaskDate.toKey(),past=TaskDate.toKey(new Date(Date.now()-86400000)),older=TaskDate.toKey(new Date(Date.now()-2*86400000)); 
+const make=(id,date,props={})=>TaskFactory.create({id,name:id,scheduledDate:date,start:'07:00',end:'18:00',hasTime:true,taskType:'check',isCarryOver:true,...props});
+const old=make('old',past,{start:'19:00',end:'20:00',fromDailyId:'routine',notifyOverride:'end',endNotified:true}), earliest=make('earliest',older,{hasTime:false,end:'23:59'}), short=make('short',today,{hasTime:false,end:'23:59'}), full=make('full',today,{start:'06:00',end:'16:00'});
+TodoStore.currentData={todos:[short,full,old,earliest]};TodoStore.saveCurrent=()=>{};
+`);
+function html(mode='incomplete',sort='start',tasks='[short,full,old,earliest]'){run(`TodoRenderer.renderCurrent(${tasks},'${sort}','${mode}')`);return get('current-list').innerHTML}
+function rows(h){return [...h.matchAll(/<div class="([^"]*todo-item[^"]*)">([\s\S]*?)(?=<div class="[^"]*todo-item|$)/g)].map(m=>({cls:m[1],html:m[2],id:m[2].match(/class="todo-name" title="([^"]+)"/)[1]}))}
+test('both modes: dates, sorted first and end/start within date',()=>{for(const mode of ['incomplete','completed'])for(const sort of ['start','end']){const r=rows(html(mode,sort));assert.deepEqual(r.map(x=>x.id),['earliest','old','full','short']);for(const x of r.slice(0,2)){assert.ok(x.cls.includes('past-date-item'));assert.match(x.html,/class="time-date">\d{4}\/\d{2}\/\d{2}/);assert.ok(!x.html.includes('class="time-end"'))}assert.match(r[2].html,/class="time-end">16:00/);assert.match(r[3].html,/class="time-end"><\/span>/)}});
+test('date rows never emit end time, even when originally timed',()=>{for(const mode of ['incomplete','completed']){const r=rows(html(mode,'start','[old,short]'));assert.ok(!r[0].html.includes('time-end'));assert.match(r[1].html,/class="time-end"><\/span>/)}});
+test('past timed tasks overdue; start-only past task not overdue',()=>{let r=rows(html());assert.ok(r.find(x=>x.id==='old').cls.includes('overdue'));assert.ok(!r.find(x=>x.id==='earliest').cls.includes('overdue'));r=rows(html('completed','start','[{...old,completedTime:"07:00"},earliest]'));assert.ok(r.find(x=>x.id==='old').html.includes('badge-red'));assert.ok(r.find(x=>x.id==='earliest').html.includes('badge-green'))});
+test('past modal shows name,date,carry; normal modal restores controls',()=>{run('App.currentContext={todoId:"old",isCurrentEdit:true};TodoModal.open(null,"old",{isStartLocked:true})');assert.equal(get('todo-scheduled-date-group').classList.contains('hidden'),false);assert.equal(get('past-todo-note').classList.contains('hidden'),false);assert.match(get('input-todo-scheduled-date').value,/^\d{4}\/\d{2}\/\d{2}$/);assert.equal(get('carry-over-group').classList.contains('hidden'),false);for(const id of ['todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group'])assert.ok(get(id).classList.contains('hidden'));run('App.currentContext={todoId:"short",isCurrentEdit:true};TodoModal.open(null,"short",{isStartLocked:true})');assert.ok(get('todo-scheduled-date-group').classList.contains('hidden'));assert.ok(get('past-todo-note').classList.contains('hidden'));for(const id of ['todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group'])assert.ok(!get(id).classList.contains('hidden'))});
+test('past editing does not read hidden time or change original attributes',()=>{run('App.currentContext={todoId:"old",isCurrentEdit:true};TodoModal.open(null,"old",{isStartLocked:true});TodoModal.getTime=()=>{throw Error("hidden time accessed")}');get('input-todo-name').value='edited';get('input-is-carry-over').checked=false;run('TaskManager.handleSave()');assert.deepEqual(JSON.parse(run('JSON.stringify(TodoStore.currentData.todos.find(t=>t.id==="old"))')),JSON.parse(run('JSON.stringify({...old,name:"edited",isCarryOver:false})')))});
+test('past revert preserves planned date and original fields',()=>{run('const beforeRevert=TodoStore.currentData.todos.find(t=>t.id==="old");beforeRevert.isCompleted=true;beforeRevert.completedTime="07:00";App.currentContext={todoId:"old",isRevert:true};TodoModal.open(null,"old",{isStartLocked:true,isRevert:true});TaskManager.handleSave()');const v=JSON.parse(run('JSON.stringify(TodoStore.currentData.todos.find(t=>t.name==="edited"))')),old=JSON.parse(run('JSON.stringify(beforeRevert)'));assert.notEqual(v.id,old.id);assert.deepEqual(v,{...old,id:v.id,isCompleted:false,isFullCompleted:false,isDeleted:false,endNotified:false,completedTime:null})});
+test('delete/full/all confirmation shows planned date for past',()=>{run('const restored=TodoStore.currentData.todos.find(t=>t.name==="edited");TaskManager.deleteCurrentTodo(restored.id);TaskManager.confirmFullComplete(restored.id);restored.isCompleted=true;short.isCompleted=true;TaskManager.confirmAllFullComplete()');const date=run('past.replace(/-/g,"/")');for(const id of ['deleteText','fullText','allText'])assert.ok(get(id).textContent.includes(date))});
+test('CSS compact rules explicitly exclude date rows in both breakpoints',()=>{const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');const compact=css.slice(css.indexOf('終了時間が全て非表示の場合の空白削減'));const lines=compact.split(/\r?\n/).filter(x=>x.includes('#current-list'));assert.equal(lines.length,6);for(const line of lines){assert.ok(line.includes(':has(> .todo-item:not(.past-date-item) .time-end:not(:empty))'));assert.match(line,/> \.todo-item(?:\.no-action)?:not\(\.past-date-item\)/)}assert.ok(css.includes('.todo-time .time-date {'));});
+console.log(count+' UI logic groups passed');
+
+test('all full-complete button appears for one and multiple eligible rows, but not zero or incomplete mode',()=>{
+ for(const t of ['[old]','[short,full]'])assert.equal((html('completed','start',t).match(/App.confirmAllFullComplete\(\)/g)||[]).length,1);
+ assert.ok(!html('completed','start','[]').includes('App.confirmAllFullComplete()'));
+ assert.ok(!html('incomplete','start','[short]').includes('App.confirmAllFullComplete()'));
+});
+console.log('TOTAL with new tests: '+count);
+
+function runScroll({id='section-current',top=20,bottom=50,width=100,height=30,sectionTop=0,scrollY=500,viewport=600,reduced=false,missing=false,noHeading=false}={}){
+ const calls=[];
+ const section={querySelector:sel=>{assert.equal(sel,'.section-header h2');return noHeading?null:{getBoundingClientRect:()=>({top,bottom,width,height})}},getBoundingClientRect:()=>({top:sectionTop})};
+ const original=context.document.getElementById;
+ context.document.getElementById=key=>key===id?(missing?null:section):original(key);
+ context.window={scrollY,innerHeight:viewport,matchMedia:q=>{assert.equal(q,'(prefers-reduced-motion: reduce)');return {matches:reduced}},scrollTo:o=>calls.push(JSON.parse(JSON.stringify(o)))};
+ try{run('TodoRenderer.scrollSectionIntoViewIfNeeded('+JSON.stringify(id)+')')}finally{context.document.getElementById=original}
+ return calls;
+}
+test('fully visible heading including viewport boundaries does not move',()=>{for(const [top,bottom] of [[0,30],[20,50],[570,600]])assert.deepEqual(runScroll({top,bottom}),[])});
+test('partial and complete clipping above or below scroll to section top plus margin',()=>{
+ for(const [top,bottom,sectionTop] of [[-10,20,-30],[-40,-10,-60],[580,610,560],[620,650,600]])assert.deepEqual(runScroll({top,bottom,sectionTop}),[{top:500+sectionTop-12,behavior:'smooth'}]);
+});
+test('generic section ID, reduced motion, scroll clamp, missing and hidden sections',()=>{
+ assert.deepEqual(runScroll({id:'section-completed',top:-40,bottom:-10,sectionTop:-100,scrollY:20,reduced:true}),[{top:0,behavior:'instant'}]);
+ for(const o of [{missing:true},{noHeading:true},{height:0},{width:0}])assert.deepEqual(runScroll({...o,top:-10,bottom:20}),[]);
+});
+console.log('STEP4 TOTAL: '+count);
+
+test('incomplete menus have edit, complete, delete in that order with semantic color for both task types',()=>{
+ const h=html('incomplete','start','[{...short,taskType:"check",isCompleted:false},{...full,taskType:"duration"},{...old,isCompleted:false}]');
+ for(const id of ['short','full','old']){
+ const menu=h.match(new RegExp('id="menu-incomplete-'+id+'">([\\s\\S]*?)</div>'))?.[1];
+ assert.ok(menu);
+ const buttons=Array.from(menu.matchAll(/<button[^>]*>([^<]*)<\/button>/g),m=>m[1]);
+ assert.deepEqual(buttons,['編集','完了','削除']);
+ assert.ok(menu.includes('class="complete-btn" style="color: var(--complete-color); font-weight: bold;" onclick="App.completeTodo(\''+id+'\')">完了'));
+ }
+ assert.equal((h.match(/class="check-btn"/g)||[]).length,2);
+ assert.ok(!html('completed','start','[short]').includes('App.completeTodo('));
+});
+console.log('STEP5 TOTAL: '+count);
