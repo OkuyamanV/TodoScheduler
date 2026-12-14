@@ -34,27 +34,11 @@ const DayCopyModal = {
         this.currentContext = { dIdx, todoId };
         this.selectedDays.fill(false); // 一旦すべて未選択にリセット
 
-        // 元となるタスクのデータを取得
-        const baseTodo = TodoStore.data[dIdx].find(t => t.id === todoId);
-        if (!baseTodo) return;
+        const matches = TaskSchedule.findWeeklyMatches(dIdx, todoId);
+        if (!matches) return;
 
-        // 全曜日を走査し、既に同じ内容（名前・時間・タイプが完全一致）のタスクが存在するかをチェック
-        for (let i = 0; i < 7; i++) {
-            // 操作の起点となった曜日自身は、最初から選択状態(true)にしておく
-            if (i === dIdx) {
-                this.selectedDays[i] = true;
-                continue;
-            }
-
-            const hasSameTodo = TodoStore.data[i].some(t =>
-                TaskSchedule.matchesWeeklyTodo(t, baseTodo)
-            );
-
-            // 同じタスクが既に設定されている曜日は、あらかじめ選択状態(true)にする
-            if (hasSameTodo) {
-                this.selectedDays[i] = true;
-            }
-        }
+        // 一括編集と同じ検索処理を使い、該当する曜日を最初から選択する。
+        this.selectedDays = matches.map(Boolean);
 
         ModalManager.open('day-copy-modal');
 
@@ -81,8 +65,9 @@ const DayCopyModal = {
 
     handleSave() {
         const { dIdx, todoId } = this.currentContext;
-        const baseTodo = TodoStore.data[dIdx].find(t => t.id === todoId);
-        if (!baseTodo) return;
+        const matches = TaskSchedule.findWeeklyMatches(dIdx, todoId);
+        if (!matches) return;
+        const baseTodo = matches[dIdx];
 
         // 保存時点の当日を基準に、展開済みTodoへの同期も行う。
         const now = new Date();
@@ -97,9 +82,7 @@ const DayCopyModal = {
             const isSelected = this.selectedDays[i];
 
             // その曜日に既に同じタスクが存在するかをチェック
-            const existingTodo = TodoStore.data[i].find(t =>
-                TaskSchedule.matchesWeeklyTodo(t, baseTodo)
-            );
+            const existingTodo = matches[i];
 
             if (isSelected) {
                 // 【選択されている場合】
@@ -109,20 +92,8 @@ const DayCopyModal = {
                     if (i === currentDay) {
                         // 同日に曜日を戻す場合、保存した元IDで展開済み判定を引き継ぐ。
                         // 通常の新規作成・他曜日のコピーではこの記録を利用しない。
-                        const index = history.findIndex(entry =>
-                            TaskSchedule.matchesWeeklyTodo(entry.source, baseTodo) &&
-                            TodoStore.currentData.todos.some(todo =>
-                                todo.fromWeeklyId === entry.source.id && todo.scheduledDate === todayKey
-                            ) &&
-                            !Object.values(TodoStore.data).some(todos =>
-                                todos.some(todo => todo.id === entry.source.id)
-                            )
-                        );
-                        if (index !== -1) {
-                            restoredId = history[index].source.id;
-                            history.splice(index, 1);
-                            historyChanged = true;
-                        }
+                        restoredId = TaskSchedule.takeWeeklyDayCopyId(history, baseTodo, todayKey);
+                        if (restoredId) historyChanged = true;
                     }
                     const newId = restoredId || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
                     TodoStore.data[i].push({ ...baseTodo, id: newId });
@@ -174,6 +145,64 @@ const DayCopyModal = {
         TodoNotifier.clearTodoNotifications(removedTodoIds);
         this.close();
         App.updateView(now);
+    }
+};
+
+/* --------------------------------------------------------
+   WeeklyEditModal: 週間Todoの変更適用先を選ぶ確認モーダル
+   編集元は必ず保存する。キャンセル・範囲外操作では編集画面に戻る。
+   -------------------------------------------------------- */
+const WeeklyEditModal = {
+    id: 'weekly-edit-modal',
+
+    open(edit, onConfirm) {
+        if (ModalManager.isOpen(this.id)) return false;
+
+        const cancel = document.getElementById('weekly-edit-cancel');
+        const sourceOnly = document.getElementById('weekly-edit-source-only');
+        const save = document.getElementById('weekly-edit-save');
+        const buttons = [...document.querySelectorAll('#weekly-edit-days .day-btn')];
+        const selected = edit.matchedIds.map(Boolean);
+        selected[edit.dayIdx] = true;
+
+        let handled = false;
+        const cleanup = () => {
+            handled = true;
+            cancel.onclick = null;
+            sourceOnly.onclick = null;
+            save.onclick = null;
+            buttons.forEach(btn => { btn.onclick = null; });
+        };
+        if (!ModalManager.open(this.id, { onClose: cleanup })) return false;
+
+        const render = () => buttons.forEach(btn => {
+            const idx = Number(btn.dataset.idx);
+            btn.disabled = idx === edit.dayIdx;
+            btn.classList.toggle('active', selected[idx]);
+            btn.setAttribute('aria-pressed', String(selected[idx]));
+        });
+        buttons.forEach(btn => {
+            btn.onclick = () => {
+                const idx = Number(btn.dataset.idx);
+                if (handled || idx === edit.dayIdx) return;
+                selected[idx] = !selected[idx];
+                render();
+            };
+        });
+        render();
+
+        const choose = days => {
+            if (handled || ModalManager.getTopModal()?.id !== this.id) return;
+            handled = true;
+            // 確認画面だけ閉じる。保存が実行されない限り編集フォームはそのまま。
+            ModalManager.close(this.id);
+            if (days) onConfirm(days);
+        };
+        cancel.onclick = () => choose(null);
+        sourceOnly.onclick = () => choose([edit.dayIdx]);
+        save.onclick = () => choose(selected.flatMap((value, idx) => value ? [idx] : []));
+        cancel.focus({ preventScroll: true });
+        return true;
     }
 };
 

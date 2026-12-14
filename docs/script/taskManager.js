@@ -188,20 +188,28 @@ const TaskManager = {
         // 【分岐E】週間スケジュールの保存（デフォルト）
         else {
             if (todoId !== null) {
-                // 1. 週間の大元データを更新
-                const index = TodoStore.data[dayIdx].findIndex(t => t.id === todoId);
-                if (index !== -1) {
-                    const oldWeekly = TodoStore.data[dayIdx][index];
-                    TodoStore.data[dayIdx][index] = TaskFactory.create({
-                        ...oldWeekly,
-                        name, start, end, hasTime, taskType, isCarryOver, notifyOverride
+                const context = App.currentContext;
+                const edit = context.weeklyEdit || TaskSchedule.captureWeeklyEdit(dayIdx, todoId);
+                if (!edit || !TodoStore.data[dayIdx]?.some(todo => todo.id === todoId)) {
+                    TodoModal.close();
+                    App.updateView(now);
+                    return;
+                }
+                const settings = { name, start, end, hasTime, taskType, isCarryOver, notifyOverride };
+                const changes = TaskSchedule.getChangedTaskSettings(edit.original, settings);
+                const hasOtherMatch = edit.matchedIds.some((id, idx) => id && idx !== dayIdx);
+
+                // 他曜日に適用する場合は確認後まで保存しない。
+                if (context.weeklyEdit && hasOtherMatch && Object.keys(changes).length) {
+                    WeeklyEditModal.open(edit, selectedDays => {
+                        if (App.currentContext !== context) return;
+                        this.saveWeeklyEdit(edit, settings, selectedDays);
                     });
+                    return;
                 }
 
-                // 2. 同期対象の当日分のコピーにのみ編集を反映する
-                this._updateSyncedCurrentTodo('fromWeeklyId', todoId, todayKey, {
-                    name, start, end, hasTime, taskType, isCarryOver, notifyOverride
-                }, isFutureMove);
+                this.saveWeeklyEdit(edit, settings, [dayIdx]);
+                return;
             } else {
                 // 新規の週間タスク作成
                 targetId = "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
@@ -228,12 +236,79 @@ const TaskManager = {
         App.updateView(now);
     },
 
+    // 週間Todoの単体編集・一括編集を共通の保存処理で扱う。
+    saveWeeklyEdit(edit, settings, selectedDays) {
+        const { dayIdx, todoId, original, matchedIds } = edit;
+        const source = TodoStore.data[dayIdx]?.find(todo => todo.id === todoId);
+        if (!source) {
+            TodoModal.close();
+            App.updateView();
+            return;
+        }
+
+        // 保存確定時の当日を用いる（選択モーダルを開いたまま日付を跨いだ場合も対応）。
+        const now = new Date();
+        const todayKey = TaskDate.toKey(now);
+        const currentDay = now.getDay();
+        const time = TaskDate.toTimeKey(now);
+        const changes = TaskSchedule.getChangedTaskSettings(original, settings);
+        const updatedSource = TaskSchedule.applyTaskSettings(source, settings);
+        const days = new Set([dayIdx, ...selectedDays.filter(day => Number.isInteger(day) && day >= 0 && day < 7)]);
+        const history = TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData, todayKey);
+        const historyLength = history.length;
+        const data = Object.fromEntries(Object.entries(TodoStore.data).map(([day, todos]) => [day, [...todos]]));
+        const updatedTemplates = [];
+        const resetIds = [];
+
+        for (const day of days) {
+            const id = matchedIds[day];
+            if (id) {
+                const index = data[day].findIndex(todo => todo.id === id);
+                // 元の編集対象が存在しなくなったときは、別のタスクに変更を適用しない。
+                if (index === -1) continue;
+                const old = data[day][index];
+                const updated = day === dayIdx ? updatedSource : TaskSchedule.applyTaskSettings(old, changes);
+                data[day][index] = updated;
+                updatedTemplates.push({ day, todo: updated });
+            } else {
+                // 選択時点では存在しなかった曜日。編集後の全設定から新しいTodoを作る。
+                // ただし、同日の曜日再設定で残した完了記録は通常の曜日設定と同様に保護する。
+                const restoredId = day === currentDay
+                    ? TaskSchedule.takeWeeklyDayCopyId(history, original, todayKey) : null;
+                const added = TaskFactory.create({ ...settings, id: restoredId || undefined });
+                data[day].push(added);
+            }
+        }
+
+        TodoStore.saveWeekly(data);
+
+        // 更新済みテンプレートそれぞれの当日分だけを同期する。
+        // 新規テンプレートの展開は既存のApp.updateViewに任せる。
+        for (const { day, todo } of updatedTemplates) {
+            if (day === currentDay) {
+                const syncedSettings = TaskSchedule.getTaskSettings(todo);
+                this._updateSyncedCurrentTodo(
+                    'fromWeeklyId', todo.id, todayKey, syncedSettings, todo.end > time, resetIds
+                );
+            }
+            resetIds.push(todo.id);
+        }
+        if (history.length !== historyLength) {
+            TodoStore.currentData.weeklyDayCopyHistory = history;
+        }
+        TodoStore.saveCurrent(TodoStore.currentData);
+        if (typeof TodoNotifier !== 'undefined') TodoNotifier.clearTodoNotifications(resetIds);
+
+        TodoModal.close();
+        App.updateView(now);
+    },
+
     // --------------------------------------------------------
     // スケジュールと当日分の展開済みTodoとの同期
     // --------------------------------------------------------
 
     // 日間・週間の編集処理で共用する。同期対象外のTodo・通知履歴は変更しない。
-    _updateSyncedCurrentTodo(sourceKey, sourceId, todayKey, changes, isFutureMove) {
+    _updateSyncedCurrentTodo(sourceKey, sourceId, todayKey, changes, isFutureMove, deferredResetIds = null) {
         const index = TodoStore.currentData.todos.findIndex(todo =>
             todo[sourceKey] === sourceId && TaskSchedule.canSync(todo, todayKey)
         );
@@ -246,7 +321,8 @@ const TaskManager = {
             endNotified: isFutureMove ? false : todo.endNotified
         });
         if (isFutureMove && typeof TodoNotifier !== 'undefined') {
-            TodoNotifier.resetNotification(todo.id);
+            if (deferredResetIds) deferredResetIds.push(todo.id);
+            else TodoNotifier.resetNotification(todo.id);
         }
     },
 

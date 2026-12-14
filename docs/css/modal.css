@@ -325,6 +325,58 @@ select {
         color: var(--primary-color) !important;
     }
 
+/* 週間Todoの編集内容を他曜日に適用するモーダル */
+#weekly-edit-modal .modal-content {
+    width: 398px;
+    max-width: calc(100% - 24px);
+}
+
+#weekly-edit-modal .modal-body {
+    margin-inline: 0;
+    padding: 12px 0;
+    scrollbar-gutter: auto;
+}
+
+.weekly-edit-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    justify-items: center;
+    gap: 4px;
+    margin-block: 12px;
+}
+
+    .weekly-edit-days .day-btn {
+        width: 36px;
+        max-width: 100%;
+        aspect-ratio: 1;
+        height: auto;
+    }
+
+        .weekly-edit-days .day-btn:disabled {
+            opacity: 0.55;
+            cursor: not-allowed;
+        }
+
+#weekly-edit-note {
+    margin: 10px 0 0;
+    font-size: 0.85rem;
+    color: #5f6368;
+}
+
+#weekly-edit-modal .weekly-edit-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.weekly-edit-actions button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 2px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 /* ==========================================================================
    ⚙ 設定モーダル専用：トグルスイッチ ＆ 洗練美レイアウト用追加スタイル
    ========================================================================== */
