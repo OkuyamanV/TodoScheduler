@@ -61,14 +61,30 @@ const TodoNotifier = {
         return id !== 'system' && !id.startsWith('end-');
     },
 
-    // 編集時など、通知条件が変わった場合は履歴と未確認状態をリセットする。
-    // 古いトーストは即時除去し、直後の通知チェックを妨げないようにする。
-    resetNotification(todoId) {
-        this.notifiedStartIds.delete(todoId);
-        this.unreadNotificationIds.delete(todoId);
-        this.unreadNotificationIds.delete('end-' + todoId);
-        ToastManager.removeWhere(id => id === todoId || id === 'end-' + todoId, "todo-notification");
+    // 削除・編集で不要になったTodoの開始/終了通知を一括で整理する。
+    // 手動でトーストを閉じる処理とは異なり、通知履歴も消去する。
+    clearTodoNotifications(todoIds) {
+        const targetIds = new Set(todoIds.filter(id => id && id !== 'system'));
+        if (!targetIds.size) return;
+
+        const notificationIds = new Set();
+        for (const todoId of targetIds) {
+            this.notifiedStartIds.delete(todoId);
+            notificationIds.add(todoId);
+            notificationIds.add('end-' + todoId);
+        }
+
+        // 先に未確認状態を整理し、トースト消去時のコールバックによる重複更新を防ぐ。
+        for (const id of notificationIds) {
+            this.unreadNotificationIds.delete(id);
+        }
+        ToastManager.removeWhere(id => notificationIds.has(id), "todo-notification");
         this.updateBlinkingState();
+    },
+
+    // 編集直後の通知チェックを妨げないよう、古い通知を即時除去する。
+    resetNotification(todoId) {
+        this.clearTodoNotifications([todoId]);
     },
 
     // 日替わり時、当日のタスク以外の通知・履歴・未確認状態を整理する。

@@ -47,11 +47,7 @@ const DayCopyModal = {
             }
 
             const hasSameTodo = TodoStore.data[i].some(t =>
-                t.name === baseTodo.name &&
-                t.start === baseTodo.start &&
-                t.end === baseTodo.end &&
-                t.hasTime === baseTodo.hasTime &&
-                t.taskType === baseTodo.taskType
+                TaskSchedule.matchesWeeklyTodo(t, baseTodo)
             );
 
             // 同じタスクが既に設定されている曜日は、あらかじめ選択状態(true)にする
@@ -88,42 +84,96 @@ const DayCopyModal = {
         const baseTodo = TodoStore.data[dIdx].find(t => t.id === todoId);
         if (!baseTodo) return;
 
+        // 保存時点の当日を基準に、展開済みTodoへの同期も行う。
+        const now = new Date();
+        const todayKey = TaskDate.toKey(now);
+        const currentDay = now.getDay();
+        const removedTodoIds = [];
+        let history = TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData, todayKey);
+        let historyChanged = false;
+
         // 7つの曜日すべてに対して、追加・維持・削除の判定を行う
         for (let i = 0; i < 7; i++) {
             const isSelected = this.selectedDays[i];
 
             // その曜日に既に同じタスクが存在するかをチェック
             const existingTodo = TodoStore.data[i].find(t =>
-                t.name === baseTodo.name &&
-                t.start === baseTodo.start &&
-                t.end === baseTodo.end &&
-                t.hasTime === baseTodo.hasTime &&
-                t.taskType === baseTodo.taskType
+                TaskSchedule.matchesWeeklyTodo(t, baseTodo)
             );
 
             if (isSelected) {
                 // 【選択されている場合】
                 // 既存のものがなく、かつ自分自身（コピー元）でなければ新しくコピーを追加する
                 if (!existingTodo && i !== dIdx) {
-                    const newId = "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
+                    let restoredId = null;
+                    if (i === currentDay) {
+                        // 同日に曜日を戻す場合、保存した元IDで展開済み判定を引き継ぐ。
+                        // 通常の新規作成・他曜日のコピーではこの記録を利用しない。
+                        const index = history.findIndex(entry =>
+                            TaskSchedule.matchesWeeklyTodo(entry.source, baseTodo) &&
+                            TodoStore.currentData.todos.some(todo =>
+                                todo.fromWeeklyId === entry.source.id && todo.scheduledDate === todayKey
+                            ) &&
+                            !Object.values(TodoStore.data).some(todos =>
+                                todos.some(todo => todo.id === entry.source.id)
+                            )
+                        );
+                        if (index !== -1) {
+                            restoredId = history[index].source.id;
+                            history.splice(index, 1);
+                            historyChanged = true;
+                        }
+                    }
+                    const newId = restoredId || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
                     TodoStore.data[i].push({ ...baseTodo, id: newId });
                 }
             } else {
                 // 【選択されていない（チェックが外された）場合】
-                if (i === dIdx) {
-                    // もしコピー元自身のチェックが外された場合は、大元を削除する
-                    TodoStore.data[i] = TodoStore.data[i].filter(t => t.id !== todoId);
-                } else if (existingTodo) {
-                    // 他の曜日でチェックが外された場合は、そこにある既存の同名タスクを削除する
-                    TodoStore.data[i] = TodoStore.data[i].filter(t => t.id !== existingTodo.id);
+                const removedTodo = i === dIdx ? baseTodo : existingTodo;
+                if (!removedTodo) continue;
+                const removedId = removedTodo.id;
+
+                if (i === currentDay) {
+                    // 完了済みなどの展開済み記録が残る場合は削除時点のテンプレートを記憶する。
+                    // 完了済みTodo自体の内容は変更しない。
+                    const hasProtectedRecord = TodoStore.currentData.todos.some(todo =>
+                        todo.fromWeeklyId === removedId && todo.scheduledDate === todayKey &&
+                        !TaskSchedule.canSync(todo, todayKey)
+                    );
+                    // 同じ曜日設定を再度外した場合は今回の操作を優先する。
+                    // 以前の完了記録で新しく作った未完了Todoを抑止しない。
+                    const previousCount = history.length;
+                    history = history.filter(entry =>
+                        entry.source.id !== removedId &&
+                        !TaskSchedule.matchesWeeklyTodo(entry.source, removedTodo)
+                    );
+                    if (history.length !== previousCount) historyChanged = true;
+                    if (hasProtectedRecord) {
+                        history.unshift({ scheduledDate: todayKey, source: { ...removedTodo } });
+                        historyChanged = true;
+                    }
+                }
+
+                // コピー元自身または他の曜日にある一致タスクを削除する。
+                TodoStore.data[i] = TodoStore.data[i].filter(t => t.id !== removedId);
+                if (i === currentDay) {
+                    // 通常の週間Todo削除と同じ同期判定で当日分の未完了Todoのみ撤去する。
+                    removedTodoIds.push(...TaskManager.removeSyncedCurrentTodos('fromWeeklyId', removedId, todayKey));
                 }
             }
         }
 
-        // 週間スケジュールとして保存し、画面を再描画
+        // 週間スケジュールと、変更があった場合のみ現在のTodo・一時記録を保存する。
         TodoStore.saveWeekly(TodoStore.data);
+        if (historyChanged || removedTodoIds.length) {
+            TodoStore.saveCurrent({
+                ...TodoStore.currentData,
+                weeklyDayCopyHistory: history
+            });
+        }
+        TodoNotifier.clearTodoNotifications(removedTodoIds);
         this.close();
-        App.updateView();
+        App.updateView(now);
     }
 };
 
