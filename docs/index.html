@@ -77,6 +77,19 @@
             </div>
         </section>
 
+        <section id="section-future">
+            <div class="current-section">
+                <div class="section-header">
+                    <h2>未来のTodo</h2>
+                    <div class="controls">
+                        <label><input type="radio" name="sort-future" value="start" checked> 開始順</label>
+                        <label><input type="radio" name="sort-future" value="end"> 終了順</label>
+                    </div>
+                </div>
+                <div id="future-list"></div>
+            </div>
+        </section>
+
         <section id="section-daily">
             <div class="current-section">
                 <div class="section-header">
@@ -133,6 +146,12 @@
                 <div class="input-group hidden" id="todo-scheduled-date-group">
                     <label for="input-todo-scheduled-date">予定日（変更不可）</label>
                     <input type="text" id="input-todo-scheduled-date" disabled>
+                </div>
+
+                <div class="input-group hidden" id="todo-future-date-group">
+                    <label for="input-future-date">予定日</label>
+                    <input type="date" id="input-future-date" aria-describedby="date-error-msg" required>
+                    <p id="date-error-msg" role="alert" style="display: none;"></p>
                 </div>
 
                 <div class="time-picker-container" id="todo-time-picker-group">

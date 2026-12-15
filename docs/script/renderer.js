@@ -20,6 +20,21 @@ const TodoRenderer = {
         window.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
     },
 
+    // 現在・未来のTodoで共通：予定日が早い順、同日なら選択された時刻順。
+    sortByDate(todos, sortType, todayKey) {
+        const dateKey = t => TaskDate.isValidKey(t.scheduledDate) ? t.scheduledDate : todayKey;
+        return [...todos].sort((a, b) =>
+            dateKey(a).localeCompare(dateKey(b)) || a[sortType].localeCompare(b[sortType])
+        );
+    },
+
+    // Todo名はテキストとして扱う（属性・HTMLの両方で使用）。
+    escapeName(name) {
+        return name.replace(/[&<>"']/g, char => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[char]);
+    },
+
     // --------------------------------------------------------
     // 1. 現在のTodo（今日のリスト）の描画
     // --------------------------------------------------------
@@ -30,9 +45,7 @@ const TodoRenderer = {
         const todayKey = TaskDate.toKey(now);
         const dateKey = t => TaskDate.isValidKey(t.scheduledDate) ? t.scheduledDate : todayKey;
         // 予定日が古い順。同じ予定日の中では設定された開始時間順・終了時間順
-        const sorted = [...todos].sort((a, b) =>
-            dateKey(a).localeCompare(dateKey(b)) || a[sortType].localeCompare(b[sortType])
-        );
+        const sorted = this.sortByDate(todos, sortType, todayKey);
 
         // 過去分は時刻の代わりに予定日を表示する（終了時刻の判定対象からも除外）
         const renderTime = t => dateKey(t) !== todayKey
@@ -68,7 +81,7 @@ const TodoRenderer = {
             // リストが空の場合のメッセージ処理
             if (sorted.length === 0) {
                 // 完全完了（画面から消去）したタスクの数をカウント
-                const fullCompletedCount = TodoStore.currentData.todos.filter(t => t.isFullCompleted && !t.isDeleted).length;
+                const fullCompletedCount = TodoStore.currentData.todos.filter(t => !TaskDate.isFuture(t.scheduledDate, todayKey) && t.isFullCompleted && !t.isDeleted).length;
 
                 if (fullCompletedCount > 0) {
                     // 全て完全完了済みの場合（達成感を演出）
@@ -115,7 +128,7 @@ const TodoRenderer = {
                         <div class="todo-action">
                             <div class="todo-badge ${badgeClass}">${displayBadgeTime}</div>
                         </div>
-                        <div class="todo-name" title="${t.name}">${t.name}</div>
+                        <div class="todo-name" title="${this.escapeName(t.name)}">${this.escapeName(t.name)}</div>
                         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px;">
                             <div class="todo-time">
                                 ${renderTime(t)}
@@ -166,7 +179,7 @@ const TodoRenderer = {
                 listEl.innerHTML += `
                     <div class="${className}">
                         <div class="todo-action">${checkButton}</div>
-                        <div class="todo-name" title="${t.name}">${t.name}</div>
+                        <div class="todo-name" title="${this.escapeName(t.name)}">${this.escapeName(t.name)}</div>
                         <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px;">
                             <div class="todo-time">
                                 ${renderTime(t)}
@@ -187,6 +200,38 @@ const TodoRenderer = {
             // 未完了リストの最後に「+ 追加」ボタンを配置
             listEl.innerHTML += addButtonHtml;
         }
+    },
+
+    // 未来のTodo：現在のTodoと同じ配列・日付順。操作は編集と削除のみ。
+    renderFuture(todos, sortType, now = new Date()) {
+        const list = document.getElementById('future-list');
+        const todayKey = TaskDate.toKey(now);
+        const sorted = this.sortByDate(todos, sortType, todayKey);
+        list.innerHTML = sorted.map(t => {
+            const name = this.escapeName(t.name);
+            const type = t.taskType === 'check' ? 'チェック' : '時間経過';
+            const date = t.scheduledDate.replace(/-/g, '/');
+            const time = t.hasTime && t.end !== '23:59' ? `${t.start} ～ ${t.end}` : t.start;
+            // 時計を巻き戻した場合などの展開済みデータも保護する。
+            // 単発以外の未来分には、今回の単発編集・削除メニューを表示しない。
+            const menu = TaskManager.isEditableFutureTodo(t, todayKey) ? `
+                <span class="menu-dots" onclick="App.toggleMenu('future-${t.id}')">⋮</span>
+                <div class="dropdown" id="menu-future-${t.id}">
+                    <button onclick="App.editFutureTodo('${t.id}')">編集</button>
+                    <button class="delete-btn" onclick="App.deleteFutureTodo('${t.id}')">削除</button>
+                </div>` : '';
+            return `
+                <div class="future-todo-row">
+                    <div class="future-todo-type">${type}</div>
+                    <div class="todo-name" title="${name}">${name}</div>
+                    <div class="future-todo-when">
+                        <span class="future-todo-date">${date}</span>
+                        <span class="future-todo-time">${time}</span>
+                    </div>
+                    <div class="future-todo-menu">${menu}</div>
+                </div>
+            `;
+        }).join('') + '<button class="add-btn" onclick="App.addFutureTodo()">+ 未来のTodoに追加</button>';
     },
 
     // --------------------------------------------------------

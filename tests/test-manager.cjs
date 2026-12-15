@@ -37,7 +37,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
         const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
     }
-    for(const id of ['time-error-msg','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    for(const id of ['delete-modal-info','delete-confirm','delete-cancel','time-error-msg','date-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
     const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
     const root=get('root');root.clientWidth=clientWidth;root.style={setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)};
     const win={scrollX:x,scrollY:y,innerWidth,scrollTo(o){scrolls.push({...o});this.scrollX=o.left;this.scrollY=o.top}};
@@ -291,3 +291,41 @@ test('no post-confirm callback on cancel, Escape, backdrop or remaining parent m
  }
 });
 console.log('STEP4 TOTAL: '+count);
+
+test('future add date default, unlocked start, date-only dirty detection and no leakage to normal form',()=>{
+    const h=setup();h.run('App.currentContext={isFuture:true,isAdhoc:true,todoId:null};TodoModal.open(null)');
+    assert.equal(h.get('input-future-date').value,'2026-12-08');
+    assert.equal(h.get('input-future-date').min,'2026-12-08');
+    assert.equal(h.get('todo-future-date-group').classList.contains('hidden'),false);
+    assert.equal(h.get('start-block').classList.contains('locked'),false);
+    assert.equal(snapshot(h).scheduledDate,'2026-12-08');assert.equal(h.dirty(),false);
+    h.get('input-future-date').value='2026-12-20';assert.equal(h.dirty(),true);
+    h.get('input-future-date').value='2026-12-08';assert.equal(h.dirty(),false);
+    h.get('input-future-date').value='2026-12-20';h.run('ModalManager.requestClose("todo-modal")');
+    assert.equal(h.top(),'save-confirm-modal');h.get('save-confirm-discard').onclick();assert.equal(h.top(),null);
+    h.run('App.currentContext={};TodoModal.open(null,null,{isStartLocked:true})');
+    assert.equal(h.get('todo-future-date-group').classList.contains('hidden'),true);
+    assert.equal(h.get('start-block').classList.contains('locked'),true);
+    assert.ok(!('scheduledDate' in snapshot(h)));assert.equal(h.dirty(),false);
+});
+test('future edit loads planned date and keeps all normal form fields, invalid date does not save',()=>{
+    const h=setup();
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"future",name:"予定",scheduledDate:"2026-12-30",start:"15:30",end:"16:00",taskType:"check",isAdhoc:true})];App.currentContext={todoId:"future",isAdhoc:true,isFuture:true};TodoModal.open(null,"future")');
+    assert.equal(h.get('input-future-date').value,'2026-12-30');assert.equal(snapshot(h).start,'15:30');
+    assert.equal(h.get('past-todo-note').classList.contains('hidden'),true);assert.equal(h.dirty(),false);
+    h.get('input-future-date').value='2026-12-07';h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);
+    h.get('input-future-date').value='2027-01-03';h.run('TaskManager.handleSave()');
+    assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos[0].id'),'future');
+    assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2027-01-03');
+});
+test('future delete confirms date and time, cancel preserves record and confirm physically removes it',()=>{
+    const h=setup();
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"future",name:"予定",scheduledDate:"2026-12-10",start:"15:30",end:"16:00",taskType:"check",isAdhoc:true})];TaskManager.deleteFutureTodo("future")');
+    assert.equal(h.top(),'delete-modal');
+    assert.match(h.get('delete-modal-info').textContent,/2026\/12\/10.*15:30 ～ 16:00/);
+    h.get('delete-cancel').onclick();
+    assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos.length'),1);assert.equal(h.saves(),0);
+    h.run('TaskManager.deleteFutureTodo("future")');h.get('delete-confirm').onclick();
+    assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos.length'),0);assert.equal(h.saves(),1);
+});
+console.log('WITH FUTURE MODAL TOTAL: '+count);

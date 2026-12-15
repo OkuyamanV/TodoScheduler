@@ -679,3 +679,19 @@ select {
     font-weight: bold;
     font-variant-numeric: tabular-nums;
 }
+
+
+/* 未来のTodoの予定日入力（ネイティブの日付ピッカー） */
+#input-future-date {
+    min-width: 0;
+    max-width: 100%;
+    font-family: inherit;
+}
+
+#date-error-msg {
+    margin: 6px 0 0;
+    color: var(--danger-color);
+    font-size: 0.8rem;
+    font-weight: bold;
+    line-height: 1.4;
+}

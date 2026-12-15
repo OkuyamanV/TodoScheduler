@@ -9,10 +9,32 @@ const TaskManager = {
     handleSave() {
         // 1. 入力フォームから各種設定値を取得
         const name = document.getElementById('input-todo-name').value;
-        const { dayIdx, todoId, isAdhoc, isDaily, isRevert, isCurrentEdit } = App.currentContext;
+        const { dayIdx, todoId, isAdhoc, isDaily, isRevert, isCurrentEdit, isFuture } = App.currentContext;
         const now = new Date();
         const todayKey = TaskDate.toKey(now);
         const isCarryOver = document.getElementById('input-is-carry-over').checked;
+        document.getElementById('time-error-msg').style.display = 'none';
+
+        // 未来のTodoは、保存時のローカル日付でも再検証する。
+        let scheduledDate = todayKey;
+        if (isFuture) {
+            const input = document.getElementById('input-future-date');
+            const error = document.getElementById('date-error-msg');
+            input.min = TaskDate.tomorrowKey(now);
+            scheduledDate = input.value;
+            error.style.display = 'none';
+            if (todoId !== null && !this.isEditableFutureTodo(
+                TodoStore.currentData.todos.find(t => t.id === todoId), todayKey)) {
+                error.textContent = '編集対象が未来のTodoではなくなりました。画面を閉じて確認してください。';
+                error.style.display = 'block';
+                return;
+            }
+            if (!TaskDate.isFuture(scheduledDate, todayKey)) {
+                error.textContent = '予定日は明日以降の日付を設定してください';
+                error.style.display = 'block';
+                return;
+            }
+        }
 
         // 過去分の編集・復活では非表示のフォーム項目を参照しない。
         // モーダルを開いている間に日付を跨いだ場合も、保存時点の予定日で判定する。
@@ -24,7 +46,12 @@ const TaskManager = {
                 return;
             }
             const oldTodo = TodoStore.currentData.todos[index];
-            if (TaskDate.isValidKey(oldTodo.scheduledDate) && oldTodo.scheduledDate !== todayKey) {
+            if (TaskDate.isFuture(oldTodo.scheduledDate, todayKey)) {
+                TodoModal.close();
+                App.updateView(now);
+                return;
+            }
+            if (TaskDate.isValidKey(oldTodo.scheduledDate) && oldTodo.scheduledDate < todayKey) {
                 const updated = { ...oldTodo, name, isCarryOver };
                 if (isRevert) {
                     Object.assign(updated, {
@@ -124,7 +151,7 @@ const TaskManager = {
             return;
         }
 
-        // 【分岐C】単発（今日だけのアドホック）タスクの保存
+        // 【分岐C】単発タスクの保存（当日・未来で共通）
         if (isAdhoc) {
             if (todoId !== null) {
                 // 既存の単発タスクの編集
@@ -135,16 +162,17 @@ const TaskManager = {
                     TodoStore.currentData.todos[index] = TaskFactory.create({
                         ...oldTodo,
                         name, start, end, hasTime, taskType, isAdhoc: true, isCarryOver, notifyOverride,
-                        endNotified: isFutureMove ? false : currentEndNotified
+                        scheduledDate: isFuture ? scheduledDate : oldTodo.scheduledDate,
+                        endNotified: (isFuture || isFutureMove) ? false : currentEndNotified
                     });
-                    if (isFutureMove && typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(todoId);
+                    if ((isFuture || isFutureMove) && typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(todoId);
                 }
             } else {
                 // 新規の単発タスクの作成
                 targetId = "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
                 TodoStore.currentData.todos.push(TaskFactory.create({
                     id: targetId, name, start, end, hasTime, taskType, isAdhoc: true, isCarryOver, notifyOverride,
-                    scheduledDate: todayKey
+                    scheduledDate
                 }));
             }
             TodoStore.saveCurrent(TodoStore.currentData);
@@ -397,15 +425,36 @@ const TaskManager = {
     // 現在のタスク（今日のタスク）の状態変更
     // --------------------------------------------------------
 
+    // 今回は単発の未来Todoだけを編集・削除できる（スケジュール例外は別機能）。
+    isEditableFutureTodo(todo, todayKey = TaskDate.toKey()) {
+        return !!todo && TaskDate.isFuture(todo.scheduledDate, todayKey) && todo.isAdhoc &&
+            !todo.fromDailyId && !todo.fromWeeklyId && !todo.isCompleted && !todo.isFullCompleted && !todo.isDeleted;
+    },
+
+    deleteFutureTodo(todoId) {
+        const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
+        if (!this.isEditableFutureTodo(todo)) return;
+        const time = todo.hasTime && todo.end !== '23:59' ? `${todo.start} ～ ${todo.end}` : todo.start;
+        DeleteModal.open(`${todo.name}  ${todo.scheduledDate.replace(/-/g, '/')}  ${time}`, () => {
+            // 確認中に日替わりしていれば、当日分を未来の削除経路から消さない。
+            const latest = TodoStore.currentData.todos.find(t => t.id === todoId);
+            if (this.isEditableFutureTodo(latest)) {
+                TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t => t.id !== todoId);
+                TodoStore.saveCurrent(TodoStore.currentData);
+                TodoNotifier.clearTodoNotifications([todoId]);
+            }
+            App.updateView();
+        });
+    },
+
     // 通常完了 (チェックボタンクリック)
     completeTodo(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (todo) {
-            todo.isCompleted = true;
-            // 完了した時間を記録（UIの「何時何分に完了」表示用）
-            const now = new Date();
-            todo.completedTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
-        }
+        if (!todo || TaskDate.isFuture(todo.scheduledDate)) return;
+        todo.isCompleted = true;
+        // 完了した時間を記録（UIの「何時何分に完了」表示用）
+        const now = new Date();
+        todo.completedTime = TaskDate.toTimeKey(now);
 
         // 完了したタスクの通知は不要になるためキャンセル
         if (typeof TodoNotifier !== 'undefined') {
@@ -433,7 +482,7 @@ const TaskManager = {
     // ゴミ箱への削除（Currentタスク専用）
     deleteCurrentTodo(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo) return;
+        if (!todo || TaskDate.isFuture(todo.scheduledDate)) return;
         const timeStr = this._currentTodoTimeText(todo);
         const infoText = `${todo.name}  ${timeStr}`;
 
@@ -451,7 +500,7 @@ const TaskManager = {
     // 完全完了 (画面からの完全消去)
     confirmFullComplete(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo) return;
+        if (!todo || TaskDate.isFuture(todo.scheduledDate)) return;
         const timeStr = this._currentTodoTimeText(todo);
         const infoText = `${todo.name}  ${timeStr}`;
 
@@ -477,7 +526,8 @@ const TaskManager = {
     // --------------------------------------------------------
     confirmAllFullComplete() {
         // 現在の完了済みタスク（完全完了・削除済みを除く）を抽出
-        const completedTodos = TodoStore.currentData.todos.filter(t => t.isCompleted && !t.isFullCompleted && !t.isDeleted);
+        const completedTodos = TodoStore.currentData.todos.filter(t =>
+            !TaskDate.isFuture(t.scheduledDate) && t.isCompleted && !t.isFullCompleted && !t.isDeleted);
 
         // 完全完了の対象がない場合は処理しない
         if (completedTodos.length === 0) return;

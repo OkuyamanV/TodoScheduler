@@ -6,7 +6,7 @@ const rec=(id,date=today,props={})=>({...template,id,scheduledDate:date,...props
 const dataOf=(todos,date='Sat Dec 05 2026')=>({date,todos});
 const week=(day,todos)=>Object.fromEntries(Array.from({length:7},(_,i)=>[i,i===day?todos:[]]));
 function setup(saved={},date='2026-12-05T12:00:00+09:00'){
- let stamp=new Date(date).getTime(), timer=0, visible=[], failSave=false;
+ let stamp=new Date(date).getTime(), timer=0, visible=[], futureVisible=[], failSave=false;
  class FakeDate extends Date{constructor(...a){super(...(a.length?a:[stamp]))}static now(){return stamp}}
  const entries=Object.fromEntries(Object.entries(saved).map(([k,v])=>[k,JSON.stringify(v)]));
  const writes=[],sounds=[],effects=[],nodes=[],els=new Map(),stub=()=>{},callbacks=[];
@@ -16,10 +16,10 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00'){
  const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:stub,createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00'},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:t=>futureVisible=JSON.parse(JSON.stringify(t)),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00'},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
  for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
- return {run,failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
+ return {run,failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
 test('local day key, leap year and invalid-date fallback',()=>{let {run}=setup();assert.equal(run('TaskDate.toKey(new Date("2026-12-04T16:00:00Z"))'),today);assert.equal(run('TaskDate.isValidKey("2024-02-29")'),true);assert.equal(run('TaskDate.isValidKey("2026-02-29")'),false);assert.equal(run('TaskDate.fromStoredDate("2026-02-30")'),today)});
@@ -1060,3 +1060,129 @@ test('missing captured target is skipped rather than modifying another same-name
     assert.equal(weeklyOf(h)[6].find(t=>t.id==='replacement').name,'routine');
 });
 console.log('WEEKLY BATCH GROUPS: '+(count-beforeWeeklyBatch)+'; REGRESSION TOTAL: '+count);
+
+// 未来のTodo：既存のTodo配列でのライフサイクル
+const futureRec=(id,date=next,props={})=>rec(id,date,{name:id,isAdhoc:true,isCarryOver:false,...props});
+const addFuture=(h,date)=>{
+    h.get('input-future-date').value=date;
+    h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TaskManager.handleSave()');
+};
+test('future add: same array, local date, editable times, no notification or current display',()=>{
+    const h=setup();
+    h.get('input-task-type').value='duration';h.get('input-is-carry-over').checked=false;
+    addFuture(h,next);
+    const [t]=h.records();
+    assert.equal(t.scheduledDate,next);assert.equal(t.isAdhoc,true);
+    assert.equal(t.fromDailyId,null);assert.equal(t.fromWeeklyId,null);
+    assert.equal(t.start,'08:00');assert.equal(t.end,'13:00');assert.equal(t.isCompleted,false);
+    assert.deepEqual(h.futureVisible(),[t]);assert.deepEqual(h.visible(),[]);
+    assert.deepEqual(JSON.parse(h.entries.currentTodoList).todos,[t]);
+    assert.deepEqual(h.sounds,[]);assert.deepEqual(h.nodes,[]);
+});
+test('future date validation: today, before, empty, invalid calendar date, and changed day',()=>{
+    const h=setup();
+    for(const date of [today,past,'','2026-02-30','2026-12-6','10000-01-01']){
+        const before=h.entries.currentTodoList;addFuture(h,date);
+        assert.equal(h.entries.currentTodoList,before);assert.equal(h.get('date-error-msg').style.display,'block');
+    }
+    h.advance('2026-12-06T00:00:00+09:00');addFuture(h,next);
+    assert.equal(h.get('input-future-date').min,'2026-12-07');assert.equal(h.records().length,0);
+    addFuture(h,'2026-12-07');assert.equal(h.records().length,1);
+    assert.equal(h.get('date-error-msg').style.display,'none');
+});
+test('future form keeps existing time validation and start-only normalization',()=>{
+    const h=setup();h.run('TodoModal.getTime=k=>k==="start"?"17:00":"10:00"');
+    addFuture(h,next);assert.equal(h.records().length,0);
+    assert.equal(h.get('time-error-msg').style.display,'block');
+    h.get('input-has-time').value='false';addFuture(h,next);
+    assert.equal(h.records()[0].start,'17:00');assert.equal(h.records()[0].end,'23:59');
+    assert.equal(h.records()[0].hasTime,false);assert.equal(h.get('time-error-msg').style.display,'none');
+});
+test('future edit preserves ID and changes all settings/date without syncing or notifying',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('reserved')]),dailyTodo:[template]});
+    h.get('input-future-date').value='2027-01-10';
+    h.get('input-has-time').value='false';h.get('input-notify-override').value='none';
+    h.run('App.currentContext={todoId:"reserved",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
+    const t=h.records().find(t=>t.id==='reserved');
+    assert.equal(t.scheduledDate,'2027-01-10');assert.equal(t.name,'edited');
+    assert.equal(t.hasTime,false);assert.equal(t.isCarryOver,true);assert.equal(t.notifyOverride,'none');
+    assert.equal(t.fromDailyId,null);assert.equal(t.fromWeeklyId,null);
+    assert.deepEqual(h.futureVisible(),[t]);assert.equal(h.sounds.length,1); // daily template only
+    assert.ok(!h.nodes.some(n=>n.id.includes('reserved')));
+});
+test('future records survive intermediate rollover and reload regardless of carry flag',()=>{
+    const later='2026-12-10',tasks=[futureRec('off',later),futureRec('on',later,{isCarryOver:true})];
+    const h=setup({currentTodoList:oldData('2026-12-04',tasks)});
+    assert.deepEqual(h.records(),tasks);
+    h.advance('2026-12-09T20:00:00+09:00');h.run('App.tick();App.updateView()');
+    assert.deepEqual(h.records(),tasks);
+    const saved=Object.fromEntries(Object.entries(h.entries).map(([k,v])=>[k,JSON.parse(v)]));
+    const reloaded=setup(saved,'2026-12-09T21:00:00+09:00');
+    assert.deepEqual(reloaded.futureVisible(),tasks);assert.deepEqual(reloaded.visible(),[]);
+    assert.deepEqual(reloaded.sounds,[]);
+});
+test('due date uses same ID and existing start visibility, notification and duration completion',()=>{
+    const duration=futureRec('timed',next,{start:'09:00',end:'10:00',taskType:'duration'});
+    const h=setup({currentTodoList:dataOf([duration])});
+    h.run('App.tick()');assert.deepEqual(h.sounds,[]);assert.equal(h.records()[0].isCompleted,undefined);
+    h.advance('2026-12-06T00:00:00+09:00');h.run('App.tick()');
+    assert.deepEqual(h.futureVisible(),[]);assert.deepEqual(h.visible(),[]);
+    assert.equal(h.records()[0].id,'timed');assert.deepEqual(h.sounds,[]);
+    h.advance('2026-12-06T09:00:00+09:00');h.run('App.tick();App.tick()');
+    assert.equal(h.visible()[0].id,'timed');assert.deepEqual(h.sounds,[['notify','game1','start']]);
+    h.advance('2026-12-06T10:00:00+09:00');h.run('App.tick();App.tick()');
+    assert.equal(h.records()[0].isCompleted,true);assert.equal(h.records()[0].id,'timed');
+    assert.equal(h.records()[0].endNotified,true);assert.deepEqual(h.sounds.map(s=>s[2]),['start','end']);
+    h.get('current-view-mode').value='completed';h.run('App.updateView()');assert.equal(h.visible()[0].id,'timed');
+});
+test('missed due date: carry survives independently of missed expansion config, other tasks disappear',()=>{
+    for(const skip of [true,false]){
+        const earlier='2026-11-29';
+        const h=setup({taskConfig:config(1,skip),currentTodoList:oldData('2026-11-28',[
+            futureRec('carry',earlier,{isCarryOver:true}),
+            futureRec('drop',earlier),futureRec('duration',next,{taskType:'duration'}),
+            futureRec('off',next),futureRec('on',next,{isCarryOver:true})
+        ])},'2026-12-08T12:00:00+09:00');
+        assert.deepEqual(h.records().map(t=>t.id),['carry','on']);
+        assert.deepEqual(h.visible().map(t=>t.id),['carry','on']);assert.deepEqual(h.futureVisible(),[]);
+        h.run('App.tick()');assert.deepEqual(h.sounds,[]);
+        assert.ok(h.records().every(t=>!t.isCompleted));
+    }
+});
+test('future is independent of completed view, not manually completed before due',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('future'),rec('completed',today,{isCompleted:true})])});
+    h.get('current-view-mode').value='completed';h.run('App.updateView();TaskManager.completeTodo("future");TaskManager.confirmAllFullComplete();');
+    assert.equal(h.records().find(t=>t.id==='future').isCompleted,undefined);
+    assert.equal(h.records().find(t=>t.id==='completed').isFullCompleted,true);
+    assert.equal(h.futureVisible()[0].id,'future');
+});
+test('future delete removes record only, not same-name current or templates, and does not reappear',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('future'),rec('today',today)]),dailyTodo:[template]});
+    h.run('TaskManager.deleteFutureTodo("future")');
+    assert.ok(!h.records().some(t=>t.id==='future'));
+    assert.equal(h.run('TodoStore.dailyData.length'),1);
+    assert.ok(h.records().some(t=>t.id==='today'));
+    h.advance('2026-12-06T12:00:00+09:00');h.run('App.tick()');
+    assert.ok(!h.records().some(t=>t.id==='future'));assert.deepEqual(h.futureVisible(),[]);
+});
+test('stale future edit cannot move a Todo that has already reached its due date',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('future')])});
+    h.advance('2026-12-06T12:00:00+09:00');h.get('input-future-date').value='2026-12-09';
+    h.run('App.currentContext={todoId:"future",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
+    assert.equal(h.records()[0].scheduledDate,next);assert.equal(h.get('date-error-msg').style.display,'block');
+});
+test('local tomorrow across year and leap day',()=>{
+    const h=setup();
+    for(const [date,key] of [['2026-12-31','2027-01-01'],['2028-02-28','2028-02-29'],['2028-02-29','2028-03-01']]){
+        assert.equal(h.run('TaskDate.tomorrowKey(new Date("'+date+'T23:59:00+09:00"))'),key);
+    }
+});
+test('future deletion confirmation across midnight does not remove now-current record',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('future')])});
+    h.run('let confirmDelete; DeleteModal.open=(_,cb)=>{confirmDelete=cb};TaskManager.deleteFutureTodo("future")');
+    h.advance('2026-12-06T12:00:00+09:00');
+    h.run('confirmDelete()');
+    assert.equal(h.records()[0].id,'future');assert.equal(h.records()[0].scheduledDate,next);
+    assert.deepEqual(h.futureVisible(),[]);assert.equal(h.visible()[0].id,'future');
+});
+console.log('WITH FUTURE REGRESSION TOTAL: '+count);

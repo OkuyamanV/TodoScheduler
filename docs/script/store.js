@@ -23,7 +23,7 @@
    - completedTime  : String  // 完了ボタンを押した時間、または自動完了した時間（"HH:MM" / 未完了時は null）
    
    [出自・リンク情報]
-   - isAdhoc        : Boolean // 今日単発で追加されたタスクかどうか（true: 単発）
+   - isAdhoc        : Boolean // 単発で追加されたタスクかどうか（true: 単発）
    - fromWeeklyId   : String  // 週間スケジュールから生成された場合、その元データのID（単発・日間の場合は null）
    - fromDailyId    : String  // 日間スケジュールから生成された場合、その元データのID（単発・週間の場合は null）
    - isScheduleDetached : Boolean // 展開元IDは保持するが、スケジュールとの同期は行わない
@@ -40,6 +40,18 @@ const TaskDate = {
         const m = String(date.getMonth() + 1).padStart(2, '0');
         const d = String(date.getDate()).padStart(2, '0');
         return `${y}-${m}-${d}`;
+    },
+
+    // 予定日前と当日・過去を区別する。日付だけで判定し、時刻には依存しない。
+    isFuture(value, todayKey = this.toKey()) {
+        return this.isValidKey(value) && value > todayKey;
+    },
+
+    // 明日は端末のローカル暦で計算する（UTC変換や24時間の加算はしない）。
+    tomorrowKey(now = new Date()) {
+        const date = new Date(now);
+        date.setDate(date.getDate() + 1);
+        return this.toKey(date);
     },
 
     // ローカル時刻を HH:MM 形式に変換（展開判定は分単位）

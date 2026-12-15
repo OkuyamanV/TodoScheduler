@@ -185,6 +185,85 @@ const server=http.createServer((req,res)=>{
    await ctx.close();
    console.log('PASS desktop browser: native slider and keyboard remain available');
   }
+  // 未来のTodo：ネイティブ日付入力、完全な追加・編集・削除経路、狭幅、日替わり。
+  for(const width of [320,390,1024]){
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const section=page.locator('#section-future'), rows=section.locator('.future-todo-row');
+   const add=section.getByRole('button',{name:'+ 未来のTodoに追加'});
+   const date=page.locator('#input-future-date'), name=page.locator('#input-todo-name');
+   const todos=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('currentTodoList')).todos);
+   assert.equal(await rows.count(),0);assert.ok(await add.isVisible());
+   await add.click();assert.equal(await top(page),'todo-modal');
+   assert.equal(await date.getAttribute('type'),'date');
+   assert.equal(await date.getAttribute('min'),'2026-12-15');assert.equal(await date.inputValue(),'2026-12-15');
+   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
+   await name.fill('開始のみの長いタスク名を省略する表示確認');
+   await page.locator('#input-has-time').selectOption('false');await date.fill('2026-12-14');
+   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#date-error-msg').isVisible());
+   assert.equal((await todos()).length,0);
+   await date.fill('2026-12-16');await save(page);assert.equal(await top(page),null);
+   const [first]=await todos();
+   assert.equal(first.scheduledDate,'2026-12-16');assert.equal(first.hasTime,false);
+   assert.equal(await rows.count(),1);assert.equal(await rows.first().locator('.future-todo-time').textContent(),'09:00');
+   await add.click();await name.fill('時間経過テスト');await date.fill('2026-12-15');
+   await page.locator('#input-task-type').selectOption('duration');await save(page);
+   assert.equal(await rows.count(),2);
+   assert.deepEqual(await rows.locator('.future-todo-date').allTextContents(),['2026/12/15','2026/12/16']);
+   assert.equal(await rows.first().locator('.future-todo-time').textContent(),'09:00 ～ 10:00');
+   assert.equal(await page.locator('#current-list .todo-item').count(),0);
+
+   const sizes=await rows.evaluateAll(els=>els.map(el=>{
+    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height,width:r.width}};
+    const parts=[...el.children].map(rect);
+    const name=el.querySelector('.todo-name'),when=el.querySelector('.future-todo-when');
+    return {row:rect(el),parts,nameWidth:name.clientWidth,nameScroll:name.scrollWidth,
+      whenWidth:when.clientWidth,whenScroll:when.scrollWidth,typeWidth:el.children[0].clientWidth,typeScroll:el.children[0].scrollWidth};
+   }));
+   assert.ok(sizes.every(({row,parts,whenWidth,whenScroll,typeWidth,typeScroll})=>row.left>=0&&row.right<=width+1&&row.height<=56&&
+    parts.every((p,i)=>p.left>=row.left&&p.right<=row.right&&(i===0||p.left>=parts[i-1].right-1))&&
+    whenScroll<=whenWidth+1&&typeScroll<=typeWidth+1),JSON.stringify(sizes));
+   if(width===320)assert.ok(sizes[1].nameScroll>sizes[1].nameWidth);
+   await page.locator('#current-view-mode').selectOption('completed');assert.equal(await rows.count(),2);
+   await page.locator('input[name="sort-future"][value="end"]').check();assert.equal(await rows.count(),2);
+   assert.equal(await page.locator('input[name="sort-current"][value="start"]').isChecked(),true);
+
+   // 編集、日付だけの未保存確認、キャンセル、削除確認。
+   const firstRow=rows.filter({hasText:'開始のみの長いタスク名'});
+   await firstRow.locator('.menu-dots').click();
+   assert.deepEqual(await firstRow.locator('.dropdown button').allTextContents(),['編集','削除']);
+   await firstRow.getByRole('button',{name:'編集'}).click();assert.equal(await date.inputValue(),'2026-12-16');
+   await date.fill('2026-12-17');await page.keyboard.press('Escape');
+   assert.equal(await top(page),'save-confirm-modal');await page.locator('#save-confirm-cancel').click();
+   assert.equal(await top(page),'todo-modal');await save(page);
+   assert.equal((await todos()).find(t=>t.id===first.id).scheduledDate,'2026-12-17');
+   await firstRow.locator('.menu-dots').click();await firstRow.getByRole('button',{name:'削除'}).click();
+   assert.equal(await top(page),'delete-modal');assert.match(await page.locator('#delete-modal-info').textContent(),/2026\/12\/17/);
+   await page.locator('#delete-cancel').click();assert.equal(await rows.count(),2);
+   await firstRow.locator('.menu-dots').click();await firstRow.getByRole('button',{name:'削除'}).click();
+   await page.locator('#delete-confirm').click();assert.equal(await rows.count(),1);
+   assert.ok(!(await todos()).some(t=>t.id===first.id));
+
+   const [remaining]=await todos();await page.reload({waitUntil:'domcontentloaded'});
+   assert.equal(await rows.count(),1);assert.equal((await todos())[0].id,remaining.id);
+   // 日付が変わっても複製されず、開始時刻を迎えると現在のTodoへ。
+   await page.clock.setFixedTime(new Date('2026-12-15T08:59:00+09:00'));
+   await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);
+   assert.equal(await page.locator('#current-list .todo-item').count(),0);
+   assert.ok(await add.isVisible());assert.equal((await todos())[0].id,remaining.id);
+   await page.clock.setFixedTime(new Date('2026-12-15T09:00:00+09:00'));
+   await page.evaluate(()=>App.tick());assert.equal(await page.locator('#current-list .todo-item').count(),1);
+   assert.equal((await todos())[0].id,remaining.id);
+   // 現在のTodoでは未来の日付入力が出ない。
+   await page.locator('#current-list .add-btn').click();assert.equal(await date.isVisible(),false);
+   await page.locator('#modal-cancel').click();
+   await ctx.close();
+   console.log('PASS future Todo '+width+'px: add, validation, date-only dirty, sort/view independence, edit/delete/reload/rollover/layout');
+  }
   assert.deepEqual(pageErrors,[]);
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});

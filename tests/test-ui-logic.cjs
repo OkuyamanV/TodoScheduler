@@ -60,3 +60,32 @@ test('incomplete menus have edit, complete, delete in that order with semantic c
  assert.ok(!html('completed','start','[short]').includes('App.completeTodo('));
 });
 console.log('STEP5 TOTAL: '+count);
+
+test('future rows sort by date first, then selected time, with start-only time and edit/delete only',()=>{
+ const future=run('TaskDate.tomorrowKey()');
+ const late=run('TaskDate.tomorrowKey(new Date(Date.now()+86400000))');
+ run(`const futureRows=[
+   make('last',"${late}",{isAdhoc:true,start:'00:00',end:'01:00'}),
+   make('starts-early',"${future}",{isAdhoc:true,start:'08:00',end:'20:00'}),
+   make('ends-early',"${future}",{isAdhoc:true,start:'09:00',end:'10:00',taskType:'duration'}),
+   make('start-only',"${future}",{isAdhoc:true,start:'12:00',end:'23:59',hasTime:false})
+ ];`);
+ for(const [sort,expected] of [['start',['starts-early','ends-early','start-only','last']],['end',['ends-early','starts-early','start-only','last']]]){
+   run(`TodoRenderer.renderFuture(futureRows,"${sort}")`);
+   const h=get('future-list').innerHTML;
+   assert.deepEqual([...h.matchAll(/class="todo-name" title="([^"]+)"/g)].map(m=>m[1]),expected);
+   assert.match(h,/<span class="future-todo-time">12:00<\/span>/);
+   assert.match(h,/<span class="future-todo-time">09:00 ～ 10:00<\/span>/);
+   assert.match(h,/時間経過/);assert.match(h,/チェック/);assert.match(h,/未来のTodoに追加/);
+   assert.equal((h.match(/App.editFutureTodo/g)||[]).length,4);assert.equal((h.match(/App.deleteFutureTodo/g)||[]).length,4);
+   assert.ok(!h.includes('completeTodo'));
+ }
+ run('TodoRenderer.renderFuture([],"start")');assert.match(get('future-list').innerHTML,/未来のTodoに追加/);
+});
+test('future and promoted current names render as text, not HTML',()=>{
+ run('const special=make("special",TaskDate.tomorrowKey(),{isAdhoc:true,name:\'a"<b>&\'});TodoRenderer.renderFuture([special],"start")');
+ assert.match(get('future-list').innerHTML,/title="a&quot;&lt;b&gt;&amp;">a&quot;&lt;b&gt;&amp;<\/div>/);
+ run('TodoRenderer.renderCurrent([{...special,scheduledDate:today}],"start","incomplete")');
+ assert.match(get('current-list').innerHTML,/title="a&quot;&lt;b&gt;&amp;">a&quot;&lt;b&gt;&amp;<\/div>/);
+});
+console.log('WITH FUTURE UI TOTAL: '+count);

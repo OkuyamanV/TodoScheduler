@@ -7,6 +7,7 @@ const TodoModal = {
     // 時刻ホイールの描画待ち中は、スクロール位置ではなく設定予定の時刻を使用する
     pendingTimes: {},
     isPast: false,
+    isFuture: false,
 
     // --------------------------------------------------------
     // 1. 初期化
@@ -175,12 +176,25 @@ const TodoModal = {
         const timeGroups = ['todo-time-picker-group', 'todo-has-time-group', 'task-type-group', 'notify-override-group'];
         const currentTodo = todoId && (App.currentContext.isCurrentEdit || App.currentContext.isRevert)
             ? TodoStore.currentData.todos.find(t => t.id === todoId) : null;
+        const now = new Date();
         const isPast = currentTodo && TaskDate.isValidKey(currentTodo.scheduledDate) &&
-            currentTodo.scheduledDate !== TaskDate.toKey();
+            currentTodo.scheduledDate < TaskDate.toKey(now);
+        this.isFuture = !!App.currentContext.isFuture;
+        const futureDate = document.getElementById('input-future-date');
+        document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture);
+        document.getElementById('date-error-msg').style.display = 'none';
+        if (this.isFuture) {
+            futureDate.min = TaskDate.tomorrowKey(now);
+            futureDate.value = todoId
+                ? TodoStore.currentData.todos.find(t => t.id === todoId).scheduledDate
+                : futureDate.min;
+        }
         this.isPast = !!isPast;
         const screenName = options.isRevert
             ? (isPast ? '過去のTodoを未完了に戻す画面' : 'Todoを未完了に戻す画面')
-            : (isPast ? '過去のTodo編集画面' : (todoId ? 'Todo編集画面' : 'Todo追加画面'));
+            : (isPast ? '過去のTodo編集画面' : (this.isFuture
+                ? (todoId ? '未来のTodo編集画面' : '未来のTodo追加画面')
+                : (todoId ? 'Todo編集画面' : 'Todo追加画面')));
 
         // 前回開いたモーダルの状態を引き継がず、対象ごとに表示項目を切り替える
         timeGroups.forEach(id => document.getElementById(id).classList.toggle('hidden', !!isPast));
@@ -188,7 +202,7 @@ const TodoModal = {
         document.getElementById('past-todo-note').classList.toggle('hidden', !isPast);
         document.getElementById('modal-title').textContent = isPast
             ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
-            : 'Todoを設定';
+            : (this.isFuture ? (todoId ? '未来のTodoを編集' : '未来のTodoに追加') : 'Todoを設定');
         ModalManager.open('todo-modal');
 
         if (isPast) {
@@ -289,7 +303,8 @@ const TodoModal = {
             hasTime,
             taskType: document.getElementById('input-task-type').value,
             isCarryOver,
-            notifyOverride: document.getElementById('input-notify-override').value
+            notifyOverride: document.getElementById('input-notify-override').value,
+            ...(this.isFuture ? { scheduledDate: document.getElementById('input-future-date').value } : {})
         };
     },
 
