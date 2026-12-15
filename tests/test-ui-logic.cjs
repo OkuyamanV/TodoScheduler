@@ -88,4 +88,11 @@ test('future and promoted current names render as text, not HTML',()=>{
  run('TodoRenderer.renderCurrent([{...special,scheduledDate:today}],"start","incomplete")');
  assert.match(get('current-list').innerHTML,/title="a&quot;&lt;b&gt;&amp;">a&quot;&lt;b&gt;&amp;<\/div>/);
 });
+test('same-day upcoming row renders editable/deletable menu until its planned start',()=>{
+ const now='2026-12-05T12:00:00+09:00';
+ run(`const sameDay=make('same-day',"2026-12-05",{isAdhoc:true,start:'12:01',end:'13:00'});
+ TodoRenderer.renderFuture([sameDay],"start",new Date("${now}"))`);
+ const h=get('future-list').innerHTML;assert.match(h,/2026\/12\/05/);assert.match(h,/12:01 ～ 13:00/);
+ assert.match(h,/App.editFutureTodo\('same-day'\)/);assert.match(h,/App.deleteFutureTodo\('same-day'\)/);
+});
 console.log('WITH FUTURE UI TOTAL: '+count);

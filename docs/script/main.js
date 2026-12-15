@@ -143,7 +143,7 @@ const App = {
     // 今日のタスク（Current）の直接編集
     editCurrentTodo(todoId) {
         let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isFuture(todo.scheduledDate)) return;
+        if (!todo || TaskDate.isUpcoming(todo)) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isCurrentEdit: true };
         TodoModal.open(null, todoId, { isStartLocked: true });
     },
@@ -151,7 +151,7 @@ const App = {
     // 完了/削除済みタスクを「未完了」に復活させる（実質的には現在時刻からの単発タスクとして再作成）
     revertToIncomplete(todoId) {
         let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isFuture(todo.scheduledDate)) return;
+        if (!todo || TaskDate.isUpcoming(todo)) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isRevert: true };
         TodoModal.open(null, todoId, { isStartLocked: true, isRevert: true });
     },
@@ -272,11 +272,13 @@ const App = {
     // 7. 画面の再計算・再描画 (View Update & Automation)
     // --------------------------------------------------------
     // セクション配置・表示モードとは独立して、同じTodo配列から表示対象を抽出する。
-    getVisibleTodos(todos, todayKey, time) {
+    getVisibleTodos(todos, now) {
+        const todayKey = TaskDate.toKey(now);
+        const time = TaskDate.toTimeKey(now);
         const incomplete = [], completed = [], future = [];
         for (const todo of todos) {
             if (todo.isFullCompleted || todo.isDeleted) continue;
-            if (TaskDate.isFuture(todo.scheduledDate, todayKey)) {
+            if (TaskDate.isUpcoming(todo, now)) {
                 if (!todo.isCompleted) future.push(todo);
             } else if (todo.isCompleted) {
                 completed.push(todo);
@@ -382,7 +384,7 @@ const App = {
             sortedFullData[i] = [...TodoStore.data[i]].sort((a, b) => a[sortWeek].localeCompare(b[sortWeek]));
         }
 
-        const visible = this.getVisibleTodos(TodoStore.currentData.todos, scheduledDate, time);
+        const visible = this.getVisibleTodos(TodoStore.currentData.todos, now);
 
         // 各リストの抽出と描画を分離しているため、将来のセクション統合にも対応しやすい。
         TodoRenderer.renderCurrent(viewMode === 'completed' ? visible.completed : visible.incomplete,

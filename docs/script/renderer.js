@@ -214,7 +214,7 @@ const TodoRenderer = {
             const time = t.hasTime && t.end !== '23:59' ? `${t.start} ～ ${t.end}` : t.start;
             // 時計を巻き戻した場合などの展開済みデータも保護する。
             // 単発以外の未来分には、今回の単発編集・削除メニューを表示しない。
-            const menu = TaskManager.isEditableFutureTodo(t, todayKey) ? `
+            const menu = TaskManager.isEditableFutureTodo(t, now) ? `
                 <span class="menu-dots" onclick="App.toggleMenu('future-${t.id}')">⋮</span>
                 <div class="dropdown" id="menu-future-${t.id}">
                     <button onclick="App.editFutureTodo('${t.id}')">編集</button>

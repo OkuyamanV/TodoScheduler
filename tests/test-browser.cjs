@@ -200,7 +200,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await rows.count(),0);assert.ok(await add.isVisible());
    await add.click();assert.equal(await top(page),'todo-modal');
    assert.equal(await date.getAttribute('type'),'date');
-   assert.equal(await date.getAttribute('min'),'2026-12-15');assert.equal(await date.inputValue(),'2026-12-15');
+   assert.equal(await date.getAttribute('min'),'2026-12-14');assert.equal(await date.inputValue(),'2026-12-15');
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
    await name.fill('開始のみの長いタスク名を省略する表示確認');
    await page.locator('#input-has-time').selectOption('false');await date.fill('2026-12-14');
@@ -252,12 +252,23 @@ const server=http.createServer((req,res)=>{
    assert.equal(await rows.count(),1);assert.equal((await todos())[0].id,remaining.id);
    // 日付が変わっても複製されず、開始時刻を迎えると現在のTodoへ。
    await page.clock.setFixedTime(new Date('2026-12-15T08:59:00+09:00'));
-   await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);
+   await page.evaluate(()=>App.tick());assert.equal(await rows.count(),1);
    assert.equal(await page.locator('#current-list .todo-item').count(),0);
    assert.ok(await add.isVisible());assert.equal((await todos())[0].id,remaining.id);
    await page.clock.setFixedTime(new Date('2026-12-15T09:00:00+09:00'));
-   await page.evaluate(()=>App.tick());assert.equal(await page.locator('#current-list .todo-item').count(),1);
+   await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);assert.equal(await page.locator('#current-list .todo-item').count(),1);
    assert.equal((await todos())[0].id,remaining.id);
+   // 同日・現在時刻は無効、未来の開始時刻は保存でき、開始前の編集メニューも残る。
+   await add.click();await name.fill('今日の予約');await date.fill('2026-12-15');
+   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#date-error-msg').isVisible());
+   await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
+   await save(page);assert.equal(await top(page),null);assert.equal(await rows.count(),1);
+   const same=(await todos()).find(t=>t.name==='今日の予約');assert.equal(same.scheduledDate,'2026-12-15');
+   await rows.first().locator('.menu-dots').click();await rows.first().getByRole('button',{name:'編集'}).click();
+   assert.equal(await date.inputValue(),'2026-12-15');await page.locator('#modal-cancel').click();
+   await page.clock.setFixedTime(new Date('2026-12-15T09:05:00+09:00'));
+   await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);assert.equal(await page.locator('#current-list .todo-item').count(),2);
+   assert.ok((await todos()).some(t=>t.id===same.id));
    // 現在のTodoでは未来の日付入力が出ない。
    await page.locator('#current-list .add-btn').click();assert.equal(await date.isVisible(),false);
    await page.locator('#modal-cancel').click();

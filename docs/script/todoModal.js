@@ -184,10 +184,10 @@ const TodoModal = {
         document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture);
         document.getElementById('date-error-msg').style.display = 'none';
         if (this.isFuture) {
-            futureDate.min = TaskDate.tomorrowKey(now);
+            futureDate.min = TaskDate.toKey(now);
             futureDate.value = todoId
                 ? TodoStore.currentData.todos.find(t => t.id === todoId).scheduledDate
-                : futureDate.min;
+                : TaskDate.tomorrowKey(now);
         }
         this.isPast = !!isPast;
         const screenName = options.isRevert

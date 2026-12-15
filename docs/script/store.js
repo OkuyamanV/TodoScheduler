@@ -47,6 +47,24 @@ const TaskDate = {
         return this.isValidKey(value) && value > todayKey;
     },
 
+    // 予約できる開始日時：明日以降、または今日の現在時刻より後（分単位）。
+    isFutureStart(value, start, now = new Date()) {
+        const todayKey = this.toKey(now);
+        return this.isFuture(value, todayKey) ||
+            (value === todayKey && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(start) &&
+                start > this.toTimeKey(now));
+    },
+
+    // 未来日分は従来通り保護し、当日の開始前は単発の未完了Todoだけを未来扱いにする。
+    // 日間・週間の同期元を持つTodoや、完了記録の表示ルールは変更しない。
+    isUpcoming(todo, now = new Date()) {
+        if (!todo) return false;
+        return this.isFuture(todo.scheduledDate, this.toKey(now)) ||
+            (!!todo.isAdhoc && !todo.fromDailyId && !todo.fromWeeklyId &&
+                !todo.isCompleted && !todo.isFullCompleted && !todo.isDeleted &&
+                this.isFutureStart(todo.scheduledDate, todo.start, now));
+    },
+
     // 明日は端末のローカル暦で計算する（UTC変換や24時間の加算はしない）。
     tomorrowKey(now = new Date()) {
         const date = new Date(now);

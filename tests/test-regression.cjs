@@ -1079,14 +1079,14 @@ test('future add: same array, local date, editable times, no notification or cur
     assert.deepEqual(JSON.parse(h.entries.currentTodoList).todos,[t]);
     assert.deepEqual(h.sounds,[]);assert.deepEqual(h.nodes,[]);
 });
-test('future date validation: today, before, empty, invalid calendar date, and changed day',()=>{
+test('future date validation: already started today, past, empty, invalid calendar date, and changed day',()=>{
     const h=setup();
     for(const date of [today,past,'','2026-02-30','2026-12-6','10000-01-01']){
         const before=h.entries.currentTodoList;addFuture(h,date);
         assert.equal(h.entries.currentTodoList,before);assert.equal(h.get('date-error-msg').style.display,'block');
     }
-    h.advance('2026-12-06T00:00:00+09:00');addFuture(h,next);
-    assert.equal(h.get('input-future-date').min,'2026-12-07');assert.equal(h.records().length,0);
+    h.advance('2026-12-06T08:00:00+09:00');addFuture(h,next);
+    assert.equal(h.get('input-future-date').min,next);assert.equal(h.records().length,0);
     addFuture(h,'2026-12-07');assert.equal(h.records().length,1);
     assert.equal(h.get('date-error-msg').style.display,'none');
 });
@@ -1126,10 +1126,10 @@ test('due date uses same ID and existing start visibility, notification and dura
     const h=setup({currentTodoList:dataOf([duration])});
     h.run('App.tick()');assert.deepEqual(h.sounds,[]);assert.equal(h.records()[0].isCompleted,undefined);
     h.advance('2026-12-06T00:00:00+09:00');h.run('App.tick()');
-    assert.deepEqual(h.futureVisible(),[]);assert.deepEqual(h.visible(),[]);
+    assert.equal(h.futureVisible()[0].id,'timed');assert.deepEqual(h.visible(),[]);
     assert.equal(h.records()[0].id,'timed');assert.deepEqual(h.sounds,[]);
     h.advance('2026-12-06T09:00:00+09:00');h.run('App.tick();App.tick()');
-    assert.equal(h.visible()[0].id,'timed');assert.deepEqual(h.sounds,[['notify','game1','start']]);
+    assert.deepEqual(h.futureVisible(),[]);assert.equal(h.visible()[0].id,'timed');assert.deepEqual(h.sounds,[['notify','game1','start']]);
     h.advance('2026-12-06T10:00:00+09:00');h.run('App.tick();App.tick()');
     assert.equal(h.records()[0].isCompleted,true);assert.equal(h.records()[0].id,'timed');
     assert.equal(h.records()[0].endNotified,true);assert.deepEqual(h.sounds.map(s=>s[2]),['start','end']);
@@ -1184,5 +1184,85 @@ test('future deletion confirmation across midnight does not remove now-current r
     h.run('confirmDelete()');
     assert.equal(h.records()[0].id,'future');assert.equal(h.records()[0].scheduledDate,next);
     assert.deepEqual(h.futureVisible(),[]);assert.equal(h.visible()[0].id,'future');
+});
+test('today reservation: reject past/equal minute, allow next minute, carry ON/OFF stays future until then',()=>{
+    for(const carry of [true,false]){
+        const h=setup();
+        h.get('input-is-carry-over').checked=carry;
+        for(const start of ['11:59','12:00']){
+            h.run('TodoModal.getTime=k=>k==="start"?"'+start+'":"14:00"');addFuture(h,today);
+            assert.equal(h.records().length,0);assert.equal(h.get('date-error-msg').style.display,'block');
+        }
+        h.run('TodoModal.getTime=k=>k==="start"?"12:01":"14:00"');addFuture(h,today);
+        const [t]=h.records();assert.equal(t.scheduledDate,today);assert.equal(t.isCarryOver,carry);
+        assert.deepEqual(h.futureVisible(),[t]);assert.deepEqual(h.visible(),[]);
+        h.run('App.tick();App.updateView()');assert.deepEqual(h.sounds,[]);
+        const saved=Object.fromEntries(Object.entries(h.entries).map(([k,v])=>[k,JSON.parse(v)]));
+        const reloaded=setup(saved,'2026-12-05T12:00:30+09:00');
+        assert.deepEqual(reloaded.futureVisible(),[t]);assert.deepEqual(reloaded.visible(),[]);
+        reloaded.advance('2026-12-05T12:01:00+09:00');reloaded.run('App.tick();App.tick()');
+        assert.deepEqual(reloaded.futureVisible(),[]);assert.equal(reloaded.visible()[0].id,t.id);
+        assert.deepEqual(reloaded.sounds,[['notify','game1','start']]);
+    }
+});
+test('today start-only reservation can edit start/date and delete before start without source changes',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('today-future',today,{start:'14:00',hasTime:false,end:'23:59'})]),dailyTodo:[template]});
+    h.get('input-has-time').value='false';h.get('input-future-date').value=today;
+    h.run('TodoModal.getTime=k=>"13:00";App.currentContext={todoId:"today-future",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
+    assert.equal(h.records().find(t=>t.id==='today-future').start,'13:00');
+    assert.equal(h.futureVisible()[0].id,'today-future');
+    h.get('input-future-date').value=next;h.run('TaskManager.handleSave()');
+    assert.equal(h.records().find(t=>t.id==='today-future').scheduledDate,next);
+    h.get('input-future-date').value=today;h.run('TaskManager.handleSave()');
+    assert.equal(h.records().find(t=>t.id==='today-future').scheduledDate,today);
+    h.run('TaskManager.deleteFutureTodo("today-future")');
+    assert.ok(!h.records().some(t=>t.id==='today-future'));assert.equal(h.run('TodoStore.dailyData.length'),1);
+});
+test('future start guard blocks direct current actions and stale future edit/delete at start',()=>{
+    const t=futureRec('today-future',today,{start:'12:01',end:'14:00'});
+    const h=setup({currentTodoList:dataOf([t])});
+    h.run('TaskManager.completeTodo("today-future");TaskManager.deleteCurrentTodo("today-future");TaskManager.confirmFullComplete("today-future")');
+    assert.deepEqual(h.records(),[t]);assert.deepEqual(h.effects,[]);
+    h.run('let onDelete; DeleteModal.open=(_,cb)=>{onDelete=cb};TaskManager.deleteFutureTodo("today-future")');
+    h.advance('2026-12-05T12:01:00+09:00');
+    h.get('input-future-date').value=next;
+    h.run('App.currentContext={todoId:"today-future",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
+    assert.equal(h.records()[0].scheduledDate,today);assert.equal(h.get('date-error-msg').style.display,'block');
+    h.run('onDelete()');assert.equal(h.records()[0].id,t.id);
+    assert.equal(h.visible()[0].id,t.id);assert.deepEqual(h.futureVisible(),[]);
+});
+test('tomorrow reservation remains editable after midnight until its start, then merges normally',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('carry',next,{start:'15:00',end:'16:00',isCarryOver:true})])});
+    h.advance('2026-12-06T00:00:00+09:00');h.run('App.tick()');
+    assert.equal(h.futureVisible()[0].id,'carry');assert.deepEqual(h.visible(),[]);
+    assert.equal(h.run('TaskManager.isEditableFutureTodo(TodoStore.currentData.todos[0])'),true);
+    h.get('input-future-date').value=next;h.run('TodoModal.getTime=k=>k==="start"?"01:00":"02:00";App.currentContext={todoId:"carry",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
+    assert.equal(h.records()[0].start,'01:00');assert.equal(h.futureVisible()[0].id,'carry');
+    h.advance('2026-12-06T01:00:00+09:00');h.run('App.tick()');
+    assert.equal(h.visible()[0].id,'carry');assert.deepEqual(h.futureVisible(),[]);
+});
+test('same-day unstarted schedule instances and completed records retain original visibility rules',()=>{
+    const h=setup({currentTodoList:dataOf([
+        rec('daily-on',today,{start:'14:00',end:'15:00',fromDailyId:'d',isCarryOver:true}),
+        rec('weekly-off',today,{start:'14:00',end:'15:00',fromWeeklyId:'w',isCarryOver:false}),
+        futureRec('source-on',today,{start:'14:00',end:'15:00',fromDailyId:'s',isCarryOver:true}),
+        futureRec('completed',today,{start:'14:00',end:'15:00',isCompleted:true}),
+        futureRec('pending',today,{start:'14:00',end:'15:00',isCarryOver:true}),
+        futureRec('now',today,{start:'12:00',end:'15:00'})
+    ])});
+    assert.deepEqual(h.visible().map(t=>t.id),['daily-on','source-on','now']);
+    assert.deepEqual(h.futureVisible().map(t=>t.id),['pending']);
+    h.get('current-view-mode').value='completed';h.run('App.updateView()');
+    assert.deepEqual(h.visible().map(t=>t.id),['completed']);
+    assert.deepEqual(h.futureVisible().map(t=>t.id),['pending']);
+});
+test('last minute cannot reserve later today, tomorrow at 00:00 stays valid',()=>{
+    const h=setup({},'2026-12-05T23:59:00+09:00');
+    h.get('input-has-time').value='false';h.run('TodoModal.getTime=k=>"23:59"');addFuture(h,today);
+    assert.equal(h.records().length,0);
+    h.run('TodoModal.getTime=k=>"00:00"');addFuture(h,next);
+    assert.equal(h.records().length,1);assert.equal(h.futureVisible()[0].start,'00:00');
+    h.advance('2026-12-06T00:00:00+09:00');h.run('App.tick()');
+    assert.equal(h.visible().length,1);assert.deepEqual(h.futureVisible(),[]);
 });
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);

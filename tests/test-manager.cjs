@@ -295,7 +295,7 @@ console.log('STEP4 TOTAL: '+count);
 test('future add date default, unlocked start, date-only dirty detection and no leakage to normal form',()=>{
     const h=setup();h.run('App.currentContext={isFuture:true,isAdhoc:true,todoId:null};TodoModal.open(null)');
     assert.equal(h.get('input-future-date').value,'2026-12-08');
-    assert.equal(h.get('input-future-date').min,'2026-12-08');
+    assert.equal(h.get('input-future-date').min,'2026-12-07');
     assert.equal(h.get('todo-future-date-group').classList.contains('hidden'),false);
     assert.equal(h.get('start-block').classList.contains('locked'),false);
     assert.equal(snapshot(h).scheduledDate,'2026-12-08');assert.equal(h.dirty(),false);
@@ -313,7 +313,7 @@ test('future edit loads planned date and keeps all normal form fields, invalid d
     h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"future",name:"予定",scheduledDate:"2026-12-30",start:"15:30",end:"16:00",taskType:"check",isAdhoc:true})];App.currentContext={todoId:"future",isAdhoc:true,isFuture:true};TodoModal.open(null,"future")');
     assert.equal(h.get('input-future-date').value,'2026-12-30');assert.equal(snapshot(h).start,'15:30');
     assert.equal(h.get('past-todo-note').classList.contains('hidden'),true);assert.equal(h.dirty(),false);
-    h.get('input-future-date').value='2026-12-07';h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);
+    h.get('input-future-date').value='2026-12-06';h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);
     h.get('input-future-date').value='2027-01-03';h.run('TaskManager.handleSave()');
     assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos[0].id'),'future');
     assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2027-01-03');
@@ -327,5 +327,12 @@ test('future delete confirms date and time, cancel preserves record and confirm 
     assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos.length'),1);assert.equal(h.saves(),0);
     h.run('TaskManager.deleteFutureTodo("future")');h.get('delete-confirm').onclick();
     assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos.length'),0);assert.equal(h.saves(),1);
+});
+test('future modal permits today, only when start is strictly later than current minute',()=>{
+    const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
+    h.get('input-future-date').value='2026-12-07';h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","13:00");TaskManager.handleSave()');
+    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.match(h.get('date-error-msg').textContent,/現在時刻より後/);
+    h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');assert.equal(h.top(),null);assert.equal(h.saves(),1);
+    assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-07');assert.equal(h.run('TodoStore.currentData.todos[0].start'),'12:01');
 });
 console.log('WITH FUTURE MODAL TOTAL: '+count);
