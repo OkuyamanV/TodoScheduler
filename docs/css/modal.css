@@ -62,13 +62,13 @@ html.modal-scroll-locked {
     gap: 8px;
 }
 
-/* Todoの見出しを1行で維持し、時間エラーだけを残り幅で自然に折り返す */
+/* Todoの見出しを1行で維持し、警告文だけを残り幅で自然に折り返す */
 #modal-title {
     flex: 0 0 auto;
     white-space: nowrap;
 }
 
-#time-error-msg {
+#todo-error-msg {
     display: none;
     flex: 1 1 0;
     min-width: 0;
@@ -705,12 +705,4 @@ select {
     min-width: 0;
     max-width: 100%;
     font-family: inherit;
-}
-
-#date-error-msg {
-    margin: 6px 0 0;
-    color: var(--danger-color);
-    font-size: 0.8rem;
-    font-weight: bold;
-    line-height: 1.4;
 }

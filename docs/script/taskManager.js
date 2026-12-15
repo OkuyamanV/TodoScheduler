@@ -13,18 +13,16 @@ const TaskManager = {
         const now = new Date();
         const todayKey = TaskDate.toKey(now);
         const isCarryOver = document.getElementById('input-is-carry-over').checked;
-        const timeError = document.getElementById('time-error-msg');
-        timeError.style.display = 'none';
-        timeError.textContent = '';
+        const error = document.getElementById('todo-error-msg');
+        error.style.display = 'none';
+        error.textContent = '';
 
         // 未来のTodoは、保存時のローカル日付・開始時刻でも再検証する。
         let scheduledDate = todayKey;
         if (isFuture) {
             const input = document.getElementById('input-future-date');
-            const error = document.getElementById('date-error-msg');
             input.min = todayKey;
             scheduledDate = input.value;
-            error.style.display = 'none';
             if (todoId !== null && !this.isEditableFutureTodo(
                 TodoStore.currentData.todos.find(t => t.id === todoId), now)) {
                 error.textContent = '編集対象が未来のTodoではなくなりました。画面を閉じて確認してください。';
@@ -80,15 +78,15 @@ const TaskManager = {
 
         // 今日の予約は開始時刻が現在時刻より後でなければならない。
         if (isFuture && !TaskDate.isFutureStart(scheduledDate, start, now)) {
-            timeError.textContent = '今日の予定は現在時刻より後の開始時間を設定してください';
-            timeError.style.display = 'block';
+            error.textContent = '今日の予定は現在時刻より後の開始時間を設定してください';
+            error.style.display = 'block';
             return;
         }
 
         // 2. バリデーション（開始時間が終了時間より後になっていないか）
         if (hasTime && start >= end) {
-            timeError.textContent = '終了時間は開始時間よりも後に設定する必要があります';
-            timeError.style.display = 'block';
+            error.textContent = '終了時間は開始時間よりも後に設定する必要があります';
+            error.style.display = 'block';
             return;
         }
 

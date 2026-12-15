@@ -792,7 +792,7 @@ test('detached carried task and next-day schedule occurrence coexist with same o
 test('revival validation/cancel missing record does not mutate or create unexpected task',()=>{
     const h=setup(syncSeed(true,[rec('historic',today,{fromDailyId:'routine',isCompleted:true})],{notifyConfig:notifyOff}));
     const old=h.records();
-    revertRecord(h,'historic',{start:'13:00',end:'12:00'});assert.deepEqual(h.records(),old);assert.equal(h.get('time-error-msg').style.display,'block');
+    revertRecord(h,'historic',{start:'13:00',end:'12:00'});assert.deepEqual(h.records(),old);assert.equal(h.get('todo-error-msg').style.display,'block');
     revertRecord(h,'not-found');assert.deepEqual(h.records(),old);
 });
 console.log('STEP4 REVIVE GROUPS: '+(count-beforeStep4)+'; REGRESSION TOTAL: '+count);
@@ -1083,20 +1083,21 @@ test('future date validation: already started today, past, empty, invalid calend
     const h=setup();
     for(const date of [today,past,'','2026-02-30','2026-12-6','10000-01-01']){
         const before=h.entries.currentTodoList;addFuture(h,date);
-        assert.equal(h.entries.currentTodoList,before);assert.equal(h.get(date===today?'time-error-msg':'date-error-msg').style.display,'block');
+        assert.equal(h.entries.currentTodoList,before);assert.equal(h.get('todo-error-msg').style.display,'block');
+        assert.equal(h.get('todo-error-msg').textContent,date===today?'今日の予定は現在時刻より後の開始時間を設定してください':'予定日は今日以降の日付を設定してください');
     }
     h.advance('2026-12-06T08:00:00+09:00');addFuture(h,next);
     assert.equal(h.get('input-future-date').min,next);assert.equal(h.records().length,0);
     addFuture(h,'2026-12-07');assert.equal(h.records().length,1);
-    assert.equal(h.get('date-error-msg').style.display,'none');
+    assert.equal(h.get('todo-error-msg').style.display,'none');
 });
 test('future form keeps existing time validation and start-only normalization',()=>{
     const h=setup();h.run('TodoModal.getTime=k=>k==="start"?"17:00":"10:00"');
     addFuture(h,next);assert.equal(h.records().length,0);
-    assert.equal(h.get('time-error-msg').style.display,'block');
+    assert.equal(h.get('todo-error-msg').style.display,'block');
     h.get('input-has-time').value='false';addFuture(h,next);
     assert.equal(h.records()[0].start,'17:00');assert.equal(h.records()[0].end,'23:59');
-    assert.equal(h.records()[0].hasTime,false);assert.equal(h.get('time-error-msg').style.display,'none');
+    assert.equal(h.records()[0].hasTime,false);assert.equal(h.get('todo-error-msg').style.display,'none');
 });
 test('future edit preserves ID and changes all settings/date without syncing or notifying',()=>{
     const h=setup({currentTodoList:dataOf([futureRec('reserved')]),dailyTodo:[template]});
@@ -1169,7 +1170,8 @@ test('stale future edit cannot move a Todo that has already reached its due date
     const h=setup({currentTodoList:dataOf([futureRec('future')])});
     h.advance('2026-12-06T12:00:00+09:00');h.get('input-future-date').value='2026-12-09';
     h.run('App.currentContext={todoId:"future",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
-    assert.equal(h.records()[0].scheduledDate,next);assert.equal(h.get('date-error-msg').style.display,'block');
+    assert.equal(h.records()[0].scheduledDate,next);assert.equal(h.get('todo-error-msg').style.display,'block');
+    assert.match(h.get('todo-error-msg').textContent,/編集対象が未来のTodoではなくなりました/);
 });
 test('local tomorrow across year and leap day',()=>{
     const h=setup();
@@ -1191,7 +1193,7 @@ test('today reservation: reject past/equal minute, allow next minute, carry ON/O
         h.get('input-is-carry-over').checked=carry;
         for(const start of ['11:59','12:00']){
             h.run('TodoModal.getTime=k=>k==="start"?"'+start+'":"14:00"');addFuture(h,today);
-            assert.equal(h.records().length,0);assert.equal(h.get('time-error-msg').style.display,'block');
+            assert.equal(h.records().length,0);assert.equal(h.get('todo-error-msg').style.display,'block');
         }
         h.run('TodoModal.getTime=k=>k==="start"?"12:01":"14:00"');addFuture(h,today);
         const [t]=h.records();assert.equal(t.scheduledDate,today);assert.equal(t.isCarryOver,carry);
@@ -1227,7 +1229,8 @@ test('future start guard blocks direct current actions and stale future edit/del
     h.advance('2026-12-05T12:01:00+09:00');
     h.get('input-future-date').value=next;
     h.run('App.currentContext={todoId:"today-future",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
-    assert.equal(h.records()[0].scheduledDate,today);assert.equal(h.get('date-error-msg').style.display,'block');
+    assert.equal(h.records()[0].scheduledDate,today);assert.equal(h.get('todo-error-msg').style.display,'block');
+    assert.match(h.get('todo-error-msg').textContent,/編集対象が未来のTodoではなくなりました/);
     h.run('onDelete()');assert.equal(h.records()[0].id,t.id);
     assert.equal(h.visible()[0].id,t.id);assert.deepEqual(h.futureVisible(),[]);
 });

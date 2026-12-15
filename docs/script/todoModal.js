@@ -169,10 +169,10 @@ const TodoModal = {
         this.pendingTimes = {};
         const startBlock = document.querySelector('.time-picker-block:first-child');
 
-        // 前回の時間エラーメッセージを非表示にリセット
-        const timeError = document.getElementById('time-error-msg');
-        timeError.style.display = 'none';
-        timeError.textContent = '';
+        // 前回の警告メッセージを非表示にリセット
+        const error = document.getElementById('todo-error-msg');
+        error.style.display = 'none';
+        error.textContent = '';
 
         const dateGroup = document.getElementById('todo-scheduled-date-group');
         const timeGroups = ['todo-time-picker-group', 'todo-has-time-group', 'task-type-group', 'notify-override-group'];
@@ -184,12 +184,11 @@ const TodoModal = {
         this.isFuture = !!App.currentContext.isFuture;
         const futureDate = document.getElementById('input-future-date');
         document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture);
-        document.getElementById('date-error-msg').style.display = 'none';
         if (this.isFuture) {
             futureDate.min = TaskDate.toKey(now);
             futureDate.value = todoId
                 ? TodoStore.currentData.todos.find(t => t.id === todoId).scheduledDate
-                : TaskDate.tomorrowKey(now);
+                : TaskDate.toKey(now);
         }
         this.isPast = !!isPast;
         const screenName = options.isRevert

@@ -37,7 +37,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
         const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
     }
-    for(const id of ['delete-modal-info','delete-confirm','delete-cancel','time-error-msg','date-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    for(const id of ['delete-modal-info','delete-confirm','delete-cancel','todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
     const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
     const root=get('root');root.clientWidth=clientWidth;root.style={setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)};
     const win={scrollX:x,scrollY:y,innerWidth,scrollTo(o){scrolls.push({...o});this.scrollX=o.left;this.scrollY=o.top}};
@@ -46,7 +46,8 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     let saves=0,updates=0;
     const document={addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn)},elementFromPoint(){return hit},documentElement:root,body:{children:[header,main,...overlays,toast,script]},getElementById:id=>nodes.get(id)??null,querySelector:s=>s==='.time-picker-block:first-child'?startBlock:endBlock,get activeElement(){return active},querySelectorAll:s=>s==='#copy-day-buttons .day-btn'?dayButtons:[]};
     const stored={weeklyTodo:JSON.stringify(data)};
-    class FakeDate extends Date {constructor(...args){super(...(args.length?args:['2026-12-07T12:00:00+09:00']))}static now(){return new FakeDate().getTime()}}
+    let clock='2026-12-07T12:00:00+09:00';
+    class FakeDate extends Date {constructor(...args){super(...(args.length?args:[clock]))}static now(){return new FakeDate().getTime()}}
     const ctx=vm.createContext({document,window:win,Date:FakeDate,localStorage:{getItem:k=>stored[k]??null,setItem(k,v){stored[k]=v;saves++}},TodoNotifier:{clearTodoNotifications(){},resetNotification(){}},App:{currentContext:{},updateView(){updates++},scheduleNextTick(){}},Event:class{constructor(type){this.type=type}},setTimeout:(fn)=>timers.push(fn)});
     const run=s=>vm.runInContext(s,ctx);
     run(fs.readFileSync(__dirname+'/../docs/script/soundDefinitions.js','utf8'));
@@ -74,7 +75,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     function tap(target,overrides={}) {
         emit('pointerdown',target,overrides);emit('pointerup',target,overrides);return emit('click',target,overrides);
     }
-    return {dirty,flush,emit,tap,listeners,get,open,close,top,stack,locked,run,props,scrolls,win,active:()=>active,button,header,main,toast,script,form,dayButtons,data:run('TodoStore.data'),saves:()=>saves,updates:()=>updates,timers};
+    return {advance:value=>{clock=value},dirty,flush,emit,tap,listeners,get,open,close,top,stack,locked,run,props,scrolls,win,active:()=>active,button,header,main,toast,script,form,dayButtons,data:run('TodoStore.data'),saves:()=>saves,updates:()=>updates,timers};
 }
 test('initial closed state leaves page unchanged',()=>{const h=setup();assert.equal(h.top(),null);assert.equal(h.locked(),false);assert.equal(h.main.inert,false);assert.equal(h.scrolls.length,0)});
 test('all registered modals independently lock, focus, close and restore',()=>{for(const id of ids){const h=setup();assert.equal(h.open(id),true);assert.equal(h.top(),id);assert.equal(h.get(id).style.display,'flex');assert.equal(h.get(id).style.zIndex,'1000');assert.equal(h.get(id).attrs.get('role'),'dialog');assert.equal(h.get(id).attrs.get('aria-modal'),'true');assert.equal(h.get(id).inert,false);assert.ok(h.locked());assert.ok(h.main.inert&&h.header.inert&&!h.toast.inert);assert.ok(!h.script.inert);assert.equal(h.active(),h.get(id));assert.equal(h.close(id),true);assert.equal(h.get(id).style.display,'none');assert.equal(h.get(id).style.zIndex,'');assert.ok(!h.get(id).attrs.has('aria-modal'));assert.equal(h.top(),null);assert.ok(!h.locked());assert.equal(h.main.inert,false);assert.equal(h.active(),h.button);assert.deepEqual(h.scrolls,[{left:0,top:600,behavior:'instant'}])}});
@@ -238,7 +239,7 @@ test('save confirmation delegates to actual weekday save exactly once',()=>{
 test('invalid Todo time returns to editor; real past Todo save retains original date',()=>{
     const h=setup();h.run('TodoModal.open(null)');h.flush();h.form.value='name';h.get('end-hour').scrollTop=320;
     h.emit('keydown',h.form,{key:'Escape'});h.get('save-confirm-save').onclick();
-    assert.equal(h.top(),ids[0]);assert.equal(h.get('time-error-msg').style.display,'block');assert.equal(h.form.value,'name');assert.equal(h.saves(),0);assert.ok(h.dirty());
+    assert.equal(h.top(),ids[0]);assert.equal(h.get('todo-error-msg').style.display,'block');assert.equal(h.form.value,'name');assert.equal(h.saves(),0);assert.ok(h.dirty());
     h.close(ids[0]);h.run('TodoStore.currentData.todos=[{id:"past",name:"past",scheduledDate:"2026-12-06",isCarryOver:true}];App.currentContext={todoId:"past",isCurrentEdit:true};TodoModal.open(null,"past")');
     h.form.value='edited';h.tap(h.get(ids[0]));assert.match(h.get('save-confirm-title').textContent,/過去/);
     h.get('save-confirm-save').onclick();assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos[0].name'),'edited');assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-06');assert.equal(h.saves(),1);
@@ -292,21 +293,32 @@ test('no post-confirm callback on cancel, Escape, backdrop or remaining parent m
 });
 console.log('STEP4 TOTAL: '+count);
 
-test('future add date default, unlocked start, date-only dirty detection and no leakage to normal form',()=>{
+test('future add defaults to today, unlocked start, date-only dirty detection and no leakage to normal form',()=>{
     const h=setup();h.run('App.currentContext={isFuture:true,isAdhoc:true,todoId:null};TodoModal.open(null)');
-    assert.equal(h.get('input-future-date').value,'2026-12-08');
+    assert.equal(h.get('input-future-date').value,'2026-12-07');
     assert.equal(h.get('input-future-date').min,'2026-12-07');
     assert.equal(h.get('todo-future-date-group').classList.contains('hidden'),false);
     assert.equal(h.get('start-block').classList.contains('locked'),false);
-    assert.equal(snapshot(h).scheduledDate,'2026-12-08');assert.equal(h.dirty(),false);
+    assert.equal(snapshot(h).scheduledDate,'2026-12-07');assert.equal(h.dirty(),false);
     h.get('input-future-date').value='2026-12-20';assert.equal(h.dirty(),true);
-    h.get('input-future-date').value='2026-12-08';assert.equal(h.dirty(),false);
+    h.get('input-future-date').value='2026-12-07';assert.equal(h.dirty(),false);
     h.get('input-future-date').value='2026-12-20';h.run('ModalManager.requestClose("todo-modal")');
     assert.equal(h.top(),'save-confirm-modal');h.get('save-confirm-discard').onclick();assert.equal(h.top(),null);
     h.run('App.currentContext={};TodoModal.open(null,null,{isStartLocked:true})');
     assert.equal(h.get('todo-future-date-group').classList.contains('hidden'),true);
     assert.equal(h.get('start-block').classList.contains('locked'),true);
     assert.ok(!('scheduledDate' in snapshot(h)));assert.equal(h.dirty(),false);
+});
+test('future add recalculates the local date on each open, including after midnight',()=>{
+    const h=setup();h.advance('2026-12-31T23:59:00+09:00');
+    h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
+    assert.equal(h.get('input-future-date').value,'2026-12-31');assert.equal(h.get('input-future-date').min,'2026-12-31');
+    h.get('input-future-date').value='2027-01-03';h.run('TodoModal.close()');
+    h.advance('2027-01-01T00:00:00+09:00');
+    h.run('TodoModal.open(null)');
+    assert.equal(h.get('input-future-date').value,'2027-01-01');assert.equal(h.get('input-future-date').min,'2027-01-01');
+    assert.equal(snapshot(h).scheduledDate,'2027-01-01');assert.equal(h.dirty(),false);
+    assert.equal(snapshot(h).start,'09:00');assert.equal(snapshot(h).end,'10:00');
 });
 test('future edit loads planned date and keeps all normal form fields, invalid date does not save',()=>{
     const h=setup();
@@ -330,30 +342,32 @@ test('future delete confirms date and time, cancel preserves record and confirm 
 });
 test('future modal permits today, only when start is strictly later than current minute',()=>{
     const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
-    h.get('input-future-date').value='2026-12-07';h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","13:00");TaskManager.handleSave()');
-    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.equal(h.get('time-error-msg').style.display,'block');assert.match(h.get('time-error-msg').textContent,/現在時刻より後/);assert.equal(h.get('date-error-msg').style.display,'none');
+    assert.equal(h.get('input-future-date').value,'2026-12-07');h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","13:00");TaskManager.handleSave()');
+    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.equal(h.get('todo-error-msg').style.display,'block');assert.match(h.get('todo-error-msg').textContent,/現在時刻より後/);
     h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');assert.equal(h.top(),null);assert.equal(h.saves(),1);
     assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-07');assert.equal(h.run('TodoStore.currentData.todos[0].start'),'12:01');
 });
-test('time warnings share one header and retain priority, reset between validations and modal opens',()=>{
+test('date and time warnings share one header and retain priority, reset between validations and modal opens',()=>{
     const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
-    const warning=h.get('time-error-msg'),dateError=h.get('date-error-msg');
+    const warning=h.get('todo-error-msg');
     h.get('input-future-date').value='2026-12-07';
     // 両方の時間条件を満たさない場合は今日の開始時刻を先に警告。
     h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","11:00");TaskManager.handleSave()');
     assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'今日の予定は現在時刻より後の開始時間を設定してください');
-    assert.equal(dateError.style.display,'none');assert.equal(h.saves(),0);
+    assert.equal(h.saves(),0);
     // 開始時刻を修正すると同じ領域に終了時刻の警告が出る。
     h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');
     assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
-    assert.equal(dateError.style.display,'none');assert.equal(h.saves(),0);
-    // 予定日自体のエラーは従来の入力欄付近に表示。
-    h.get('input-future-date').value='2026-12-06';h.run('TaskManager.handleSave()');
-    assert.equal(dateError.style.display,'block');assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');
+    assert.equal(h.saves(),0);
+    // 日付が不正なら、時刻エラーより先に同じ領域で警告。
+    for(const date of ['2026-12-06','']) {
+        h.get('input-future-date').value=date;h.run('TaskManager.handleSave()');
+        assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'予定日は今日以降の日付を設定してください');assert.equal(h.saves(),0);
+    }
     h.get('input-future-date').value='2026-12-07';h.run('TaskManager.handleSave()');
-    assert.equal(dateError.style.display,'none');assert.equal(warning.style.display,'block');
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
     h.run('TodoModal.close();App.currentContext={todoId:null,isAdhoc:true,isFuture:false};TodoModal.open(null)');
-    assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');assert.equal(dateError.style.display,'none');
+    assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');
     h.run('TodoModal.setTime("start","10:00");TodoModal.setTime("end","09:00");TaskManager.handleSave()');
     assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
     h.run('TodoModal.setTime("end","11:00");TaskManager.handleSave()');

@@ -37,7 +37,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
         const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
     }
-    for(const id of ['time-error-msg','date-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    for(const id of ['todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
     const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
     const batchButtons=Array.from({length:7},(_,i)=>{const b=get('batch-'+i);b.dataset.idx=String(i);b.parent=get('weekly-edit-modal');return b});
     for(const id of ['weekly-edit-cancel','weekly-edit-source-only','weekly-edit-save'])get(id).parent=get('weekly-edit-modal');
@@ -132,7 +132,7 @@ test('closing dirty editor via save confirmation opens weekly confirmation, then
     h.run('TaskManager.handleSave()');h.get('weekly-edit-save').onclick();assert.equal(h.top(),null);assert.equal(weekly(h)[5][0].name,'new');
 });
 test('invalid time range never opens weekly confirmation',()=>{
-    const h=setup();edit(h);h.run('TodoModal.setTime("start","10:00");TodoModal.setTime("end","09:00")');h.flush();h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.get('time-error-msg').style.display,'block');
+    const h=setup();edit(h);h.run('TodoModal.setTime("start","10:00");TodoModal.setTime("end","09:00")');h.flush();h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.get('todo-error-msg').style.display,'block');
 });
 test('HTML IDs and button order, circular seven-column day controls and three-column actions',()=>{
     const html=fs.readFileSync(__dirname+'/../docs/index.html','utf8');

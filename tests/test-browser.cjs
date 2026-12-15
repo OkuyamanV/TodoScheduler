@@ -200,15 +200,15 @@ const server=http.createServer((req,res)=>{
    assert.equal(await rows.count(),0);assert.ok(await add.isVisible());
    await add.click();assert.equal(await top(page),'todo-modal');
    assert.equal(await date.getAttribute('type'),'date');
-   assert.equal(await date.getAttribute('min'),'2026-12-14');assert.equal(await date.inputValue(),'2026-12-15');
+   assert.equal(await date.getAttribute('min'),'2026-12-14');assert.equal(await date.inputValue(),'2026-12-14');
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
-   const title=page.locator('#modal-title'), timeWarning=page.locator('#time-error-msg');
+   const title=page.locator('#modal-title'), warningSlot=page.locator('#todo-error-msg');
    const titleSize=await title.boundingBox();
    const checkHeader=async(message)=>{
-    assert.equal(await timeWarning.textContent(),message);
-    assert.equal(await timeWarning.locator('br').count(),0);
+    assert.equal(await warningSlot.textContent(),message);
+    assert.equal(await warningSlot.locator('br').count(),0);
     const layout=await page.evaluate(()=>{
-     const header=document.querySelector('#todo-modal .modal-header'),title=document.getElementById('modal-title'),warning=document.getElementById('time-error-msg');
+     const header=document.querySelector('#todo-modal .modal-header'),title=document.getElementById('modal-title'),warning=document.getElementById('todo-error-msg');
      const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height}};
      return {header:rect(header),title:rect(title),warning:rect(warning),
       titleScroll:title.scrollWidth,titleClient:title.clientWidth,warningScroll:warning.scrollWidth,warningClient:warning.clientWidth};
@@ -218,8 +218,13 @@ const server=http.createServer((req,res)=>{
     assert.ok(layout.warning.left>=layout.title.right&&layout.warning.right<=layout.header.right+1&&layout.warning.width>0,JSON.stringify(layout));
    };
    await name.fill('開始のみの長いタスク名を省略する表示確認');
-   await page.locator('#input-has-time').selectOption('false');await date.fill('2026-12-14');
-   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#time-error-msg').isVisible());assert.equal(await page.locator('#date-error-msg').isVisible(),false);
+   await page.locator('#input-has-time').selectOption('false');
+   for(const invalidDate of ['2026-12-13','']){
+    await date.fill(invalidDate);await save(page);assert.equal(await top(page),'todo-modal');
+    await checkHeader('予定日は今日以降の日付を設定してください');assert.equal((await todos()).length,0);
+   }
+   await date.fill('2026-12-14');
+   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    assert.equal((await todos()).length,0);
    await checkHeader('今日の予定は現在時刻より後の開始時間を設定してください');
    await page.locator('#input-has-time').selectOption('true');
@@ -229,7 +234,7 @@ const server=http.createServer((req,res)=>{
    assert.equal((await todos()).length,0);
    await page.locator('#input-has-time').selectOption('false');await page.evaluate(()=>TodoModal.setTime('start','09:00'));
    await date.fill('2026-12-16');await save(page);assert.equal(await top(page),null);
-   assert.equal(await timeWarning.isVisible(),false);
+   assert.equal(await warningSlot.isVisible(),false);
    const [first]=await todos();
    assert.equal(first.scheduledDate,'2026-12-16');assert.equal(first.hasTime,false);
    assert.equal(await rows.count(),1);assert.equal(await rows.first().locator('.future-todo-time').textContent(),'09:00');
@@ -282,8 +287,8 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);assert.equal(await page.locator('#current-list .todo-item').count(),1);
    assert.equal((await todos())[0].id,remaining.id);
    // 同日・現在時刻は無効、未来の開始時刻は保存でき、開始前の編集メニューも残る。
-   await add.click();await name.fill('今日の予約');await date.fill('2026-12-15');
-   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#time-error-msg').isVisible());assert.equal(await page.locator('#date-error-msg').isVisible(),false);
+   await add.click();await name.fill('今日の予約');assert.equal(await date.inputValue(),'2026-12-15');
+   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
    await save(page);assert.equal(await top(page),null);assert.equal(await rows.count(),1);
    const same=(await todos()).find(t=>t.name==='今日の予約');assert.equal(same.scheduledDate,'2026-12-15');
