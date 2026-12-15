@@ -202,11 +202,34 @@ const server=http.createServer((req,res)=>{
    assert.equal(await date.getAttribute('type'),'date');
    assert.equal(await date.getAttribute('min'),'2026-12-14');assert.equal(await date.inputValue(),'2026-12-15');
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
+   const title=page.locator('#modal-title'), timeWarning=page.locator('#time-error-msg');
+   const titleSize=await title.boundingBox();
+   const checkHeader=async(message)=>{
+    assert.equal(await timeWarning.textContent(),message);
+    assert.equal(await timeWarning.locator('br').count(),0);
+    const layout=await page.evaluate(()=>{
+     const header=document.querySelector('#todo-modal .modal-header'),title=document.getElementById('modal-title'),warning=document.getElementById('time-error-msg');
+     const rect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width,height:r.height}};
+     return {header:rect(header),title:rect(title),warning:rect(warning),
+      titleScroll:title.scrollWidth,titleClient:title.clientWidth,warningScroll:warning.scrollWidth,warningClient:warning.clientWidth};
+    });
+    assert.ok(Math.abs(layout.title.width-titleSize.width)<=1&&Math.abs(layout.title.height-titleSize.height)<=1,JSON.stringify(layout));
+    assert.ok(layout.titleScroll<=layout.titleClient+1&&layout.warningScroll<=layout.warningClient+1,JSON.stringify(layout));
+    assert.ok(layout.warning.left>=layout.title.right&&layout.warning.right<=layout.header.right+1&&layout.warning.width>0,JSON.stringify(layout));
+   };
    await name.fill('開始のみの長いタスク名を省略する表示確認');
    await page.locator('#input-has-time').selectOption('false');await date.fill('2026-12-14');
-   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#date-error-msg').isVisible());
+   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#time-error-msg').isVisible());assert.equal(await page.locator('#date-error-msg').isVisible(),false);
    assert.equal((await todos()).length,0);
+   await checkHeader('今日の予定は現在時刻より後の開始時間を設定してください');
+   await page.locator('#input-has-time').selectOption('true');
+   await page.evaluate(()=>{TodoModal.setTime('start','12:01');TodoModal.setTime('end','12:00')});
+   await save(page);assert.equal(await top(page),'todo-modal');
+   await checkHeader('終了時間は開始時間よりも後に設定する必要があります');
+   assert.equal((await todos()).length,0);
+   await page.locator('#input-has-time').selectOption('false');await page.evaluate(()=>TodoModal.setTime('start','09:00'));
    await date.fill('2026-12-16');await save(page);assert.equal(await top(page),null);
+   assert.equal(await timeWarning.isVisible(),false);
    const [first]=await todos();
    assert.equal(first.scheduledDate,'2026-12-16');assert.equal(first.hasTime,false);
    assert.equal(await rows.count(),1);assert.equal(await rows.first().locator('.future-todo-time').textContent(),'09:00');
@@ -260,7 +283,7 @@ const server=http.createServer((req,res)=>{
    assert.equal((await todos())[0].id,remaining.id);
    // 同日・現在時刻は無効、未来の開始時刻は保存でき、開始前の編集メニューも残る。
    await add.click();await name.fill('今日の予約');await date.fill('2026-12-15');
-   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#date-error-msg').isVisible());
+   await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#time-error-msg').isVisible());assert.equal(await page.locator('#date-error-msg').isVisible(),false);
    await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
    await save(page);assert.equal(await top(page),null);assert.equal(await rows.count(),1);
    const same=(await todos()).find(t=>t.name==='今日の予約');assert.equal(same.scheduledDate,'2026-12-15');

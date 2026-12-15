@@ -170,7 +170,9 @@ const TodoModal = {
         const startBlock = document.querySelector('.time-picker-block:first-child');
 
         // 前回の時間エラーメッセージを非表示にリセット
-        document.getElementById('time-error-msg').style.display = 'none';
+        const timeError = document.getElementById('time-error-msg');
+        timeError.style.display = 'none';
+        timeError.textContent = '';
 
         const dateGroup = document.getElementById('todo-scheduled-date-group');
         const timeGroups = ['todo-time-picker-group', 'todo-has-time-group', 'task-type-group', 'notify-override-group'];

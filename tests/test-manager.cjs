@@ -331,8 +331,32 @@ test('future delete confirms date and time, cancel preserves record and confirm 
 test('future modal permits today, only when start is strictly later than current minute',()=>{
     const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
     h.get('input-future-date').value='2026-12-07';h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","13:00");TaskManager.handleSave()');
-    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.match(h.get('date-error-msg').textContent,/現在時刻より後/);
+    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.equal(h.get('time-error-msg').style.display,'block');assert.match(h.get('time-error-msg').textContent,/現在時刻より後/);assert.equal(h.get('date-error-msg').style.display,'none');
     h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');assert.equal(h.top(),null);assert.equal(h.saves(),1);
     assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-07');assert.equal(h.run('TodoStore.currentData.todos[0].start'),'12:01');
+});
+test('time warnings share one header and retain priority, reset between validations and modal opens',()=>{
+    const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
+    const warning=h.get('time-error-msg'),dateError=h.get('date-error-msg');
+    h.get('input-future-date').value='2026-12-07';
+    // 両方の時間条件を満たさない場合は今日の開始時刻を先に警告。
+    h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","11:00");TaskManager.handleSave()');
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'今日の予定は現在時刻より後の開始時間を設定してください');
+    assert.equal(dateError.style.display,'none');assert.equal(h.saves(),0);
+    // 開始時刻を修正すると同じ領域に終了時刻の警告が出る。
+    h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
+    assert.equal(dateError.style.display,'none');assert.equal(h.saves(),0);
+    // 予定日自体のエラーは従来の入力欄付近に表示。
+    h.get('input-future-date').value='2026-12-06';h.run('TaskManager.handleSave()');
+    assert.equal(dateError.style.display,'block');assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');
+    h.get('input-future-date').value='2026-12-07';h.run('TaskManager.handleSave()');
+    assert.equal(dateError.style.display,'none');assert.equal(warning.style.display,'block');
+    h.run('TodoModal.close();App.currentContext={todoId:null,isAdhoc:true,isFuture:false};TodoModal.open(null)');
+    assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');assert.equal(dateError.style.display,'none');
+    h.run('TodoModal.setTime("start","10:00");TodoModal.setTime("end","09:00");TaskManager.handleSave()');
+    assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
+    h.run('TodoModal.setTime("end","11:00");TaskManager.handleSave()');
+    assert.equal(h.saves(),1);assert.equal(warning.style.display,'none');assert.equal(h.top(),null);
 });
 console.log('WITH FUTURE MODAL TOTAL: '+count);

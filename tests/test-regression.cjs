@@ -1083,7 +1083,7 @@ test('future date validation: already started today, past, empty, invalid calend
     const h=setup();
     for(const date of [today,past,'','2026-02-30','2026-12-6','10000-01-01']){
         const before=h.entries.currentTodoList;addFuture(h,date);
-        assert.equal(h.entries.currentTodoList,before);assert.equal(h.get('date-error-msg').style.display,'block');
+        assert.equal(h.entries.currentTodoList,before);assert.equal(h.get(date===today?'time-error-msg':'date-error-msg').style.display,'block');
     }
     h.advance('2026-12-06T08:00:00+09:00');addFuture(h,next);
     assert.equal(h.get('input-future-date').min,next);assert.equal(h.records().length,0);
@@ -1191,7 +1191,7 @@ test('today reservation: reject past/equal minute, allow next minute, carry ON/O
         h.get('input-is-carry-over').checked=carry;
         for(const start of ['11:59','12:00']){
             h.run('TodoModal.getTime=k=>k==="start"?"'+start+'":"14:00"');addFuture(h,today);
-            assert.equal(h.records().length,0);assert.equal(h.get('date-error-msg').style.display,'block');
+            assert.equal(h.records().length,0);assert.equal(h.get('time-error-msg').style.display,'block');
         }
         h.run('TodoModal.getTime=k=>k==="start"?"12:01":"14:00"');addFuture(h,today);
         const [t]=h.records();assert.equal(t.scheduledDate,today);assert.equal(t.isCarryOver,carry);

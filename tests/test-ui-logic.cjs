@@ -95,4 +95,13 @@ test('same-day upcoming row renders editable/deletable menu until its planned st
  const h=get('future-list').innerHTML;assert.match(h,/2026\/12\/05/);assert.match(h,/12:01 ～ 13:00/);
  assert.match(h,/App.editFutureTodo\('same-day'\)/);assert.match(h,/App.deleteFutureTodo\('same-day'\)/);
 });
+test('Todo modal header preserves title width and uses natural wrapping for one time warning',()=>{
+ const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+ const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');
+ assert.match(html,/<h3 id="modal-title">[^<]*<\/h3>\s*<div id="time-error-msg" role="alert"><\/div>/);
+ const title=css.match(/#modal-title\s*\{([^}]+)\}/)[1];
+ const warning=css.match(/#time-error-msg\s*\{([^}]+)\}/)[1];
+ assert.match(title,/flex:\s*0 0 auto/);assert.match(title,/white-space:\s*nowrap/);
+ assert.match(warning,/flex:\s*1 1 0/);assert.match(warning,/min-width:\s*0/);assert.match(warning,/white-space:\s*normal/);
+});
 console.log('WITH FUTURE UI TOTAL: '+count);
