@@ -4,13 +4,15 @@ const test=(name,fn)=>{fn();count++;console.log('PASS',name)};
 function setup(config, sectionStates, {keys=["taskManagement","notification","taskCompletion"], failSectionWrite=false,width=1280,notifyConfig}={}){
  const entries={};if(notifyConfig!==undefined)entries.notifyConfig=JSON.stringify(notifyConfig);if(config)entries.taskConfig=JSON.stringify(config);
  if(sectionStates!==undefined)entries.settingsSectionStates=sectionStates;
- const nodes=new Map();const updates=[],toastChanges=[];let activeElement=null;
+ const nodes=new Map();const updates=[],toastChanges=[],documentHandlers=new Map();let activeElement=null;
  function get(id){if(!nodes.has(id)){const handlers={},classes=new Set(),attrs=new Map();nodes.set(id,{
    value:'',checked:false,disabled:false,style:{setProperty(k,v){this[k]=v}},textContent:'',innerHTML:'',dataset:{},inert:false,
    getAttribute(k){return attrs.get(k)??null},setAttribute(k,v){attrs.set(k,v)},
    contains(node){return this.children?.includes(node)??false},focus(){activeElement=this},
    classList:{toggle(c,v){if(v)classes.add(c);else classes.delete(c)},contains:c=>classes.has(c)},
    addEventListener(n,fn){handlers[n]=fn},
+   getBoundingClientRect(){return {left:0,width:216}},
+   setPointerCapture(id){this.capturedPointer=id},hasPointerCapture(id){return this.capturedPointer===id},releasePointerCapture(){this.capturedPointer=null},
    dispatchEvent(e){if(handlers[e.type])handlers[e.type](e);if(this['on'+e.type])this['on'+e.type](e)},
    click(){if(!this.disabled && this.onclick)this.onclick()}
  });}return nodes.get(id)}
@@ -23,7 +25,7 @@ function setup(config, sectionStates, {keys=["taskManagement","notification","ta
  overlay.isConnected=true;overlay.closest=()=>null;
  const confirm=get("save-confirm-modal");confirm.id="save-confirm-modal";confirm.classList.toggle("modal-overlay",true);confirm.style.removeProperty=k=>{if(k==="z-index")delete confirm.style.zIndex};confirm.removeAttribute=k=>confirm.setAttribute(k,null);confirm.isConnected=true;confirm.closest=()=>null;confirm.querySelector=()=>null;
  const root={clientWidth:1280,style:{setProperty(){},removeProperty(){}},classList:{add(){},remove(){}}};
- const ctx=vm.createContext({window:{scrollX:0,scrollY:0,innerWidth:width,matchMedia:q=>({matches:width<=600}),scrollTo(){}},localStorage:{getItem:k=>entries[k]??null,setItem:(k,v)=>{if(failSectionWrite&&k==='settingsSectionStates')throw Error('storage blocked');entries[k]=v}},document:{addEventListener(){},documentElement:root,body:{children:[overlay,confirm]},getElementById:get,get activeElement(){return activeElement}},Event:class{constructor(type){this.type=type}},App:{updateView(){updates.push('update')}},TodoNotifier:{isToastEnabled:()=>vm.runInContext('TodoStore.notifyConfig.showToast',ctx),applyToastSetting(previous){toastChanges.push([previous,vm.runInContext('TodoStore.notifyConfig.showToast',ctx)])}},SoundManager:{playPreview(){},playComplete(){}}});
+ const ctx=vm.createContext({window:{scrollX:0,scrollY:0,innerWidth:width,matchMedia:q=>({matches:width<=600}),getComputedStyle:()=>({getPropertyValue:()=> '16px'}),scrollTo(){}},localStorage:{getItem:k=>entries[k]??null,setItem:(k,v)=>{if(failSectionWrite&&k==='settingsSectionStates')throw Error('storage blocked');entries[k]=v}},document:{addEventListener(type,fn){if(!documentHandlers.has(type))documentHandlers.set(type,[]);documentHandlers.get(type).push(fn)},documentElement:root,body:{children:[overlay,confirm]},getElementById:get,get activeElement(){return activeElement}},Event:class{constructor(type){this.type=type}},App:{updateView(){updates.push('update')}},TodoNotifier:{isToastEnabled:()=>vm.runInContext('TodoStore.notifyConfig.showToast',ctx),applyToastSetting(previous){toastChanges.push([previous,vm.runInContext('TodoStore.notifyConfig.showToast',ctx)])}},SoundManager:{playPreview(){},playComplete(){}}});
  const run=s=>vm.runInContext(s,ctx);
  for(const f of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/settingsModal.js']) run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
  run('NotifySettingsModal.init();NotifySettingsModal.open()');
@@ -39,7 +41,12 @@ function setup(config, sectionStates, {keys=["taskManagement","notification","ta
    stepper.dispatchEvent({type:'touchend',touches:[],changedTouches:[t(100+dx,100+dy)],cancelable,preventDefault(){prevent=true}});
    return prevent;
  }
- return {initialNotifyConfig:entries.notifyConfig,toastChanges,dirty:()=>run('ModalManager.hasUnsavedChanges("notify-settings-modal")'),get,run,entries,updates,skip,group,up,down,value,changeSkip,swipe,headers,active:()=>activeElement,days:()=>run('NotifySettingsModal.missedTaskDays'),saved:()=>JSON.parse(run('JSON.stringify(TodoStore.taskConfig)'))};
+ const volumePointer=(type,x,y=50,extra={},target=get('notify-volume-touch-surface'))=>{
+   const event={type,clientX:x,clientY:y,pointerId:1,pointerType:'touch',isPrimary:true,button:0,target,...extra};
+   for(const fn of documentHandlers.get(type)||[])fn(event);
+   target.dispatchEvent(event);
+ };
+ return {initialNotifyConfig:entries.notifyConfig,toastChanges,dirty:()=>run('ModalManager.hasUnsavedChanges("notify-settings-modal")'),get,run,entries,updates,skip,group,up,down,value,changeSkip,swipe,volumePointer,headers,active:()=>activeElement,days:()=>run('NotifySettingsModal.missedTaskDays'),saved:()=>JSON.parse(run('JSON.stringify(TodoStore.taskConfig)'))};
 }
 test('new default 1 / skip ON hides row, no storage change',()=>{let h=setup();assert.equal(h.skip.checked,true);assert.equal(h.days(),1);assert.equal(h.group.classList.contains('hidden'),true);assert.equal(h.entries.taskConfig,undefined);h.changeSkip(false);assert.equal(h.group.classList.contains('hidden'),false);assert.equal(h.down.disabled,true);assert.equal(h.up.disabled,false);assert.equal(h.value.textContent,'1日')});
 test('arrows change exactly one day and clamp both boundaries',()=>{let h=setup({skipMissedTasks:false,maxMissedTaskDays:1});h.down.click();assert.equal(h.days(),1);h.up.click();assert.equal(h.days(),2);for(let i=0;i<8;i++)h.up.click();assert.equal(h.days(),6);assert.equal(h.up.disabled,true);assert.equal(h.down.disabled,false);for(let i=0;i<8;i++)h.down.click();assert.equal(h.days(),1);assert.equal(h.down.disabled,true);assert.equal(h.value.textContent,'1日')});
@@ -93,10 +100,82 @@ test('settings confirmation cancel preserves pending changes, then save uses exi
     h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();assert.equal(h.run('ModalManager.getTopModal()'),null);assert.equal(h.saved().maxMissedTaskDays,3);assert.equal(JSON.parse(h.entries.notifyConfig).volume,.8);assert.equal(h.updates.length,1);
 });
 test('volume fill and label stay synchronized on input, save and reopen',()=>{const h=setup();const v=h.get('notify-volume'),t=h.get('notify-volume-track'),label=h.get('notify-volume-value');assert.equal(t.style['--volume-progress'],'50%');for(const n of [0,1,25,50,99,100]){v.value=String(n);v.dispatchEvent({type:'input'});assert.equal(t.style['--volume-progress'],n+'%');assert.equal(label.textContent,n+'%')}h.get('notify-save-btn').click();assert.equal(JSON.parse(h.entries.notifyConfig).volume,1);h.run('NotifySettingsModal.open()');assert.equal(t.style['--volume-progress'],'100%');v.value='0';v.dispatchEvent({type:'input'});h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');assert.equal(t.style['--volume-progress'],'100%');assert.equal(label.textContent,'100%')});
+const volumeIs=(h,n)=>{
+    assert.equal(Number(h.get('notify-volume').value),n);
+    assert.equal(h.get('notify-volume-value').textContent,n+'%');
+    assert.equal(h.get('notify-volume-track').style['--volume-progress'],n+'%');
+};
+test('touch tap changes volume only on release; small movement keeps the original tap position',()=>{
+    const h=setup();h.volumePointer('pointerdown',208);volumeIs(h,50);assert.equal(h.dirty(),false);
+    h.volumePointer('pointermove',205,53);volumeIs(h,50);
+    h.volumePointer('pointerup',205,53);volumeIs(h,100);assert.equal(h.dirty(),true);
+    h.volumePointer('pointerdown',8);h.volumePointer('pointerup',8);volumeIs(h,0);
+    assert.equal(h.entries.notifyConfig,h.initialNotifyConfig);
+    h.get('notify-save-btn').click();assert.equal(JSON.parse(h.entries.notifyConfig).volume,0);
+});
+test('horizontal touch drag updates only after threshold and stays horizontal; values clamp at edges',()=>{
+    const h=setup();h.volumePointer('pointerdown',108);
+    h.volumePointer('pointermove',114,51);volumeIs(h,50);
+    h.volumePointer('pointermove',128,54);volumeIs(h,60);
+    h.volumePointer('pointermove',158,80);volumeIs(h,75);
+    h.volumePointer('pointermove',250,80);volumeIs(h,100);
+    h.volumePointer('pointerup',-30,80);volumeIs(h,0);
+});
+test('vertical or diagonal movement is locked to scroll; release and later horizontal movement never change volume',()=>{
+    for(const [dx,dy] of [[1,15],[10,10],[5,12]]){
+        const h=setup();h.volumePointer('pointerdown',180);h.volumePointer('pointermove',180+dx,50+dy);volumeIs(h,50);
+        h.volumePointer('pointermove',120,50);h.volumePointer('pointerup',120,50);volumeIs(h,50);assert.equal(h.dirty(),false);
+    }
+    const h=setup();h.volumePointer('pointerdown',180);h.volumePointer('pointerup',180,80);volumeIs(h,50);
+});
+test('touch cancellation and lost pointer capture restore the pre-gesture draft and release state',()=>{
+    for(const event of ['pointercancel','lostpointercapture']){
+        const h=setup();h.get('notify-volume').value='30';h.get('notify-volume').dispatchEvent({type:'input'});
+        h.volumePointer('pointerdown',120);h.volumePointer('pointermove',168);volumeIs(h,80);
+        h.volumePointer(event,168);volumeIs(h,30);h.volumePointer('pointerup',208);volumeIs(h,30);
+        h.volumePointer('pointerdown',108);h.volumePointer('pointerup',108);volumeIs(h,50);
+    }
+    const h=setup();h.volumePointer('pointerdown',208);h.volumePointer('pointercancel',208);volumeIs(h,50);
+});
+test('a second touch cancels the first gesture even outside the surface; non-primary input is ignored',()=>{
+    const h=setup();h.volumePointer('pointerdown',108);h.volumePointer('pointermove',168);volumeIs(h,80);
+    h.volumePointer('pointerdown',80,50,{pointerId:2,isPrimary:false},h.get('outside'));volumeIs(h,50);
+    h.volumePointer('pointerup',208);h.volumePointer('pointerup',80,50,{pointerId:2,isPrimary:false});volumeIs(h,50);
+    h.volumePointer('pointerdown',208,50,{pointerId:2,isPrimary:false});h.volumePointer('pointerup',208,50,{pointerId:2,isPrimary:false});volumeIs(h,50);
+});
+test('mouse on touch-capable devices keeps immediate click and drag; non-left buttons are ignored',()=>{
+    const h=setup(),mouse={pointerType:'mouse'};
+    h.volumePointer('pointerdown',208,50,{...mouse,button:2});volumeIs(h,50);
+    h.volumePointer('pointerdown',208,50,mouse);volumeIs(h,100);
+    h.volumePointer('pointermove',108,50,mouse);volumeIs(h,50);
+    h.volumePointer('pointerup',58,50,mouse);volumeIs(h,25);
+    assert.equal(h.active(),h.get('notify-volume'));
+});
+test('drag from the edge of the thumb keeps the grabbed offset',()=>{
+    const h=setup();
+    h.volumePointer('pointerdown',114);h.volumePointer('pointermove',134);volumeIs(h,60);
+    h.volumePointer('pointermove',174);h.volumePointer('pointerup',174);volumeIs(h,80);
+});
+test('closing or saving during a gesture discards only the unfinished gesture',()=>{
+    const h=setup();h.volumePointer('pointerdown',68);h.volumePointer('pointerup',68);volumeIs(h,30);
+    h.volumePointer('pointerdown',108);h.volumePointer('pointermove',168);volumeIs(h,80);
+    h.get('notify-save-btn').click();assert.equal(JSON.parse(h.entries.notifyConfig).volume,.3);
+    h.run('NotifySettingsModal.open()');volumeIs(h,30);h.volumePointer('pointerup',208);volumeIs(h,30);
+    h.volumePointer('pointerdown',108);h.volumePointer('pointermove',168);h.get('notify-cancel').click();
+    h.run('NotifySettingsModal.open()');volumeIs(h,30);h.volumePointer('pointerup',208);volumeIs(h,30);
+});
+test('volume touch surface leaves native labeled range intact and allows vertical browser scrolling',()=>{
+    const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+    const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+    assert.match(html,/<input type="range" id="notify-volume" min="0" max="100" step="1"[^>]*aria-labelledby="notify-volume-label">/);
+    assert.match(html,/<span id="notify-volume-touch-surface" aria-hidden="true"><\/span>/);
+    assert.match(css,/#notify-volume-touch-surface\s*\{[^}]*display: none;[^}]*touch-action: pan-y pinch-zoom;/);
+    assert.match(css,/@media \(any-pointer: coarse\)\s*\{\s*#notify-volume-touch-surface\s*\{[^}]*display: block;/);
+});
 test('all four preview controls pass selected ID and unsaved volume to playPreview',()=>{const h=setup();h.run('var previewCalls=[];SoundManager.playPreview=(...a)=>previewCalls.push(a)');h.get('notify-volume').value='23';for(const [button,select] of [['btn-preview-start','notify-start-sound'],['btn-preview-end','notify-end-sound'],['btn-preview-complete','complete-sound-type'],['btn-preview-full-complete','full-complete-sound-type']]){h.get(select).value='game4';h.get(button).click()}assert.equal(h.run('JSON.stringify(previewCalls)'),JSON.stringify(Array(4).fill(['game4',.23])))});
 test('toast default uses 600px breakpoint and persists across reload and resize',()=>{for(const [width,expected] of [[320,false],[600,false],[601,true],[1920,true]]){let h=setup(undefined,undefined,{width});assert.equal(h.get('notify-toast-toggle').checked,expected);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,expected);let reload=setup(undefined,undefined,{width:expected?320:1920,notifyConfig:JSON.parse(h.entries.notifyConfig)});assert.equal(reload.get('notify-toast-toggle').checked,expected)}});
 test('migration preserves existing sound settings and explicit ON/OFF, repairs invalid value',()=>{for(const [width,old,expected] of [[320,{startSound:'piano3',volume:.23},false],[1280,{showToast:false},false],[320,{showToast:true},true],[320,{showToast:'false'},false]]){const h=setup(undefined,undefined,{width,notifyConfig:old});assert.equal(h.get('notify-toast-toggle').checked,expected);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,expected);if(old.startSound)assert.equal(h.get('notify-start-sound').value,old.startSound);if(old.volume)assert.equal(h.get('notify-volume').value,23)}});
 test('unsaved toast toggle dirty; cancel restores previous value and has no runtime effect',()=>{let h=setup();h.get('notify-toast-toggle').checked=false;assert.equal(h.dirty(),true);assert.equal(h.run('TodoStore.notifyConfig.showToast'),true);h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');assert.equal(h.get('notify-toast-toggle').checked,true);assert.equal(h.dirty(),false);assert.deepEqual(h.toastChanges,[])});
 test('save via confirmation applies toggle before update; reopen uses saved preference',()=>{let h=setup();h.get('notify-toast-toggle').checked=false;h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();assert.deepEqual(h.toastChanges,[[true,false]]);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,false);assert.equal(h.updates.length,1);h.run('NotifySettingsModal.open()');assert.equal(h.get('notify-toast-toggle').checked,false);assert.equal(h.dirty(),false);h.get('notify-toast-toggle').checked=true;h.get('notify-save-btn').click();assert.deepEqual(h.toastChanges,[[true,false],[false,true]])});
-test('toast switch is in notification section and has accessible label; existing switches intact',()=>{const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');const section=html.slice(html.indexOf('id="settings-section-notification-panel"'),html.indexOf('id="settings-section-taskCompletion-toggle"'));assert.match(section,/id="notify-toast-toggle" aria-labelledby="notify-toast-label"/);assert.match(section,/id="notify-toast-label">アプリ内のトースト通知を表示/);assert.match(section,/id="notify-start-toggle"/);assert.match(section,/id="notify-end-toggle"/)});
+test('toast switch is in notification section and has accessible label; existing switches intact',()=>{const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');const section=html.slice(html.indexOf('id="settings-section-notification-panel"'),html.indexOf('id="settings-section-taskCompletion-toggle"'));assert.match(section,/id="notify-toast-toggle" aria-labelledby="notify-toast-label"/);assert.match(section,/id="notify-toast-label">アプリ画面内に通知を表示/);assert.match(section,/id="notify-start-toggle"/);assert.match(section,/id="notify-end-toggle"/)});
 console.log(count+' settings test groups passed');

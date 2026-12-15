@@ -48,9 +48,8 @@ const NotifySettingsModal = {
             SoundManager.playPreview(val, vol);
         };
 
-        // ③ 音量スライダーの表示（パーセントとバーの色）を同期する
-        document.getElementById('notify-volume').oninput = () => this.updateVolumeDisplay();
-        this.updateVolumeDisplay();
+        // ③ 音量スライダーの表示とタッチ操作を設定する
+        this.bindVolumeControl();
 
         // ④ UIの連動制御（ON/OFFトグルに応じて、関連する入力を有効化/無効化する）
         const setupToggleDependency = (checkboxId, selectId, buttonId) => {
@@ -89,6 +88,93 @@ const NotifySettingsModal = {
         document.getElementById('notify-volume-track').style.setProperty('--volume-progress', percent);
     },
 
+    bindVolumeControl() {
+        const input = document.getElementById('notify-volume');
+        const track = document.getElementById('notify-volume-track');
+        const surface = document.getElementById('notify-volume-touch-surface');
+        input.oninput = () => this.updateVolumeDisplay();
+        this.updateVolumeDisplay();
+
+        const moveLimit = 8; // CSS px：小さな指のブレはタップとして扱う
+        let gesture = null;
+
+        const setValue = value => {
+            if (String(input.value) === String(value)) return;
+            input.value = String(value);
+            this.updateVolumeDisplay();
+        };
+        const setAt = (x, offset = 0) => {
+            const percent = (x - offset - gesture.left) / gesture.width * 100;
+            setValue(Math.round(Math.max(0, Math.min(100, percent))));
+        };
+        const finish = (restore = false) => {
+            const previous = gesture;
+            gesture = null; // capture 解除時の lostpointercapture との二重処理を防ぐ
+            if (!previous) return;
+            if (restore && previous.mode === 'dragging') setValue(previous.initialValue);
+            if (surface.hasPointerCapture(previous.id)) surface.releasePointerCapture(previous.id);
+        };
+        this.cancelVolumeGesture = () => finish(true);
+
+        const classify = event => {
+            if (gesture.mode !== 'pending') return;
+            const dx = Math.abs(event.clientX - gesture.x);
+            const dy = Math.abs(event.clientY - gesture.y);
+            if (Math.hypot(dx, dy) < moveLimit) return;
+            // 横方向が明確な場合のみドラッグ。斜め・縦方向はスクロールを優先する。
+            gesture.mode = dx > dy * 1.25 ? 'dragging' : 'scrolling';
+        };
+        const isActive = event => gesture?.id === event.pointerId;
+
+        surface.addEventListener('pointerdown', event => {
+            if (gesture || !event.isPrimary || event.button !== 0 || input.disabled) return;
+            const rect = input.getBoundingClientRect();
+            const thumbSize = parseFloat(window.getComputedStyle(track).getPropertyValue('--volume-thumb-size')) || 0;
+            const radius = thumbSize / 2;
+            const left = rect.left + radius, width = rect.width - thumbSize;
+            if (width <= 0) return;
+
+            const thumbCenter = left + width * Number(input.value) / 100;
+            // つまみを直接つかんだ場合は、中心への不意なジャンプを避ける。
+            const offset = Math.abs(event.clientX - thumbCenter) <= radius ? event.clientX - thumbCenter : 0;
+            gesture = {
+                id: event.pointerId, pointerType: event.pointerType,
+                x: event.clientX, y: event.clientY, left, width, offset,
+                initialValue: input.value,
+                mode: event.pointerType === 'mouse' ? 'dragging' : 'pending'
+            };
+            surface.setPointerCapture(event.pointerId);
+            // タッチ対応PCにマウスを接続した場合も、押した時点から音量を変更する。
+            if (gesture.mode === 'dragging') {
+                input.focus({ preventScroll: true });
+                setAt(event.clientX, gesture.offset);
+            }
+        });
+        surface.addEventListener('pointermove', event => {
+            if (!isActive(event)) return;
+            classify(event);
+            if (gesture.mode === 'dragging') setAt(event.clientX, gesture.offset);
+        });
+        surface.addEventListener('pointerup', event => {
+            if (!isActive(event)) return;
+            classify(event);
+            if (gesture.mode === 'pending') {
+                setAt(gesture.x);
+            } else if (gesture.mode === 'dragging') {
+                setAt(event.clientX, gesture.offset);
+            }
+            if (gesture.mode !== 'scrolling') input.focus({ preventScroll: true });
+            finish();
+        });
+        const cancel = event => { if (isActive(event)) finish(true); };
+        surface.addEventListener('pointercancel', cancel);
+        surface.addEventListener('lostpointercapture', cancel);
+        // 別の指が画面に触れた場合は、ピンチ等を音量操作として扱わない。
+        document.addEventListener('pointerdown', event => {
+            if (gesture && gesture.pointerType !== 'mouse' && event.pointerType === 'touch' && !isActive(event)) finish(true);
+        }, true);
+    },
+
     // --------------------------------------------------------
     // 設定セクションの開閉（HTMLにセクションを追加するだけで対応）
     // --------------------------------------------------------
@@ -115,6 +201,7 @@ const NotifySettingsModal = {
     },
 
     setSectionExpanded(button, panel, expanded) {
+        if (!expanded && button.dataset.sectionId === 'notification') this.cancelVolumeGesture();
         // 閉じる際に内部にフォーカスが残っていたら見出しへ戻す
         if (!expanded && panel.contains(document.activeElement)) button.focus();
         button.setAttribute('aria-expanded', String(expanded));
@@ -219,6 +306,7 @@ const NotifySettingsModal = {
     // 2. モーダルの開閉処理
     // --------------------------------------------------------
     open() {
+        this.cancelVolumeGesture();
         // TodoStoreから現在の設定データを読み込む
         const config = TodoStore.notifyConfig;
 
@@ -258,7 +346,7 @@ const NotifySettingsModal = {
         this.refreshTaskSettings();
 
         // モーダルを表示
-        ModalManager.open('notify-settings-modal');
+        ModalManager.open('notify-settings-modal', { onClose: this.cancelVolumeGesture });
         ModalManager.captureSnapshot('notify-settings-modal', () => this.getSnapshot(), {
             title: '設定画面を閉じますか？',
             onSave: () => this.handleSave()
@@ -297,6 +385,7 @@ const NotifySettingsModal = {
     // 4. 設定の保存処理
     // --------------------------------------------------------
     handleSave() {
+        this.cancelVolumeGesture(); // 操作途中で中断された変更は保存しない
         const { skipMissedTasks, maxMissedTaskDays, ...notifyConfig } = this.getSnapshot();
 
         const previousToastEnabled = TodoNotifier.isToastEnabled();

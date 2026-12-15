@@ -107,6 +107,84 @@ const server=http.createServer((req,res)=>{
    console.log('PASS save-confirm chain retains edit draft, then commits');
    await ctx.close();
   }
+  for(const width of [320,390]){
+   // 実際のタッチイベントで、ブラウザの縦スクロールと音量操作の競合を検証する。
+   const ctx=await browser.newContext({viewport:{width,height:480},hasTouch:true,isMobile:true,reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.locator('#notify-setup').click();
+   await page.locator('#settings-section-notification-toggle').click();
+   await page.locator('#settings-section-taskCompletion-toggle').click();
+   const slider=page.locator('#notify-volume'),surface=page.locator('#notify-volume-touch-surface');
+   assert.equal(await surface.isVisible(),true);
+   const centerSlider=async()=>{
+    await page.evaluate(()=>{
+     const body=document.querySelector('#notify-settings-modal .modal-body');
+     const rect=document.getElementById('notify-volume').getBoundingClientRect(),b=body.getBoundingClientRect();
+     body.scrollTop+=rect.top-b.top-(b.height-rect.height)/2;
+    });
+    const b=await surface.boundingBox();
+    return {left:Math.round(b.x+4),right:Math.round(b.x+b.width-4),center:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};
+   };
+   const cdp=await ctx.newCDPSession(page);
+   const touch=async(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x,y,id:1}]});
+   const volume=()=>slider.inputValue();
+   const waitVolume=n=>page.waitForFunction(value=>document.getElementById('notify-volume').value===value,String(n));
+   let p=await centerSlider();
+   // 50% から100%へのタップ。指を離す前には値は変わらない。
+   await touch('touchStart',p.right,p.y);assert.equal(await volume(),'50');
+   await touch('touchEnd');await waitVolume(100);
+   await touch('touchStart',p.left,p.y);await touch('touchEnd');await waitVolume(0);
+   // 横ドラッグ中は連続して変更し、反対端まで移動できる。
+   await touch('touchStart',p.left,p.y);
+   await touch('touchMove',p.center,p.y);await page.waitForFunction(()=>Number(document.getElementById('notify-volume').value)>40 && Number(document.getElementById('notify-volume').value)<60);
+   await touch('touchMove',p.right,p.y);await waitVolume(100);
+   await touch('touchEnd');await waitVolume(100);
+   // 指を離さずに操作がキャンセルされた場合は、直前の値へ戻る。
+   await touch('touchStart',p.right,p.y);await touch('touchMove',p.center,p.y);
+   await page.waitForFunction(()=>Number(document.getElementById('notify-volume').value)<70);
+   await touch('touchCancel');await waitVolume(100);
+   // バー上から縦スワイプし、値が変更されずモーダルの中身だけがスクロールする。
+   p=await centerSlider();
+   const scrollTop=()=>page.locator('#notify-settings-modal .modal-body').evaluate(el=>el.scrollTop);
+   const before=await scrollTop();
+   await touch('touchStart',p.left,p.y);assert.equal(await volume(),'100');
+   for(const dy of [20,40,65,90]){await touch('touchMove',p.left,p.y-dy);await page.waitForTimeout(40);}
+   await touch('touchEnd');
+   await page.waitForFunction(initial=>document.querySelector('#notify-settings-modal .modal-body').scrollTop>initial+5,before);
+   assert.equal(await volume(),'100');
+   assert.equal(await page.locator('#notify-volume-value').textContent(),'100%');
+   // タッチ対応端末でのマウスとキーボード操作、保存も確認する。
+   p=await centerSlider();
+   await page.mouse.move(p.left,p.y);await page.mouse.down();await waitVolume(0);
+   await page.mouse.move(p.right,p.y);await page.mouse.up();await waitVolume(100);
+   await slider.focus();await page.keyboard.press('ArrowLeft');await waitVolume(99);
+   await page.locator('#notify-save-btn').click();
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('notifyConfig')).volume),.99);
+   await ctx.close();
+   console.log('PASS real touch browser '+width+'px: tap, horizontal drag, cancel, vertical scroll, mouse, keyboard and volume save');
+  }
+  {
+   const ctx=await browser.newContext({viewport:{width:1024,height:760},reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.locator('#notify-setup').click();
+   await page.locator('#settings-section-notification-toggle').click();
+   assert.equal(await page.locator('#notify-volume-touch-surface').isVisible(),false);
+   const slider=page.locator('#notify-volume');
+   await slider.scrollIntoViewIfNeeded();
+   const box=await slider.boundingBox();
+   await page.mouse.click(box.x+box.width-4,box.y+box.height/2);
+   assert.equal(await slider.inputValue(),'100');
+   await slider.focus();await page.keyboard.press('ArrowLeft');
+   assert.equal(await slider.inputValue(),'99');
+   await ctx.close();
+   console.log('PASS desktop browser: native slider and keyboard remain available');
+  }
   assert.deepEqual(pageErrors,[]);
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});

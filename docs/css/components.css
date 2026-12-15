@@ -813,3 +813,20 @@
         outline: 2px solid var(--primary-color);
         outline-offset: 2px;
     }
+
+/* タッチ可能な端末では range の即時変更を避けるため、操作判定を別の面で受ける。
+   range 自体は表示・キーボード・支援技術の入力に引き続き利用する。 */
+#notify-volume-touch-surface {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    cursor: pointer;
+    touch-action: pan-y pinch-zoom;
+}
+
+@media (any-pointer: coarse) {
+    #notify-volume-touch-surface {
+        display: block;
+    }
+}
