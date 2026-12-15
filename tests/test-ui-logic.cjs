@@ -95,6 +95,15 @@ test('same-day upcoming row renders editable/deletable menu until its planned st
  const h=get('future-list').innerHTML;assert.match(h,/2026\/12\/05/);assert.match(h,/12:01 ～ 13:00/);
  assert.match(h,/App.editFutureTodo\('same-day'\)/);assert.match(h,/App.deleteFutureTodo\('same-day'\)/);
 });
+test('postponed schedule rows have future edit/delete menus, ordinary protected source rows do not',()=>{
+ const now='2026-12-05T12:00:00+09:00';
+ run(`const delayed=make('delayed',"2026-12-05",{fromDailyId:"daily",isAdhoc:false,isScheduleDetached:true,start:'13:00',end:'14:00'});
+ const protectedSource=make('protected-source',"2026-12-06",{fromWeeklyId:"weekly",isAdhoc:false,start:'13:00',end:'14:00'});
+ TodoRenderer.renderFuture([delayed,protectedSource],"start",new Date("${now}"))`);
+ const h=get('future-list').innerHTML;
+ assert.match(h,/App.editFutureTodo\('delayed'\)/);assert.match(h,/App.deleteFutureTodo\('delayed'\)/);
+ assert.doesNotMatch(h,/App.(?:edit|delete)FutureTodo\('protected-source'\)/);
+});
 test('Todo modal header preserves title width and uses natural wrapping for one validation warning',()=>{
  const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');

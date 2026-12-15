@@ -297,8 +297,40 @@ const server=http.createServer((req,res)=>{
    await page.clock.setFixedTime(new Date('2026-12-15T09:05:00+09:00'));
    await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);assert.equal(await page.locator('#current-list .todo-item').count(),2);
    assert.ok((await todos()).some(t=>t.id===same.id));
-   // 現在のTodoでは未来の日付入力が出ない。
+   // 現在の単発Todoを延期し、元のIDで未来へ移る。
+   const current=page.locator('#current-list .todo-item').filter({hasText:'今日の予約'});
+   await current.locator('.menu-dots').click();await current.getByRole('button',{name:'編集'}).click();
+   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
+   assert.equal(await date.isVisible(),false);
+   await page.evaluate(()=>{TodoModal.setTime('start','10:05');TodoModal.setTime('end','11:00')});
+   await save(page);assert.equal(await top(page),null);
+   assert.equal(await current.count(),0);assert.equal(await rows.count(),1);
+   assert.equal((await todos()).find(t=>t.id===same.id).start,'10:05');
+   // 日間由来の当日Todoを延期し、未来での編集は日付固定、削除は再展開防止記録を残す。
+   await page.evaluate(()=>{
+    TodoStore.saveDaily([TaskFactory.create({id:'reschedule-source',name:'日間延期テスト',start:'08:00',end:'10:00',taskType:'check'})]);App.updateView();
+   });
+   const source=(await todos()).find(t=>t.fromDailyId==='reschedule-source');
+   const currentSource=page.locator('#current-list .todo-item').filter({hasText:'日間延期テスト'});
+   await currentSource.locator('.menu-dots').click();await currentSource.getByRole('button',{name:'編集'}).click();
+   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
+   await page.evaluate(()=>{TodoModal.setTime('start','11:05');TodoModal.setTime('end','12:00')});
+   await save(page);assert.equal(await currentSource.count(),0);
+   const delayed=rows.filter({hasText:'日間延期テスト'});
+   assert.equal(await delayed.count(),1);assert.equal((await todos()).find(t=>t.id===source.id).isScheduleDetached,true);
+   await delayed.locator('.menu-dots').click();await delayed.getByRole('button',{name:'編集'}).click();
+   assert.equal(await date.isVisible(),false);
+   assert.ok(await page.locator('#input-todo-scheduled-date').isVisible());assert.ok(await page.locator('#input-todo-scheduled-date').isDisabled());
+   assert.equal(await page.locator('#input-todo-scheduled-date').inputValue(),'2026/12/15');
+   await page.evaluate(()=>TodoModal.setTime('start','11:15'));await save(page);
+   assert.equal((await todos()).find(t=>t.id===source.id).start,'11:15');
+   await delayed.locator('.menu-dots').click();await delayed.getByRole('button',{name:'削除'}).click();
+   await page.locator('#delete-confirm').click();
+   assert.equal(await delayed.count(),0);assert.equal((await todos()).find(t=>t.id===source.id).isDeleted,true);
+   await page.evaluate(()=>App.updateView());assert.equal((await todos()).filter(t=>t.fromDailyId==='reschedule-source').length,1);
+   // 現在のTodoの追加は開始時刻を固定したまま。
    await page.locator('#current-list .add-btn').click();assert.equal(await date.isVisible(),false);
+   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),true);
    await page.locator('#modal-cancel').click();
    await ctx.close();
    console.log('PASS future Todo '+width+'px: add, validation, date-only dirty, sort/view independence, edit/delete/reload/rollover/layout');

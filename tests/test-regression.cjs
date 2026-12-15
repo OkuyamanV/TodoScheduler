@@ -1268,4 +1268,126 @@ test('last minute cannot reserve later today, tomorrow at 00:00 stays valid',()=
     h.advance('2026-12-06T00:00:00+09:00');h.run('App.tick()');
     assert.equal(h.visible().length,1);assert.deepEqual(h.futureVisible(),[]);
 });
+// 当日Todoの延期：現在と未来を同じ実体のまま往復する。
+const rescheduleCurrent=(h,id,start,end,hasTime=true)=>{
+    h.get('input-has-time').value=String(hasTime);
+    h.run('TodoModal.getTime=k=>k==="start"?'+JSON.stringify(start)+':'+JSON.stringify(end)+';App.currentContext={todoId:'+JSON.stringify(id)+',isCurrentEdit:true};TaskManager.handleSave()');
+};
+test('current edit unlocks only todays incomplete Todo; current add and revert remain locked',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('single',today),rec('daily',today,{fromDailyId:'d'}),rec('weekly',today,{fromWeeklyId:'w'}),rec('old',past),rec('done',today,{isCompleted:true}),rec('deleted',today,{isDeleted:true})])});
+    h.run('let openArgs;TodoModal.open=(...args)=>openArgs=args');
+    for(const id of ['single','daily','weekly','old']){
+        h.run('App.editCurrentTodo('+JSON.stringify(id)+')');
+        assert.equal(h.run('openArgs[1]'),id);assert.equal(h.run('openArgs[2].isStartLocked'),id==='old');
+    }
+    for(const id of ['done','deleted']){
+        h.run('openArgs=null;App.editCurrentTodo('+JSON.stringify(id)+')');assert.equal(h.run('openArgs'),null);
+    }
+    h.run('App.addTodo(null,true)');assert.equal(h.run('openArgs[2].isStartLocked'),true);
+    h.run('App.revertToIncomplete("done")');assert.equal(h.run('openArgs[2].isStartLocked'),true);
+});
+test('postpone single Todo: identical ID, no old alerts, new start/end and automatic completion',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('postpone',today,{end:'13:00',taskType:'duration'})])});
+    h.run('App.updateView()');assert.equal(h.run('TodoNotifier.notifiedStartIds.has("postpone")'),true);
+    h.get('input-task-type').value='duration';h.get('input-is-carry-over').checked=false;
+    rescheduleCurrent(h,'postpone','13:30','14:30');
+    const [t]=h.records();assert.equal(t.id,'postpone');assert.equal(t.scheduledDate,today);assert.equal(t.start,'13:30');assert.equal(t.isAdhoc,true);
+    assert.equal(t.endNotified,false);assert.deepEqual(h.visible(),[]);assert.deepEqual(h.futureVisible(),[t]);
+    assert.equal(h.run('TodoNotifier.notifiedStartIds.has("postpone")'),false);assert.equal(h.nodes.length,0);
+    const count=h.sounds.length;
+    h.advance('2026-12-05T13:29:00+09:00');h.run('App.tick()');assert.equal(h.sounds.length,count);assert.equal(h.futureVisible().length,1);
+    h.advance('2026-12-05T13:30:00+09:00');h.run('App.tick()');assert.deepEqual(h.futureVisible(),[]);assert.equal(h.visible()[0].id,'postpone');
+    assert.equal(h.sounds.length,count+1);assert.equal(h.sounds.at(-1)[2],'start');
+    h.advance('2026-12-05T14:30:00+09:00');h.run('App.tick()');assert.equal(h.sounds.at(-1)[2],'end');assert.equal(h.records()[0].isCompleted,true);
+});
+test('current edit at or before current minute stays current, invalid end never saves',()=>{
+    for(const start of ['11:30','12:00']){
+        const h=setup({currentTodoList:dataOf([futureRec('single',today)])});
+        rescheduleCurrent(h,'single',start,'14:00');
+        assert.equal(h.visible()[0].start,start);assert.deepEqual(h.futureVisible(),[]);
+        const before=h.entries.currentTodoList;rescheduleCurrent(h,'single','15:00','14:00');
+        assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/終了時間は開始時間よりも後/);
+    }
+});
+test('postponing current start-only Todo preserves start-only settings and carry-over flag',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('single',today,{hasTime:false,end:'23:59',isCarryOver:true})])});
+    rescheduleCurrent(h,'single','15:00','09:00',false);
+    const [t]=h.futureVisible();assert.equal(t.start,'15:00');assert.equal(t.end,'23:59');assert.equal(t.hasTime,false);assert.equal(t.isCarryOver,true);
+    h.advance('2026-12-05T15:00:00+09:00');h.run('App.tick()');assert.equal(h.visible()[0].id,'single');
+});
+for(const sourceKind of ['daily','weekly']){
+    const daily=sourceKind==='daily',sourceKey=daily?'fromDailyId':'fromWeeklyId';
+    const fixture=()=>setup(daily?{dailyTodo:[template]}:{weeklyTodo:week(6,[template])});
+    test(sourceKind+' postponement retains source and date, detaches without re-expansion and survives reload',()=>{
+        const h=fixture();const old=h.records()[0],id=old.id,sourceBefore=h.entries[daily?'dailyTodo':'weeklyTodo'];
+        assert.equal(old[sourceKey],'routine');assert.equal(old.isScheduleDetached,false);
+        rescheduleCurrent(h,id,'15:00','16:00');
+        const [t]=h.records();assert.equal(t.id,id);assert.equal(t[sourceKey],'routine');assert.equal(t.scheduledDate,today);assert.equal(t.isAdhoc,false);assert.equal(t.isScheduleDetached,true);
+        assert.equal(h.entries[daily?'dailyTodo':'weeklyTodo'],sourceBefore);assert.equal(h.visible().length,0);assert.equal(h.futureVisible()[0].id,id);
+        assert.equal(h.run('TaskManager.isEditableFutureTodo(TodoStore.currentData.todos[0])'),true);
+        h.run('App.updateView();App.tick()');assert.equal(h.records().length,1);
+        const stored=Object.fromEntries(Object.entries(h.entries).map(([k,v])=>[k,JSON.parse(v)]));
+        const reloaded=setup(stored);assert.equal(reloaded.futureVisible()[0].id,id);assert.equal(reloaded.records().length,1);
+        // 元テンプレートの編集を受けないことを共通の同期処理で確認。
+        reloaded.run('TaskManager._updateSyncedCurrentTodo('+JSON.stringify(sourceKey)+',"routine",'+JSON.stringify(today)+',{name:"changed source",start:"08:00"},true)');
+        assert.equal(reloaded.records()[0].start,'15:00');assert.equal(reloaded.records()[0].name,t.name);
+        // 開始時刻前は現在のメニューから操作不可。開始時刻に同一IDで戻る。
+        reloaded.run('TaskManager.completeTodo('+JSON.stringify(id)+')');assert.equal(reloaded.records()[0].isCompleted,false);
+        reloaded.advance('2026-12-05T15:00:00+09:00');reloaded.run('App.tick()');
+        assert.equal(reloaded.visible()[0].id,id);assert.equal(reloaded.futureVisible().length,0);assert.equal(reloaded.sounds.at(-1)[2],'start');
+    });
+    test(sourceKind+' postponed future edit keeps source, rejects changed date/past start and stale edits',()=>{
+        const h=fixture(),id=h.records()[0].id;rescheduleCurrent(h,id,'15:00','16:00');
+        h.run('TodoModal.open=()=>{};App.editFutureTodo('+JSON.stringify(id)+');TodoModal.getTime=k=>k==="start"?"16:00":"17:00"');
+        assert.equal(h.run('App.currentContext.isAdhoc'),false);assert.equal(h.run('App.currentContext.isFuture'),true);
+        const before=h.entries.currentTodoList;h.get('input-future-date').value=next;h.run('TaskManager.handleSave()');
+        assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/予定日は変更できません/);
+        h.get('input-future-date').value=today;h.run('TodoModal.getTime=k=>k==="start"?"12:00":"17:00";TaskManager.handleSave()');
+        assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/現在時刻より後/);
+        h.run('TodoModal.getTime=k=>k==="start"?"16:00":"17:00";TaskManager.handleSave()');
+        const [t]=h.futureVisible();assert.equal(t.id,id);assert.equal(t.start,'16:00');assert.equal(t.scheduledDate,today);assert.equal(t[sourceKey],'routine');assert.equal(t.isAdhoc,false);assert.equal(t.isScheduleDetached,true);
+        h.advance('2026-12-05T16:00:00+09:00');h.run('App.tick();TaskManager.handleSave()');
+        assert.match(h.get('todo-error-msg').textContent,/編集対象が未来のTodoではなくなりました/);assert.equal(h.records()[0].start,'16:00');
+    });
+    test(sourceKind+' postponed delete leaves tombstone, protects against re-expansion and normal next occurrence',()=>{
+        const h=fixture(),id=h.records()[0].id;rescheduleCurrent(h,id,'15:00','16:00');
+        h.run('let confirmDelete;DeleteModal.open=(_,cb)=>{confirmDelete=cb};TaskManager.deleteFutureTodo('+JSON.stringify(id)+')');assert.equal(h.records()[0].isDeleted,false);
+        h.run('confirmDelete();App.updateView();App.tick()');
+        assert.equal(h.records().length,1);assert.equal(h.records()[0].id,id);assert.equal(h.records()[0].isDeleted,true);assert.equal(h.records()[0][sourceKey],'routine');
+        assert.deepEqual(h.futureVisible(),[]);assert.deepEqual(h.visible(),[]);
+        h.advance(daily?'2026-12-06T12:00:00+09:00':'2026-12-12T12:00:00+09:00');h.run('App.tick()');
+        assert.equal(h.records().length,1);assert.notEqual(h.records()[0].id,id);assert.equal(h.records()[0][sourceKey],'routine');assert.equal(h.records()[0].isScheduleDetached,false);
+    });
+}
+test('postponed source is protected when its original template is deleted',()=>{
+    for(const daily of [true,false]){
+        const h=setup(daily?{dailyTodo:[template]}:{weeklyTodo:week(6,[template])}),id=h.records()[0].id;
+        rescheduleCurrent(h,id,'15:00','16:00');
+        h.run(daily?'TaskManager.deleteDailyTodo("routine")':'TaskManager.deleteTodo(6,"routine")');
+        assert.equal(h.run(daily?'TodoStore.dailyData.length':'TodoStore.data[6].length'),0);
+        assert.equal(h.records().length,1);assert.equal(h.futureVisible()[0].id,id);assert.equal(h.records()[0].isScheduleDetached,true);
+    }
+});
+test('current edit crossing midnight preserves carried-over original date and times',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('carried',today,{start:'08:00',end:'13:00',isCarryOver:true})])});
+    h.advance('2026-12-06T00:01:00+09:00');h.run('App.tick()');
+    rescheduleCurrent(h,'carried','15:00','16:00');
+    assert.equal(h.records()[0].scheduledDate,today);assert.equal(h.records()[0].start,'08:00');
+    assert.equal(h.records()[0].end,'13:00');assert.deepEqual(h.futureVisible(),[]);
+});
+test('postponed source confirmation crossing start does not delete now-current Todo',()=>{
+    const h=setup({dailyTodo:[template]}),id=h.records()[0].id;rescheduleCurrent(h,id,'13:00','14:00');
+    h.run('let confirmDelete;DeleteModal.open=(_,cb)=>{confirmDelete=cb};TaskManager.deleteFutureTodo('+JSON.stringify(id)+')');
+    h.advance('2026-12-05T13:00:00+09:00');h.run('App.tick();confirmDelete()');assert.equal(h.records()[0].isDeleted,false);assert.equal(h.visible()[0].id,id);
+});
+test('normal source editing without a changed future start does not detach or alter its visibility',()=>{
+    const h=setup({dailyTodo:[template]});const id=h.records()[0].id;
+    rescheduleCurrent(h,id,'11:00','13:00');assert.equal(h.records()[0].isScheduleDetached,false);assert.equal(h.visible()[0].id,id);
+});
+test('current modal crossing auto-completion cannot reschedule a completed Todo',()=>{
+    const h=setup({currentTodoList:dataOf([futureRec('elapsed',today,{taskType:'duration',end:'12:01'})])});
+    h.advance('2026-12-05T12:01:00+09:00');h.run('App.tick()');assert.equal(h.records()[0].isCompleted,true);
+    const before=h.entries.currentTodoList;rescheduleCurrent(h,'elapsed','15:00','16:00');
+    assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/現在の未完了Todoではなくなりました/);
+});
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);

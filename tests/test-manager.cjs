@@ -373,4 +373,19 @@ test('date and time warnings share one header and retain priority, reset between
     h.run('TodoModal.setTime("end","11:00");TaskManager.handleSave()');
     assert.equal(h.saves(),1);assert.equal(warning.style.display,'none');assert.equal(h.top(),null);
 });
+test('postponed schedule future editor shows fixed date, all time controls, and restores date picker for single reservations',()=>{
+    for(const key of ['fromDailyId','fromWeeklyId']){
+        const h=setup();h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"source",name:"延期",scheduledDate:"2026-12-07",start:"15:00",end:"16:00",'+key+':"routine",isScheduleDetached:true})];App.currentContext={todoId:"source",isFuture:true,isAdhoc:false};TodoModal.open(null,"source")');
+        assert.ok(h.get('todo-future-date-group').classList.contains('hidden'));
+        assert.ok(!h.get('todo-scheduled-date-group').classList.contains('hidden'));
+        assert.equal(h.get('input-todo-scheduled-date').value,'2026/12/07');
+        assert.ok(h.get('past-todo-note').classList.contains('hidden'));assert.ok(!h.get('todo-time-picker-group').classList.contains('hidden'));
+        assert.equal(h.get('start-block').classList.contains('locked'),false);assert.equal(h.dirty(),false);
+        h.run('TodoModal.setTime("start","15:30");TaskManager.handleSave()');
+        assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos[0].start'),'15:30');assert.equal(h.run('TodoStore.currentData.todos[0].'+key),'routine');
+        h.run('App.currentContext={todoId:null,isFuture:true,isAdhoc:true};TodoModal.open(null)');
+        assert.ok(!h.get('todo-future-date-group').classList.contains('hidden'));assert.ok(h.get('todo-scheduled-date-group').classList.contains('hidden'));
+        assert.equal(h.get('input-future-date').value,'2026-12-07');assert.equal(h.dirty(),false);
+    }
+});
 console.log('WITH FUTURE MODAL TOTAL: '+count);

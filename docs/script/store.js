@@ -55,14 +55,19 @@ const TaskDate = {
                 start > this.toTimeKey(now));
     },
 
-    // 未来日分は従来通り保護し、当日の開始前は単発の未完了Todoだけを未来扱いにする。
-    // 日間・週間の同期元を持つTodoや、完了記録の表示ルールは変更しない。
+    // 単発または同期を切り離した未完了Todoは、開始時刻を予約・延期できる。
+    isReservable(todo) {
+        if (!todo || todo.isCompleted || todo.isFullCompleted || todo.isDeleted) return false;
+        const hasSource = !!(todo.fromDailyId || todo.fromWeeklyId);
+        return hasSource ? !!todo.isScheduleDetached : !!todo.isAdhoc;
+    },
+
+    // 未来日分は従来通り保護し、当日の開始前は予約可能な未完了Todoを未来扱いにする。
+    // 通常の同期中のTodoや、完了記録の表示ルールは変更しない。
     isUpcoming(todo, now = new Date()) {
         if (!todo) return false;
         return this.isFuture(todo.scheduledDate, this.toKey(now)) ||
-            (!!todo.isAdhoc && !todo.fromDailyId && !todo.fromWeeklyId &&
-                !todo.isCompleted && !todo.isFullCompleted && !todo.isDeleted &&
-                this.isFutureStart(todo.scheduledDate, todo.start, now));
+            (this.isReservable(todo) && this.isFutureStart(todo.scheduledDate, todo.start, now));
     },
 
     // 明日は端末のローカル暦で計算する（UTC変換や24時間の加算はしない）。

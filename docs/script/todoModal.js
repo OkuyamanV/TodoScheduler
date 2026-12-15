@@ -176,19 +176,22 @@ const TodoModal = {
 
         const dateGroup = document.getElementById('todo-scheduled-date-group');
         const timeGroups = ['todo-time-picker-group', 'todo-has-time-group', 'task-type-group', 'notify-override-group'];
-        const currentTodo = todoId && (App.currentContext.isCurrentEdit || App.currentContext.isRevert)
+        const currentTodo = todoId && (App.currentContext.isCurrentEdit || App.currentContext.isRevert || App.currentContext.isFuture)
             ? TodoStore.currentData.todos.find(t => t.id === todoId) : null;
         const now = new Date();
         const isPast = currentTodo && TaskDate.isValidKey(currentTodo.scheduledDate) &&
             currentTodo.scheduledDate < TaskDate.toKey(now);
         this.isFuture = !!App.currentContext.isFuture;
         const futureDate = document.getElementById('input-future-date');
-        document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture);
+        // 延期したスケジュール由来のTodoは、再展開防止のため元の予定日を保持する。
+        const isDateLocked = this.isFuture && !!(currentTodo?.fromDailyId || currentTodo?.fromWeeklyId);
+        document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture || isDateLocked);
         if (this.isFuture) {
             futureDate.min = TaskDate.toKey(now);
-            futureDate.value = todoId
-                ? TodoStore.currentData.todos.find(t => t.id === todoId).scheduledDate
-                : TaskDate.toKey(now);
+            futureDate.value = currentTodo ? currentTodo.scheduledDate : TaskDate.toKey(now);
+        }
+        if (isPast || isDateLocked) {
+            document.getElementById('input-todo-scheduled-date').value = currentTodo.scheduledDate.replace(/-/g, '/');
         }
         this.isPast = !!isPast;
         const screenName = options.isRevert
@@ -199,7 +202,7 @@ const TodoModal = {
 
         // 前回開いたモーダルの状態を引き継がず、対象ごとに表示項目を切り替える
         timeGroups.forEach(id => document.getElementById(id).classList.toggle('hidden', !!isPast));
-        dateGroup.classList.toggle('hidden', !isPast);
+        dateGroup.classList.toggle('hidden', !isPast && !isDateLocked);
         document.getElementById('past-todo-note').classList.toggle('hidden', !isPast);
         document.getElementById('modal-title').textContent = isPast
             ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
@@ -208,7 +211,6 @@ const TodoModal = {
 
         if (isPast) {
             document.getElementById('input-todo-name').value = currentTodo.name;
-            document.getElementById('input-todo-scheduled-date').value = currentTodo.scheduledDate.replace(/-/g, '/');
             document.getElementById('carry-over-group').classList.remove('hidden');
             document.getElementById('input-is-carry-over').checked = !!currentTodo.isCarryOver;
             // 非表示の時間・タイプ・通知設定は読み込みも変更も行わない

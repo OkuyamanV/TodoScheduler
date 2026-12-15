@@ -115,7 +115,7 @@ const App = {
     editFutureTodo(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
         if (!TaskManager.isEditableFutureTodo(todo)) return;
-        this.currentContext = { dayIdx: null, todoId, isAdhoc: true, isDaily: false, isFuture: true };
+        this.currentContext = { dayIdx: null, todoId, isAdhoc: !!todo.isAdhoc, isDaily: false, isFuture: true };
         TodoModal.open(null, todoId);
     },
 
@@ -143,9 +143,10 @@ const App = {
     // 今日のタスク（Current）の直接編集
     editCurrentTodo(todoId) {
         let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isUpcoming(todo)) return;
+        const now = new Date();
+        if (!todo || TaskDate.isUpcoming(todo, now) || todo.isCompleted || todo.isFullCompleted || todo.isDeleted) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isCurrentEdit: true };
-        TodoModal.open(null, todoId, { isStartLocked: true });
+        TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now) });
     },
 
     // 完了/削除済みタスクを「未完了」に復活させる（実質的には現在時刻からの単発タスクとして再作成）
