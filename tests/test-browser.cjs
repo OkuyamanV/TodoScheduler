@@ -224,10 +224,11 @@ const server=http.createServer((req,res)=>{
     await checkHeader('予定日は今日以降の日付を設定してください');assert.equal((await todos()).length,0);
    }
    await date.fill('2026-12-14');
+   await page.locator('#input-has-time').selectOption('true');await page.locator('#input-task-type').selectOption('duration');
+   await page.evaluate(()=>{TodoModal.setTime('start','11:00');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    assert.equal((await todos()).length,0);
-   await checkHeader('今日の予定は現在時刻より後の開始時間を設定してください');
-   await page.locator('#input-has-time').selectOption('true');
+   await checkHeader('時間経過タイプの終了時間は現在時刻より後に設定してください');
    await page.evaluate(()=>{TodoModal.setTime('start','12:01');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');
    await checkHeader('終了時間は開始時間よりも後に設定する必要があります');
@@ -286,8 +287,9 @@ const server=http.createServer((req,res)=>{
    await page.clock.setFixedTime(new Date('2026-12-15T09:00:00+09:00'));
    await page.evaluate(()=>App.tick());assert.equal(await rows.count(),0);assert.equal(await page.locator('#current-list .todo-item').count(),1);
    assert.equal((await todos())[0].id,remaining.id);
-   // 同日・現在時刻は無効、未来の開始時刻は保存でき、開始前の編集メニューも残る。
+   // 当日の時間経過タイプは終了時刻が現在時刻以前なら無効。未来の開始時刻は保存できる。
    await add.click();await name.fill('今日の予約');assert.equal(await date.inputValue(),'2026-12-15');
+   await page.evaluate(()=>{TodoModal.setTime('start','08:00');TodoModal.setTime('end','09:00')});
    await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
    await save(page);assert.equal(await top(page),null);assert.equal(await rows.count(),1);
@@ -328,10 +330,32 @@ const server=http.createServer((req,res)=>{
    await page.locator('#delete-confirm').click();
    assert.equal(await delayed.count(),0);assert.equal((await todos()).find(t=>t.id===source.id).isDeleted,true);
    await page.evaluate(()=>App.updateView());assert.equal((await todos()).filter(t=>t.fromDailyId==='reschedule-source').length,1);
-   // 現在のTodoの追加は開始時刻を固定したまま。
+   // 未来で開始を現在時刻以前に変えると、同じIDで現在へ戻り、未完了化でも未来に戻せる。
+   const reserved=rows.filter({hasText:'今日の予約'});
+   await reserved.locator('.menu-dots').click();await reserved.getByRole('button',{name:'編集'}).click();
+   await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
+   await save(page);assert.equal(await reserved.count(),0);assert.equal(await current.count(),1);assert.equal((await todos()).find(t=>t.id===same.id).start,'09:05');
+   await current.locator('.menu-dots').click();await current.getByRole('button',{name:'完了',exact:true}).click();
+   await page.locator('#current-view-mode').selectOption('completed');
+   await current.locator('.menu-dots').click();await current.getByRole('button',{name:'未完了にする'}).click();
+   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
+   await page.evaluate(()=>{TodoModal.setTime('start','11:30');TodoModal.setTime('end','12:30')});
+   await save(page);assert.equal(await reserved.count(),1);assert.equal(await current.count(),0);
+   const restored=(await todos()).find(t=>t.name==='今日の予約');
+   assert.notEqual(restored.id,same.id);assert.equal(restored.isCompleted,false);
+   await page.locator('#current-view-mode').selectOption('incomplete');
+   // 現在のTodoの追加は開始時刻の初期値を現在のまま維持し、変更して未来へ保存できる。
    await page.locator('#current-list .add-btn').click();assert.equal(await date.isVisible(),false);
-   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),true);
-   await page.locator('#modal-cancel').click();
+   assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
+   assert.equal(await page.evaluate(()=>TodoModal.getTime('start')),'09:05');
+   await name.fill('現在から予約');
+   await page.evaluate(()=>{TodoModal.setTime('start','12:10');TodoModal.setTime('end','13:00')});
+   await save(page);assert.equal(await rows.filter({hasText:'現在から予約'}).count(),1);
+   // 未来の追加でも開始済みの当日Todoを保存可能。
+   await add.click();await name.fill('未来から開始済み');
+   await page.evaluate(()=>{TodoModal.setTime('start','08:00');TodoModal.setTime('end','10:00')});
+   await save(page);assert.equal(await top(page),null);
+   assert.equal(await page.locator('#current-list .todo-item').filter({hasText:'未来から開始済み'}).count(),1);
    await ctx.close();
    console.log('PASS future Todo '+width+'px: add, validation, date-only dirty, sort/view independence, edit/delete/reload/rollover/layout');
   }

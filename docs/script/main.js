@@ -97,10 +97,8 @@ const App = {
         // どのモード（単発か、週間か）で追加しようとしているかをContextに記録
         this.currentContext = { dayIdx: idx, todoId: null, isAdhoc: isCurrent, isDaily: false };
         if (isCurrent) {
-            // 今日のタスク（単発）を追加する場合は、開始時間を「現在時刻」でロックする
-            const now = new Date();
-            const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
-            TodoModal.open(idx, null, { startTime: currentTime, isStartLocked: true });
+            // 今日の単発Todoは現在時刻を初期値にし、開始時間の変更も許可する。
+            TodoModal.open(idx, null, { startTime: TaskDate.toTimeKey(), isStartLocked: false });
         } else {
             TodoModal.open(idx);
         }
@@ -149,12 +147,13 @@ const App = {
         TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now) });
     },
 
-    // 完了/削除済みタスクを「未完了」に復活させる（実質的には現在時刻からの単発タスクとして再作成）
+    // 完了/削除済みタスクを「未完了」に復活させる。当日分は開始時刻も変更できる。
     revertToIncomplete(todoId) {
-        let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isUpcoming(todo)) return;
+        const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
+        const now = new Date();
+        if (!todo || TaskDate.isUpcoming(todo, now)) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isRevert: true };
-        TodoModal.open(null, todoId, { isStartLocked: true, isRevert: true });
+        TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now), isRevert: true });
     },
 
     // 各タスク右上の「･･･（メニュー）」を開閉する

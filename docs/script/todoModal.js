@@ -249,7 +249,7 @@ const TodoModal = {
             this.setTime('end', options.startTime ? this._addOneHour(startStr) : '10:00');
         }
 
-        // 今日のタスク（単発追加や復活）の場合など、開始時間を変更させないための「ロック」処理
+        // 呼び出し元の設定に従って、開始時間の操作可否を切り替える。
         if (options.isStartLocked) {
             startBlock.classList.add('locked'); // CSSで操作不能にするためのクラス
         } else {

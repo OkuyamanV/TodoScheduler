@@ -17,7 +17,7 @@ const TaskManager = {
         error.style.display = 'none';
         error.textContent = '';
 
-        // 未来のTodoは、保存時のローカル日付・開始時刻でも再検証する。
+        // 未来のTodoは、保存時のローカル日付・編集対象を再検証する。
         let scheduledDate = todayKey;
         if (isFuture) {
             const input = document.getElementById('input-future-date');
@@ -88,12 +88,7 @@ const TaskManager = {
         const start = TodoModal.getTime('start');
         const end = hasTime ? TodoModal.getTime('end') : "23:59";
 
-        // 今日の予約は開始時刻が現在時刻より後でなければならない。
-        if (isFuture && !TaskDate.isFutureStart(scheduledDate, start, now)) {
-            error.textContent = '今日の予定は現在時刻より後の開始時間を設定してください';
-            error.style.display = 'block';
-            return;
-        }
+        const currentTime = TaskDate.toTimeKey(now);
 
         // 2. バリデーション（開始時間が終了時間より後になっていないか）
         if (hasTime && start >= end) {
@@ -102,11 +97,19 @@ const TaskManager = {
             return;
         }
 
+        // 当日の実体Todoは登録元を問わず同じ制限。時間経過タイプの即時自動完了を防ぐ。
+        // チェックタイプは時間超過を許容し、日間・週間のテンプレートや未来日には適用しない。
+        if ((isCurrentEdit || isRevert || isAdhoc || isFuture) && scheduledDate === todayKey &&
+            hasTime && taskType === 'duration' && end <= currentTime) {
+            error.textContent = '時間経過タイプの終了時間は現在時刻より後に設定してください';
+            error.style.display = 'block';
+            return;
+        }
+
         // 3. 実行コンテキスト（今、どの画面の何のタスクを編集/作成しているか）を取得
         let targetId = todoId; // 既存タスクの編集ならそのIDを引き継ぐ
 
         // 終了時間が未来に変更されたかどうかの判定（通知フラグの再リセットに使用）
-        const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const isFutureMove = (todoId !== null && end > currentTime);
 
         /* --- ここからコンテキストに応じた保存処理の分岐 --- */
@@ -163,9 +166,10 @@ const TaskManager = {
                 scheduledDate: oldTodo.scheduledDate
             });
 
-            // 保存後の設定が現在の有効な元スケジュールと一致する場合だけ同期に戻す。
-            // 単発Todoには同期元がないため、切り離しフラグは不要。
-            restored.isScheduleDetached = hasSource && !TaskSchedule.canReconnect(restored, now);
+            // 未来へ未完了化する場合は、元の設定と一致していても同期から切り離す。
+            // 現在に戻す場合は従来通り、保存内容が元スケジュールと一致する場合だけ再同期。
+            restored.isScheduleDetached = hasSource &&
+                (TaskDate.isFutureStart(restored.scheduledDate, start, now) || !TaskSchedule.canReconnect(restored, now));
 
             TodoStore.currentData.todos.splice(oldIndex, 1);
             TodoStore.currentData.todos.push(restored);

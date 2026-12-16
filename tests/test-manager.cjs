@@ -340,37 +340,38 @@ test('future delete confirms date and time, cancel preserves record and confirm 
     h.run('TaskManager.deleteFutureTodo("future")');h.get('delete-confirm').onclick();
     assert.equal(h.top(),null);assert.equal(h.run('TodoStore.currentData.todos.length'),0);assert.equal(h.saves(),1);
 });
-test('future modal permits today, only when start is strictly later than current minute',()=>{
-    const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
-    assert.equal(h.get('input-future-date').value,'2026-12-07');h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","13:00");TaskManager.handleSave()');
-    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.equal(h.get('todo-error-msg').style.display,'block');assert.match(h.get('todo-error-msg').textContent,/現在時刻より後/);
-    h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');assert.equal(h.top(),null);assert.equal(h.saves(),1);
-    assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-07');assert.equal(h.run('TodoStore.currentData.todos[0].start'),'12:01');
+test('future modal accepts past, equal, and later starts when today duration end is later',()=>{
+    for(const start of ['11:59','12:00','12:01']){
+        const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
+        assert.equal(h.get('input-future-date').value,'2026-12-07');
+        h.run('TodoModal.setTime("start",'+JSON.stringify(start)+');TodoModal.setTime("end","13:00");TaskManager.handleSave()');
+        assert.equal(h.top(),null);assert.equal(h.saves(),1);
+        assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),'2026-12-07');assert.equal(h.run('TodoStore.currentData.todos[0].start'),start);
+    }
 });
 test('date and time warnings share one header and retain priority, reset between validations and modal opens',()=>{
     const h=setup();h.run('App.currentContext={todoId:null,isAdhoc:true,isFuture:true};TodoModal.open(null)');
     const warning=h.get('todo-error-msg');
     h.get('input-future-date').value='2026-12-07';
-    // 両方の時間条件を満たさない場合は今日の開始時刻を先に警告。
+    // 開始終了の前後関係を、時間経過タイプの終了時刻より先に警告する。
     h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","11:00");TaskManager.handleSave()');
-    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'今日の予定は現在時刻より後の開始時間を設定してください');
-    assert.equal(h.saves(),0);
-    // 開始時刻を修正すると同じ領域に終了時刻の警告が出る。
-    h.run('TodoModal.setTime("start","12:01");TaskManager.handleSave()');
-    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
-    assert.equal(h.saves(),0);
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');assert.equal(h.saves(),0);
+    h.run('TodoModal.setTime("start","10:00");TaskManager.handleSave()');
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'時間経過タイプの終了時間は現在時刻より後に設定してください');assert.equal(h.saves(),0);
     // 日付が不正なら、時刻エラーより先に同じ領域で警告。
     for(const date of ['2026-12-06','']) {
         h.get('input-future-date').value=date;h.run('TaskManager.handleSave()');
         assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'予定日は今日以降の日付を設定してください');assert.equal(h.saves(),0);
     }
     h.get('input-future-date').value='2026-12-07';h.run('TaskManager.handleSave()');
-    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'時間経過タイプの終了時間は現在時刻より後に設定してください');
     h.run('TodoModal.close();App.currentContext={todoId:null,isAdhoc:true,isFuture:false};TodoModal.open(null)');
     assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');
     h.run('TodoModal.setTime("start","10:00");TodoModal.setTime("end","09:00");TaskManager.handleSave()');
     assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
-    h.run('TodoModal.setTime("end","11:00");TaskManager.handleSave()');
+    h.run('TodoModal.setTime("end","12:00");TaskManager.handleSave()');
+    assert.equal(warning.textContent,'時間経過タイプの終了時間は現在時刻より後に設定してください');assert.equal(h.saves(),0);
+    h.run('TodoModal.setTime("end","13:00");TaskManager.handleSave()');
     assert.equal(h.saves(),1);assert.equal(warning.style.display,'none');assert.equal(h.top(),null);
 });
 test('postponed schedule future editor shows fixed date, all time controls, and restores date picker for single reservations',()=>{

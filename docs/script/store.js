@@ -47,7 +47,7 @@ const TaskDate = {
         return this.isValidKey(value) && value > todayKey;
     },
 
-    // 予約できる開始日時：明日以降、または今日の現在時刻より後（分単位）。
+    // 未来に分類する開始日時：明日以降、または今日の現在時刻より後（分単位）。
     isFutureStart(value, start, now = new Date()) {
         const todayKey = this.toKey(now);
         return this.isFuture(value, todayKey) ||
