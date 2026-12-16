@@ -7,6 +7,7 @@ const TodoModal = {
     // 時刻ホイールの描画待ち中は、スクロール位置ではなく設定予定の時刻を使用する
     pendingTimes: {},
     isPast: false,
+    isFuture: false,
 
     // --------------------------------------------------------
     // 1. 初期化
@@ -168,32 +169,48 @@ const TodoModal = {
         this.pendingTimes = {};
         const startBlock = document.querySelector('.time-picker-block:first-child');
 
-        // 前回の時間エラーメッセージを非表示にリセット
-        document.getElementById('time-error-msg').style.display = 'none';
+        // 前回の警告メッセージを非表示にリセット
+        const error = document.getElementById('todo-error-msg');
+        error.style.display = 'none';
+        error.textContent = '';
 
         const dateGroup = document.getElementById('todo-scheduled-date-group');
         const timeGroups = ['todo-time-picker-group', 'todo-has-time-group', 'task-type-group', 'notify-override-group'];
-        const currentTodo = todoId && (App.currentContext.isCurrentEdit || App.currentContext.isRevert)
+        const currentTodo = todoId && (App.currentContext.isCurrentEdit || App.currentContext.isRevert || App.currentContext.isFuture)
             ? TodoStore.currentData.todos.find(t => t.id === todoId) : null;
+        const now = new Date();
         const isPast = currentTodo && TaskDate.isValidKey(currentTodo.scheduledDate) &&
-            currentTodo.scheduledDate !== TaskDate.toKey();
+            currentTodo.scheduledDate < TaskDate.toKey(now);
+        this.isFuture = !!App.currentContext.isFuture;
+        const futureDate = document.getElementById('input-future-date');
+        // 延期したスケジュール由来のTodoは、再展開防止のため元の予定日を保持する。
+        const isDateLocked = this.isFuture && !!(currentTodo?.fromDailyId || currentTodo?.fromWeeklyId);
+        document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture || isDateLocked);
+        if (this.isFuture) {
+            futureDate.min = TaskDate.toKey(now);
+            futureDate.value = currentTodo ? currentTodo.scheduledDate : TaskDate.toKey(now);
+        }
+        if (isPast || isDateLocked) {
+            document.getElementById('input-todo-scheduled-date').value = currentTodo.scheduledDate.replace(/-/g, '/');
+        }
         this.isPast = !!isPast;
         const screenName = options.isRevert
             ? (isPast ? '過去のTodoを未完了に戻す画面' : 'Todoを未完了に戻す画面')
-            : (isPast ? '過去のTodo編集画面' : (todoId ? 'Todo編集画面' : 'Todo追加画面'));
+            : (isPast ? '過去のTodo編集画面' : (this.isFuture
+                ? (todoId ? '未来のTodo編集画面' : '未来のTodo追加画面')
+                : (todoId ? 'Todo編集画面' : 'Todo追加画面')));
 
         // 前回開いたモーダルの状態を引き継がず、対象ごとに表示項目を切り替える
         timeGroups.forEach(id => document.getElementById(id).classList.toggle('hidden', !!isPast));
-        dateGroup.classList.toggle('hidden', !isPast);
+        dateGroup.classList.toggle('hidden', !isPast && !isDateLocked);
         document.getElementById('past-todo-note').classList.toggle('hidden', !isPast);
         document.getElementById('modal-title').textContent = isPast
             ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
-            : 'Todoを設定';
+            : (this.isFuture ? (todoId ? '未来のTodoを編集' : '未来のTodoに追加') : 'Todoを設定');
         ModalManager.open('todo-modal');
 
         if (isPast) {
             document.getElementById('input-todo-name').value = currentTodo.name;
-            document.getElementById('input-todo-scheduled-date').value = currentTodo.scheduledDate.replace(/-/g, '/');
             document.getElementById('carry-over-group').classList.remove('hidden');
             document.getElementById('input-is-carry-over').checked = !!currentTodo.isCarryOver;
             // 非表示の時間・タイプ・通知設定は読み込みも変更も行わない
@@ -232,7 +249,7 @@ const TodoModal = {
             this.setTime('end', options.startTime ? this._addOneHour(startStr) : '10:00');
         }
 
-        // 今日のタスク（単発追加や復活）の場合など、開始時間を変更させないための「ロック」処理
+        // 呼び出し元の設定に従って、開始時間の操作可否を切り替える。
         if (options.isStartLocked) {
             startBlock.classList.add('locked'); // CSSで操作不能にするためのクラス
         } else {
@@ -289,7 +306,8 @@ const TodoModal = {
             hasTime,
             taskType: document.getElementById('input-task-type').value,
             isCarryOver,
-            notifyOverride: document.getElementById('input-notify-override').value
+            notifyOverride: document.getElementById('input-notify-override').value,
+            ...(this.isFuture ? { scheduledDate: document.getElementById('input-future-date').value } : {})
         };
     },
 

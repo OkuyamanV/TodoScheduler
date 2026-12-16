@@ -62,6 +62,25 @@ html.modal-scroll-locked {
     gap: 8px;
 }
 
+/* Todoの見出しを1行で維持し、警告文だけを残り幅で自然に折り返す */
+#modal-title {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+#todo-error-msg {
+    display: none;
+    flex: 1 1 0;
+    min-width: 0;
+    color: var(--danger-color, #ea4335);
+    font-size: 0.75rem;
+    line-height: 1.2;
+    text-align: right;
+    font-weight: bold;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
 .modal-body {
     flex: 0 1 auto;
     min-height: 0;
@@ -678,4 +697,12 @@ select {
     font-size: 1rem;
     font-weight: bold;
     font-variant-numeric: tabular-nums;
+}
+
+
+/* 未来のTodoの予定日入力（ネイティブの日付ピッカー） */
+#input-future-date {
+    min-width: 0;
+    max-width: 100%;
+    font-family: inherit;
 }

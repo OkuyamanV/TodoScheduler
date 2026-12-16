@@ -60,3 +60,60 @@ test('incomplete menus have edit, complete, delete in that order with semantic c
  assert.ok(!html('completed','start','[short]').includes('App.completeTodo('));
 });
 console.log('STEP5 TOTAL: '+count);
+
+test('future rows sort by date first, then selected time, with start-only time and edit/delete only',()=>{
+ const future=run('TaskDate.tomorrowKey()');
+ const late=run('TaskDate.tomorrowKey(new Date(Date.now()+86400000))');
+ run(`const futureRows=[
+   make('last',"${late}",{isAdhoc:true,start:'00:00',end:'01:00'}),
+   make('starts-early',"${future}",{isAdhoc:true,start:'08:00',end:'20:00'}),
+   make('ends-early',"${future}",{isAdhoc:true,start:'09:00',end:'10:00',taskType:'duration'}),
+   make('start-only',"${future}",{isAdhoc:true,start:'12:00',end:'23:59',hasTime:false})
+ ];`);
+ for(const [sort,expected] of [['start',['starts-early','ends-early','start-only','last']],['end',['ends-early','starts-early','start-only','last']]]){
+   run(`TodoRenderer.renderFuture(futureRows,"${sort}")`);
+   const h=get('future-list').innerHTML;
+   assert.deepEqual([...h.matchAll(/class="todo-name" title="([^"]+)"/g)].map(m=>m[1]),expected);
+   assert.match(h,/<span class="future-todo-time">12:00<\/span>/);
+   assert.match(h,/<span class="future-todo-time">09:00 ～ 10:00<\/span>/);
+   assert.match(h,/時間経過/);assert.match(h,/チェック/);assert.match(h,/未来のTodoに追加/);
+   assert.equal((h.match(/App.editFutureTodo/g)||[]).length,4);assert.equal((h.match(/App.deleteFutureTodo/g)||[]).length,4);
+   assert.ok(!h.includes('completeTodo'));
+ }
+ run('TodoRenderer.renderFuture([],"start")');assert.match(get('future-list').innerHTML,/未来のTodoに追加/);
+});
+test('future and promoted current names render as text, not HTML',()=>{
+ run('const special=make("special",TaskDate.tomorrowKey(),{isAdhoc:true,name:\'a"<b>&\'});TodoRenderer.renderFuture([special],"start")');
+ assert.match(get('future-list').innerHTML,/title="a&quot;&lt;b&gt;&amp;">a&quot;&lt;b&gt;&amp;<\/div>/);
+ run('TodoRenderer.renderCurrent([{...special,scheduledDate:today}],"start","incomplete")');
+ assert.match(get('current-list').innerHTML,/title="a&quot;&lt;b&gt;&amp;">a&quot;&lt;b&gt;&amp;<\/div>/);
+});
+test('same-day upcoming row renders editable/deletable menu until its planned start',()=>{
+ const now='2026-12-05T12:00:00+09:00';
+ run(`const sameDay=make('same-day',"2026-12-05",{isAdhoc:true,start:'12:01',end:'13:00'});
+ TodoRenderer.renderFuture([sameDay],"start",new Date("${now}"))`);
+ const h=get('future-list').innerHTML;assert.match(h,/2026\/12\/05/);assert.match(h,/12:01 ～ 13:00/);
+ assert.match(h,/App.editFutureTodo\('same-day'\)/);assert.match(h,/App.deleteFutureTodo\('same-day'\)/);
+});
+test('postponed schedule rows have future edit/delete menus, ordinary protected source rows do not',()=>{
+ const now='2026-12-05T12:00:00+09:00';
+ run(`const delayed=make('delayed',"2026-12-05",{fromDailyId:"daily",isAdhoc:false,isScheduleDetached:true,start:'13:00',end:'14:00'});
+ const protectedSource=make('protected-source',"2026-12-06",{fromWeeklyId:"weekly",isAdhoc:false,start:'13:00',end:'14:00'});
+ TodoRenderer.renderFuture([delayed,protectedSource],"start",new Date("${now}"))`);
+ const h=get('future-list').innerHTML;
+ assert.match(h,/App.editFutureTodo\('delayed'\)/);assert.match(h,/App.deleteFutureTodo\('delayed'\)/);
+ assert.doesNotMatch(h,/App.(?:edit|delete)FutureTodo\('protected-source'\)/);
+});
+test('Todo modal header preserves title width and uses natural wrapping for one validation warning',()=>{
+ const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+ const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');
+ assert.match(html,/<h3 id="modal-title">[^<]*<\/h3>\s*<div id="todo-error-msg" role="alert"><\/div>/);
+ assert.match(html,/<input type="date" id="input-future-date" aria-describedby="todo-error-msg" required>/);
+ assert.doesNotMatch(html,/id="(?:time|date)-error-msg"/);
+ assert.doesNotMatch(css,/#(?:time|date)-error-msg/);
+ const title=css.match(/#modal-title\s*\{([^}]+)\}/)[1];
+ const warning=css.match(/#todo-error-msg\s*\{([^}]+)\}/)[1];
+ assert.match(title,/flex:\s*0 0 auto/);assert.match(title,/white-space:\s*nowrap/);
+ assert.match(warning,/flex:\s*1 1 0/);assert.match(warning,/min-width:\s*0/);assert.match(warning,/white-space:\s*normal/);
+});
+console.log('WITH FUTURE UI TOTAL: '+count);

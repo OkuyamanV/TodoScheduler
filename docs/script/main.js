@@ -50,7 +50,7 @@ const App = {
     // --------------------------------------------------------
     bindEvents() {
         // 各セクションの「並び替え」ラジオボタンが変更されたら即座に画面を再描画
-        document.querySelectorAll('input[name="sort-current"], input[name="sort-week"], input[name="sort-daily"]').forEach(input => {
+        document.querySelectorAll('input[name="sort-current"], input[name="sort-future"], input[name="sort-week"], input[name="sort-daily"]').forEach(input => {
             input.onchange = () => { this.updateView(); };
         });
 
@@ -97,13 +97,24 @@ const App = {
         // どのモード（単発か、週間か）で追加しようとしているかをContextに記録
         this.currentContext = { dayIdx: idx, todoId: null, isAdhoc: isCurrent, isDaily: false };
         if (isCurrent) {
-            // 今日のタスク（単発）を追加する場合は、開始時間を「現在時刻」でロックする
-            const now = new Date();
-            const currentTime = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
-            TodoModal.open(idx, null, { startTime: currentTime, isStartLocked: true });
+            // 今日の単発Todoは現在時刻を初期値にし、開始時間の変更も許可する。
+            TodoModal.open(idx, null, { startTime: TaskDate.toTimeKey(), isStartLocked: false });
         } else {
             TodoModal.open(idx);
         }
+    },
+
+    // 未来の単発Todoは開始時刻を自由に指定できる。
+    addFutureTodo() {
+        this.currentContext = { dayIdx: null, todoId: null, isAdhoc: true, isDaily: false, isFuture: true };
+        TodoModal.open(null);
+    },
+
+    editFutureTodo(todoId) {
+        const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
+        if (!TaskManager.isEditableFutureTodo(todo)) return;
+        this.currentContext = { dayIdx: null, todoId, isAdhoc: !!todo.isAdhoc, isDaily: false, isFuture: true };
+        TodoModal.open(null, todoId);
     },
 
     // 日間（ルーチン）タスクの追加
@@ -130,17 +141,19 @@ const App = {
     // 今日のタスク（Current）の直接編集
     editCurrentTodo(todoId) {
         let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo) return;
+        const now = new Date();
+        if (!todo || TaskDate.isUpcoming(todo, now) || todo.isCompleted || todo.isFullCompleted || todo.isDeleted) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isCurrentEdit: true };
-        TodoModal.open(null, todoId, { isStartLocked: true });
+        TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now) });
     },
 
-    // 完了/削除済みタスクを「未完了」に復活させる（実質的には現在時刻からの単発タスクとして再作成）
+    // 完了/削除済みタスクを「未完了」に復活させる。当日分は開始時刻も変更できる。
     revertToIncomplete(todoId) {
-        let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo) return;
+        const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
+        const now = new Date();
+        if (!todo || TaskDate.isUpcoming(todo, now)) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isRevert: true };
-        TodoModal.open(null, todoId, { isStartLocked: true, isRevert: true });
+        TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now), isRevert: true });
     },
 
     // 各タスク右上の「･･･（メニュー）」を開閉する
@@ -159,6 +172,7 @@ const App = {
     deleteDailyTodo(todoId) { TaskManager.deleteDailyTodo(todoId); },
     completeTodo(todoId) { TaskManager.completeTodo(todoId); },
     deleteCurrentTodo(todoId) { TaskManager.deleteCurrentTodo(todoId); },
+    deleteFutureTodo(todoId) { TaskManager.deleteFutureTodo(todoId); },
     confirmFullComplete(todoId) { TaskManager.confirmFullComplete(todoId); },
     confirmAllFullComplete() { TaskManager.confirmAllFullComplete(); },
 
@@ -257,6 +271,24 @@ const App = {
     // --------------------------------------------------------
     // 7. 画面の再計算・再描画 (View Update & Automation)
     // --------------------------------------------------------
+    // セクション配置・表示モードとは独立して、同じTodo配列から表示対象を抽出する。
+    getVisibleTodos(todos, now) {
+        const todayKey = TaskDate.toKey(now);
+        const time = TaskDate.toTimeKey(now);
+        const incomplete = [], completed = [], future = [];
+        for (const todo of todos) {
+            if (todo.isFullCompleted || todo.isDeleted) continue;
+            if (TaskDate.isUpcoming(todo, now)) {
+                if (!todo.isCompleted) future.push(todo);
+            } else if (todo.isCompleted) {
+                completed.push(todo);
+            } else if (todo.scheduledDate !== todayKey || todo.isCarryOver || todo.start <= time) {
+                incomplete.push(todo);
+            }
+        }
+        return { incomplete, completed, future };
+    },
+
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
     updateView(now = new Date(), { checkNotifications = true } = {}) {
         const currentDay = now.getDay(); // 0:日 〜 6:土
@@ -265,6 +297,7 @@ const App = {
 
         // 現在のUIの表示設定（並び順・表示モード）を取得
         const sortCurrent = document.querySelector('input[name="sort-current"]:checked').value;
+        const sortFuture = document.querySelector('input[name="sort-future"]:checked').value;
         const sortWeek = document.querySelector('input[name="sort-week"]:checked').value;
         const sortDaily = document.querySelector('input[name="sort-daily"]:checked').value;
         const time = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
@@ -278,7 +311,7 @@ const App = {
         // 【自動処理A】日替わり処理（既存の持ち越し分には最大保存日数を適用しない）
         let todos = isDayChanged
             ? currentData.todos.filter(t =>
-                t.scheduledDate === scheduledDate ||
+                t.scheduledDate === scheduledDate || TaskDate.isFuture(t.scheduledDate, scheduledDate) ||
                 (!t.isCompleted && !t.isFullCompleted && !t.isDeleted && t.isCarryOver)
             )
             : [...currentData.todos];
@@ -351,24 +384,12 @@ const App = {
             sortedFullData[i] = [...TodoStore.data[i]].sort((a, b) => a[sortWeek].localeCompare(b[sortWeek]));
         }
 
-        // 【描画準備】現在の表示モード（未完了/完了）に合わせて「今日のリスト」をフィルタリング
-        let currentVisible = [];
-        if (viewMode === 'incomplete') {
-            // 未完了モード：完了・削除済みは非表示。開始時刻の制御は当日分にのみ適用する
-            currentVisible = TodoStore.currentData.todos.filter(t => {
-                if (t.isCompleted || t.isFullCompleted || !!t.isDeleted) return false;
-                if (t.scheduledDate === scheduledDate && !t.isCarryOver && t.start > time) return false;
-                return true;
-            });
-        } else {
-            // 完了モード：完了フラグが立っており、かつ「完全完了」「削除」されていないものだけ表示
-            currentVisible = TodoStore.currentData.todos.filter(t => t.isCompleted && !t.isFullCompleted && !t.isDeleted);
-        }
+        const visible = this.getVisibleTodos(TodoStore.currentData.todos, now);
 
-        // --------------------------------------------------------
-        // 8. レンダリングの実行（TodoRendererへ描画を依頼）
-        // --------------------------------------------------------
-        TodoRenderer.renderCurrent(currentVisible, sortCurrent, viewMode, now);
+        // 各リストの抽出と描画を分離しているため、将来のセクション統合にも対応しやすい。
+        TodoRenderer.renderCurrent(viewMode === 'completed' ? visible.completed : visible.incomplete,
+            sortCurrent, viewMode, now);
+        TodoRenderer.renderFuture(visible.future, sortFuture, now);
         TodoRenderer.renderGrid(sortedFullData, this.days, currentDay);
         TodoRenderer.renderDaily(TodoStore.dailyData, TodoStore.dailyActiveDays, sortDaily);
     }
