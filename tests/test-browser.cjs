@@ -40,6 +40,8 @@ const server=http.createServer((req,res)=>{
  const storage=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('weeklyTodo')));
  const draft=page=>page.locator('#input-todo-name').inputValue();
  const save=page=>page.locator('#modal-save').click();
+ // 出現アニメーション中の一時的な translateX を、確定位置のはみ出しと混同しない。
+ const waitForToastEntry=toast=>toast.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
  const openConfirm=async(page,name='変更後')=>{
   await page.locator('#input-todo-name').fill(name);
   await save(page);
@@ -460,9 +462,10 @@ const server=http.createServer((req,res)=>{
    await weekday.click();assert.equal(await marked.count(),2);assert.match(await toast.innerText(),/2件/);
    const before=await row('review-first').evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderLeftColor,height:el.offsetHeight}));
    assert.notEqual(before.background,normal);
+   await waitForToastEntry(toast);
    const bounds=await toast.boundingBox(),actionBounds=await button.boundingBox();
-   assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1);
-   assert.ok(actionBounds.x>=bounds.x&&actionBounds.x+actionBounds.width<=bounds.x+bounds.width+1);
+   assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+   assert.ok(actionBounds.x>=bounds.x&&actionBounds.x+actionBounds.width<=bounds.x+bounds.width+1,JSON.stringify({bounds,actionBounds}));
    await button.focus();await page.keyboard.press('Enter');assert.equal(await highlighted.count(),2);
    const after=await row('review-first').evaluate(el=>({height:el.offsetHeight,shadow:getComputedStyle(el).boxShadow,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom}));
    assert.equal(after.height,before.height);assert.notEqual(after.shadow,'none');assert.ok(after.top>=0&&after.bottom<=760,JSON.stringify(after));
@@ -522,8 +525,9 @@ const server=http.createServer((req,res)=>{
    await start.fill('2026-12-16');await end.fill('2026-12-17');await saveSkip.click();
    assert.equal(await skipped.count(),2);assert.match(await skipped.first().locator('.future-todo-type').innerText(),/スキップ/);
    assert.match(await toast.innerText(),/2件/);
+   await waitForToastEntry(toast);
    for(const button of await toast.locator('.toast-action').all()){
-     const rect=await button.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1);
+     const rect=await button.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1,JSON.stringify(rect));
    }
    await toast.getByRole('button',{name:'変更した日程へ'}).click();assert.equal(await highlighted.count(),2);
    await page.evaluate(()=>App.updateView());assert.equal(await highlighted.count(),2);
