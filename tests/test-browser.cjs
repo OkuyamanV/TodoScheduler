@@ -534,6 +534,51 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>['skip-first','skip-second'].includes(t.id))),false);
    await ctx.close();console.log('PASS schedule skip '+width+'px: modal, dates, reset, conflicts, navigation and rollover');
   }
+  for(const width of [320,390,1024]){
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo'});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{if(!localStorage.getItem('notifyConfig'))localStorage.setItem('notifyConfig',JSON.stringify({startNotify:true,startSound:'none',endNotify:false,endSound:'piano3'}))});
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const control=id=>page.locator('#'+id);
+   await control('notify-setup').click();await control('settings-section-notification-toggle').click();
+   assert.equal(await control('notify-start-in-app').isChecked(),true);
+   assert.equal(await control('notify-start-sound-enabled').isChecked(),false);
+   assert.equal(await control('notify-start-sound').isDisabled(),true);
+   assert.equal(await control('notify-end-details').isVisible(),false);
+   await control('notify-start-in-app').uncheck();
+   assert.equal(await control('notify-start-empty').isVisible(),true);
+   await control('notify-start-sound-enabled').check();
+   await control('notify-start-sound').selectOption('piano2');
+   assert.equal(await control('notify-start-empty').isVisible(),false);
+   await control('notify-save-btn').click();
+   await page.evaluate(()=>App.addFutureTodo());
+   await page.waitForTimeout(100);
+   await control('input-todo-name').fill('通知テスト');
+   await control('input-future-date').fill('2026-12-15');
+   await page.locator('label:has(#todo-notify-default)').click();
+   assert.equal(await control('todo-notify-start-sound-enabled').isChecked(),true);
+   assert.equal(await control('todo-notify-start-in-app').isChecked(),false);
+   assert.equal(await control('todo-notify-end-sound-enabled').isChecked(),false);
+   await control('todo-notify-start-inherit').uncheck();
+   await control('todo-notify-start-in-app').check();
+   await control('todo-notify-start-sound').selectOption('game4');
+   await page.evaluate(()=>{window.previewed=[];SoundManager.playPreview=id=>window.previewed.push(id)});
+   await control('todo-preview-start').click();assert.deepEqual(await page.evaluate(()=>window.previewed),['game4']);
+   await control('input-has-time').selectOption('false');assert.equal(await control('todo-notify-end-group').isVisible(),false);
+   await control('input-has-time').selectOption('true');assert.equal(await control('todo-notify-end-group').isVisible(),true);
+   for(const id of ['todo-notify-start-in-app','todo-notify-start-sound','todo-preview-start','todo-notify-end-sound','todo-preview-end']){
+     const rect=await control(id).boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width+1,id+' overflow');
+   }
+   await control('modal-save').click();assert.equal(await top(page),null);
+   const task=await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト'));
+   assert.ok(task);assert.equal(task.notifyOverride.start.sound,'game4');assert.equal(task.notifyOverride.start.methods.inApp,true);
+   await page.reload({waitUntil:'domcontentloaded'});
+   assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
+   await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
+  }
   assert.deepEqual(pageErrors,[]);
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});

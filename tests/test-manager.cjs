@@ -505,3 +505,34 @@ test('skip modal unsaved Escape confirmation, discard, save validation and stale
     h.run('ModalManager.requestClose("schedule-skip-modal")');h.get('save-confirm-discard').onclick();assert.equal(h.top(),null);
     h.run('ScheduleSkipModal.open(skipRef);TodoStore.data[1]=[]');h.get('skip-save').onclick();assert.match(h.get('skip-error').textContent,/見つかりません/);assert.equal(h.top(),'schedule-skip-modal');
 });
+
+test('new notification editor starts inherited; first unlink copies effective globals, subsequent toggles retain custom values',()=>{
+ const h=setup();h.run('TodoStore.notifyConfig.startNotify=false;TodoStore.notifyConfig.endInApp=false;TodoModal.open(null)');
+ const get=id=>h.get('todo-notify-'+id),change=(id,v)=>{get(id).checked=v;get(id).dispatchEvent({type:'change'})};
+ assert.equal(get('default').checked,true);assert.equal(get('details').classList.contains('hidden'),true);
+ change('default',false);assert.equal(get('start-inherit').checked,true);
+ assert.equal(get('start-in-app').checked,false);assert.equal(get('start-sound-enabled').checked,false);
+ assert.equal(get('start-sound').disabled,false);
+ change('start-inherit',false);assert.equal(get('start-sound').disabled,true);
+ change('start-sound-enabled',true);assert.equal(get('start-sound').disabled,false);
+ get('start-sound').value='piano3';get('start-sound').dispatchEvent({type:'change'});
+ change('start-inherit',true);assert.equal(get('start-sound-enabled').checked,false);
+ change('start-inherit',false);assert.equal(get('start-sound-enabled').checked,true);
+ assert.equal(get('start-sound').value,'piano3');
+ change('default',true);change('default',false);assert.equal(get('start-sound-enabled').checked,true);
+ assert.equal(get('end-in-app').checked,false);assert.equal(get('end-sound-enabled').checked,true);
+ assert.equal(h.dirty(),true);
+});
+test('individual sound preview follows saved default even with global notification OFF and explicit sound overrides',()=>{
+ const h=setup();h.run('var played=[];globalThis.SoundManager={playPreview:id=>played.push(id)};TodoStore.notifyConfig.startNotify=false;TodoStore.notifyConfig.startSound="piano2";TodoModal.open(null)');
+ h.get('todo-notify-default').checked=false;h.get('todo-notify-default').dispatchEvent({type:'change'});
+ h.get('todo-preview-start').onclick();
+ h.get('todo-notify-start-sound').value='game4';h.get('todo-notify-start-sound').dispatchEvent({type:'change'});h.get('todo-preview-start').onclick();
+ assert.deepEqual(JSON.parse(h.run('JSON.stringify(played)')),['piano2','game4']);
+ const before=snapshot(h).notifyOverride;
+ h.get('input-has-time').value='false';h.get('input-has-time').dispatchEvent({type:'change'});
+ assert.equal(h.get('todo-notify-end-group').classList.contains('hidden'),true);
+ h.get('input-has-time').value='true';h.get('input-has-time').dispatchEvent({type:'change'});
+ assert.equal(h.get('todo-notify-end-group').classList.contains('hidden'),false);
+ assert.deepEqual(snapshot(h).notifyOverride,before);
+});

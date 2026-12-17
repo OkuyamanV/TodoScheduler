@@ -1955,3 +1955,79 @@ test('skip while active keeps completed and deleted records; a newly saved durat
     assert.equal(h.records().find(t=>t.id==='deleted').isDeleted,true);
     assert.ok(h.nodes.some(n=>n.id==='toast-end-duration'));
 });
+
+test('notification migration preserves every legacy mode, master toggle and no-sound combination',()=>{
+    for(const startNotify of [false,true]) for(const endNotify of [false,true])
+    for(const startSound of ['none','piano2']) for(const endSound of ['none','game4']) {
+        const modes=['default','all','start','end','none'];
+        const tasks=modes.map(mode=>rec(mode,today,{notifyOverride:mode}));
+        const h=setup({notifyConfig:{startNotify,endNotify,startSound,endSound},currentTodoList:dataOf(tasks)});
+        for(const task of h.records()) for(const event of ['start','end']){
+            const mode=task.id, globalEnabled=event==='start'?startNotify:endNotify;
+            const oldSound=event==='start'?startSound:endSound;
+            const enabled=mode==='all'||mode===event||(mode==='default'&&globalEnabled);
+            const actual=JSON.parse(h.run('JSON.stringify(NotificationSettings.resolve('+JSON.stringify(task.notifyOverride)+',TodoStore.notifyConfig,"'+event+'"))'));
+            assert.equal(actual.inApp,enabled);assert.equal(actual.sound,enabled&&oldSound!=='none');
+            if(actual.sound)assert.equal(actual.soundId,oldSound);
+        }
+        const before=h.writes.length;
+        h.run('TodoStore.migrateNotificationSettings()');
+        assert.equal(h.writes.length,before);
+        assert.deepEqual(setup(snapshot(h)).records(),h.records());
+    }
+});
+test('migration covers daily, weekly, past/future and removed weekday history without changing identity',()=>{
+    const old=rec('past-notify',past,{notifyOverride:'end',isCompleted:true,endNotified:true});
+    const future=rec('future-notify',next,{notifyOverride:'start',isDateOverride:true,fromDailyId:'routine'});
+    const h=setup({dailyTodo:[{...template,notifyOverride:'all'}],weeklyTodo:week(5,[{...template,id:'w',notifyOverride:'none'}]),
+        currentTodoList:{...dataOf([old,future]),weeklyDayCopyHistory:[{scheduledDate:today,source:{...template,id:'historical',notifyOverride:'end'}}]}});
+    const data=JSON.parse(h.run('JSON.stringify(TodoStore.currentData)'));
+    assert.deepEqual(data.todos.find(t=>t.id===old.id),{...old,notifyOverride:legacyNotification('end')});
+    assert.deepEqual(data.todos.find(t=>t.id===future.id),{...future,notifyOverride:legacyNotification('start')});
+    assert.deepEqual(data.weeklyDayCopyHistory[0].source.notifyOverride,legacyNotification('end'));
+    assert.deepEqual(JSON.parse(h.entries.dailyTodo)[0].notifyOverride,legacyNotification('all'));
+    assert.deepEqual(JSON.parse(h.entries.weeklyTodo)[5][0].notifyOverride,legacyNotification('none'));
+});
+test('sound-only start and end are recorded once without toast, unread or blinking',()=>{
+    const h=setup({notifyConfig:{startInApp:false,endInApp:false,startSound:'piano2',endSound:'game4'},
+        currentTodoList:dataOf([rec('start'),rec('end',today,{end:'11:00'})])});
+    h.run('App.tick();App.tick()');
+    assert.deepEqual(h.sounds,[['notify','game4','end'],['notify','piano2','start']]);
+    assert.equal(h.nodes.length,0);assert.equal(h.run('TodoNotifier.unreadNotificationIds.size'),0);
+    assert.equal(h.run('TodoNotifier.blinkInterval'),null);assert.equal(h.records().find(t=>t.id==='end').endNotified,true);
+    assert.equal(h.run('TodoNotifier.notifiedStartIds.has("start")'),true);
+});
+test('app-only and no-method notifications preserve correct history without sound',()=>{
+    const h=setup({notifyConfig:{startSoundEnabled:false,endSoundEnabled:false,showToast:false},
+        currentTodoList:dataOf([rec('start'),rec('end',today,{end:'11:00'}),rec('silent',today,{notifyOverride:'none'})])});
+    h.run('App.tick();App.tick()');assert.equal(h.sounds.length,0);assert.equal(h.nodes.length,0);
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify([...TodoNotifier.unreadNotificationIds])')),['end-end','start']);
+    assert.equal(h.records().find(t=>t.id==='end').endNotified,true);
+    assert.equal(h.run('TodoNotifier.notifiedStartIds.has("silent")'),false);
+    h.run('TodoStore.notifyConfig.startInApp=false;TodoStore.notifyConfig.endInApp=false;TodoNotifier.clearUnreadNotifications();App.tick()');
+    assert.equal(h.run('TodoNotifier.unreadNotificationIds.size'),0);
+});
+test('independent method and sound inheritance, override global OFF, and update default dynamically',()=>{
+    const custom={useDefault:false,start:{inheritMethods:true,methods:null,sound:'piano3'},
+        end:{inheritMethods:false,methods:{inApp:false,sound:true},sound:'default'}};
+    const h=setup({notifyConfig:{startNotify:true,endNotify:false,startSound:'game1',endSound:'game2'},
+        currentTodoList:dataOf([rec('custom-start',today,{notifyOverride:custom}),rec('custom-end',today,{end:'11:00',notifyOverride:custom})])});
+    h.run('TodoStore.notifyConfig.endSound="piano4"; App.tick();App.tick()');
+    assert.deepEqual(h.sounds,[['notify','piano4','end'],['notify','piano3','start']]);
+    assert.deepEqual(h.nodes.map(n=>n.id),['toast-custom-start']);
+    h.run('TodoStore.notifyConfig.startNotify=false');
+    assert.equal(h.run('NotificationSettings.resolve(TodoStore.currentData.todos[0].notifyOverride,TodoStore.notifyConfig,"start").sound'),false);
+});
+test('custom settings copy independently to daily, weekly, future override and restored records',()=>{
+    const custom={useDefault:false,start:{inheritMethods:false,methods:{inApp:false,sound:true},sound:'piano4'},
+        end:{inheritMethods:true,methods:null,sound:'game3'}};
+    const h=setup({dailyTodo:[{...template,notifyOverride:custom}],weeklyTodo:week(6,[{...template,id:'w',notifyOverride:custom}]),notifyConfig:notifyOff});
+    assert.ok(h.records().every(t=>JSON.stringify(t.notifyOverride)===JSON.stringify(custom)));
+    const override=h.run('TaskManager.saveDateOverride({sourceKey:"fromDailyId",sourceId:"routine"},'+JSON.stringify(next)+','+JSON.stringify({...template,notifyOverride:custom})+')');
+    assert.equal(override.error,undefined);
+    assert.deepEqual(h.records().find(t=>t.isDateOverride).notifyOverride,custom);
+    h.run('TodoStore.dailyData[0].notifyOverride.start.methods.sound=false');
+    assert.equal(h.records().find(t=>t.scheduledDate===today&&t.fromDailyId==='routine').notifyOverride.start.methods.sound,true);
+    assert.equal(h.records().find(t=>t.isDateOverride).notifyOverride.start.methods.sound,true);
+    assert.deepEqual(setup(snapshot(h)).records(),h.records());
+});
