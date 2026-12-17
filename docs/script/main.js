@@ -11,6 +11,7 @@ const App = {
 
     // 最後に画面を更新した「分」（分が変わった時だけ画面を再描画するためのキャッシュ）
     lastUpdatedMinute: "",
+    highlightedFutureIds: new Set(),
 
     // メインループはサウンドと無関係な固定間隔で動作する。
     BASE_INTERVAL: 10000,
@@ -68,6 +69,15 @@ const App = {
                 this.updateView();
             };
         });
+
+        // 自動更新や閲覧中のスクロールでは消さない。次のクリック/キー操作で解除する。
+        // キャプチャ段階で処理するため、トーストの確認クリック自体では新しい強調を消さない。
+        const clearHighlights = event => {
+            if (event.isTrusted !== false && !event.repeat &&
+                !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) this.clearFutureHighlights();
+        };
+        document.addEventListener('click', clearHighlights, true);
+        document.addEventListener('keydown', clearHighlights, true);
 
         // ヘッダーの操作類
         document.getElementById('current-view-mode').onchange = () => this.updateView(); // 未完了/完了/ゴミ箱 の切り替え
@@ -295,6 +305,20 @@ const App = {
         return { incomplete, completed, future };
     },
 
+    // 確認対象はIDで保持し、分が変わって描画し直しても強調を維持する。
+    highlightFutureTodos(ids, now = new Date()) {
+        const visible = new Set(this.getVisibleTodos(TodoStore.currentData.todos, now).future.map(todo => todo.id));
+        this.highlightedFutureIds = new Set([...ids].filter(id => visible.has(id)));
+        const first = TodoRenderer.applyFutureHighlights(this.highlightedFutureIds);
+        TodoRenderer.scrollToFutureRow(first);
+    },
+
+    clearFutureHighlights() {
+        if (!this.highlightedFutureIds.size) return;
+        this.highlightedFutureIds.clear();
+        TodoRenderer.applyFutureHighlights(this.highlightedFutureIds);
+    },
+
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
     updateView(now = new Date(), { checkNotifications = true } = {}) {
         const currentDay = now.getDay(); // 0:日 〜 6:土
@@ -395,7 +419,11 @@ const App = {
         // 各リストの抽出と描画を分離しているため、将来のセクション統合にも対応しやすい。
         TodoRenderer.renderCurrent(viewMode === 'completed' ? visible.completed : visible.incomplete,
             sortCurrent, viewMode, now);
-        TodoRenderer.renderFuture(visible.future, sortFuture, now);
+        const futureIds = new Set(visible.future.map(todo => todo.id));
+        for (const id of this.highlightedFutureIds) {
+            if (!futureIds.has(id)) this.highlightedFutureIds.delete(id);
+        }
+        TodoRenderer.renderFuture(visible.future, sortFuture, now, this.highlightedFutureIds);
         TodoRenderer.renderGrid(sortedFullData, this.days, currentDay);
         TodoRenderer.renderDaily(TodoStore.dailyData, TodoStore.dailyActiveDays, sortDaily);
     }

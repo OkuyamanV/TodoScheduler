@@ -239,6 +239,23 @@ const TodoRenderer = {
         }).join('') + '<button class="add-btn" onclick="App.addFutureTodo()">+ 未来のTodoに追加</button>';
     },
 
+    // DOMの並び順で先頭の対象行を返す。再描画せずに一時強調だけを更新する。
+    applyFutureHighlights(ids) {
+        let first = null;
+        document.querySelectorAll('#future-list .future-todo-row').forEach(row => {
+            const highlighted = ids.has(row.dataset.todoId);
+            row.classList.toggle('todo-highlighted', highlighted);
+            if (highlighted && !first) first = row;
+        });
+        return first;
+    },
+
+    scrollToFutureRow(row) {
+        if (!row) return;
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' });
+    },
+
     // --------------------------------------------------------
     // 2. 週間スケジュール（7日分のグリッド）の描画
     // --------------------------------------------------------

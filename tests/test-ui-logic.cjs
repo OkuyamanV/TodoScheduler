@@ -160,3 +160,21 @@ test('missing-source future colors derive from exact source and weekday, not tas
     run('TodoStore.dailyActiveDays.push(1);TodoRenderer.renderFuture(reviewRows,"start",reviewNow)');
     assert.doesNotMatch(row('off-day'),/source-missing|todo-highlighted/);
 });
+
+test('future highlight updates without rebuilding rows, returns first in rendered order and honors reduced motion',()=>{
+    const rows=['a','b','c'].map(id=>get('highlight-'+id));
+    rows.forEach((row,i)=>row.dataset.todoId=['a','b','c'][i]);
+    const originalAll=context.document.querySelectorAll;
+    context.document.querySelectorAll=selector=>{assert.equal(selector,'#future-list .future-todo-row');return rows};
+    try {
+        assert.equal(run('TodoRenderer.applyFutureHighlights(new Set(["c","b"]))'),rows[1]);
+        assert.ok(!rows[0].classList.contains('todo-highlighted'));assert.ok(rows[1].classList.contains('todo-highlighted'));assert.ok(rows[2].classList.contains('todo-highlighted'));
+        let scroll;rows[1].scrollIntoView=options=>scroll=options;
+        context.window={matchMedia:()=>({matches:true})};
+        run('TodoRenderer.scrollToFutureRow(TodoRenderer.applyFutureHighlights(new Set(["b"])))');
+        assert.equal(scroll.block,'center');assert.equal(scroll.behavior,'instant');assert.ok(!rows[2].classList.contains('todo-highlighted'));
+        context.window.matchMedia=()=>({matches:false});
+        run('TodoRenderer.scrollToFutureRow(TodoRenderer.applyFutureHighlights(new Set(["b"])))');assert.equal(scroll.behavior,'smooth');
+        assert.equal(run('TodoRenderer.applyFutureHighlights(new Set())'),null);assert.ok(rows.every(row=>!row.classList.contains('todo-highlighted')));
+    } finally {context.document.querySelectorAll=originalAll;}
+});

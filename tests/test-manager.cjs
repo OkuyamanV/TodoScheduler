@@ -473,3 +473,12 @@ test('no daily applicable weekdays: blank date, clear warning and no save',()=>{
     h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);
 });
 console.log('WITH FUTURE MODAL TOTAL: '+count);
+
+test('callbacks awaiting all modals close run once after background scroll restoration',()=>{
+    const h=setup();h.open(ids[0]);h.open(ids[2]);
+    h.run('let after=[];ModalManager.whenAllClosed(()=>after.push([ModalManager.getTopModal(),document.documentElement.classList.contains("modal-scroll-locked"),window.scrollY]))');
+    h.close(ids[2]);assert.equal(h.run('after.length'),0);
+    h.close(ids[0]);assert.equal(h.run('after.length'),1);
+    assert.equal(h.run('after[0][0]'),null);assert.equal(h.run('after[0][1]'),false);
+    h.run('ModalManager.whenAllClosed(()=>after.push("immediate"))');assert.equal(h.run('after[1]'),'immediate');
+});
