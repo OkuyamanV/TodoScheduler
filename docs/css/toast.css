@@ -151,3 +151,52 @@
 .toast-item.toast-warning:focus-visible {
     outline-color: var(--system-warning-text);
 }
+
+/* 操作結果の案内。通常通知・音声解除警告とは別の用途。 */
+.toast-item.toast-attention {
+    background: var(--attention-background);
+    border-left-color: var(--attention-color);
+    color: var(--attention-text);
+}
+
+.toast-header button.toast-close {
+    border: 0;
+    padding: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.toast-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 10px;
+}
+
+.toast-action {
+    border: 1px solid var(--attention-color);
+    border-radius: 5px;
+    padding: 6px 12px;
+    min-height: 36px;
+    font: inherit;
+    font-weight: bold;
+    color: var(--attention-text);
+    background: white;
+    cursor: pointer;
+}
+
+.toast-item button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .toast-item.toast-attention:not(.exit):hover {
+        background: var(--attention-hover);
+    }
+    .toast-action:not(:disabled):hover,
+    .toast-header button.toast-close:not(:disabled):hover {
+        background: var(--attention-hover);
+    }
+}

@@ -72,6 +72,7 @@ const DayCopyModal = {
         // 保存時点の当日を基準に、展開済みTodoへの同期も行う。
         const now = new Date();
         const todayKey = TaskDate.toKey(now);
+        const previousMissingFutureIds = TaskSchedule.getMissingFutureIds(now);
         const currentDay = now.getDay();
         const removedTodoIds = [];
         let history = TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData, todayKey);
@@ -144,7 +145,7 @@ const DayCopyModal = {
         }
         TodoNotifier.clearTodoNotifications(removedTodoIds);
         this.close();
-        App.updateView(now);
+        App.updateView(now, { previousMissingFutureIds });
     }
 };
 
@@ -213,8 +214,11 @@ const WeeklyEditModal = {
 const DeleteModal = {
     // infoText: ダイアログに表示するタスク名や時間のテキスト
     // onConfirm: ユーザーが「削除」ボタンを押した時に実行されるコールバック関数
-    open(infoText, onConfirm) {
+    open(infoText, onConfirm, { restoresSchedule = false } = {}) {
         document.getElementById('delete-modal-info').textContent = infoText;
+        document.getElementById('delete-modal-question').textContent = restoresSchedule
+            ? '変更した予定を削除しますか？' : '本当にこのTodoを削除しますか？';
+        document.getElementById('delete-modal-note').classList.toggle('hidden', !restoresSchedule);
         ModalManager.open('delete-modal');
 
         // OKボタンが押されたらコールバックを実行し、ダイアログを閉じる
@@ -279,13 +283,18 @@ const AllFullCompleteModal = {
 const SaveConfirmModal = {
     id: 'save-confirm-modal',
 
-    open({ title, onSave, onDiscard }) {
+    open({ title, onSave, onDiscard, discardLabel = '保存せずに閉じる' }) {
         if (ModalManager.isOpen(this.id)) return false;
 
         const cancel = document.getElementById('save-confirm-cancel');
         const discard = document.getElementById('save-confirm-discard');
         const save = document.getElementById('save-confirm-save');
         document.getElementById('save-confirm-title').textContent = title;
+        save.style.display = onSave ? '' : 'none';
+        document.getElementById('save-confirm-detail').textContent = onSave
+            ? '変更内容を保存して閉じますか？'
+            : '別の日付の設定を読み込むと、入力中の変更は失われます。';
+        discard.textContent = discardLabel;
 
         let handled = false;
         const cleanup = () => {

@@ -4,6 +4,7 @@
    ============================ */
 const ModalManager = {
     stack: [],
+    afterCloseCallbacks: [],
     scrollState: null,
     backgroundInertStates: new Map(),
     baseZIndex: 1000,
@@ -131,7 +132,17 @@ const ModalManager = {
                 top.focus({ preventScroll: true });
             }
         }
+        // トーストからの画面案内など、背面スクロールの解除後に実行する処理。
+        if (!this.stack.length) {
+            const callbacks = this.afterCloseCallbacks.splice(0);
+            callbacks.forEach(callback => this.whenAllClosed(callback));
+        }
         return true;
+    },
+
+    whenAllClosed(callback) {
+        if (this.stack.length) this.afterCloseCallbacks.push(callback);
+        else callback();
     },
 
     // --------------------------------------------------------

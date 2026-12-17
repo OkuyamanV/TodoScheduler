@@ -116,4 +116,65 @@ test('Todo modal header preserves title width and uses natural wrapping for one 
  assert.match(title,/flex:\s*0 0 auto/);assert.match(title,/white-space:\s*nowrap/);
  assert.match(warning,/flex:\s*1 1 0/);assert.match(warning,/min-width:\s*0/);assert.match(warning,/white-space:\s*normal/);
 });
+test('daily and weekly menus use edit, weekday settings (weekly only), date override, delete; shared deletion separator',()=>{
+    const originalAll=context.document.querySelectorAll,originalCreate=context.document.createElement;
+    const grid=get('week-grid'),columns=[];
+    grid.appendChild=node=>columns.push(node);
+    context.document.createElement=()=>({innerHTML:''});
+    context.document.querySelectorAll=()=>[];
+    try{
+        run('TodoRenderer.renderDaily([make("daily-menu",null)], [1], "start");TodoRenderer.renderGrid({0:[],1:[make("weekly-menu",null)],2:[],3:[],4:[],5:[],6:[]},["日","月","火","水","木","金","土"],1)');
+        const buttonLabels=html=>Array.from(html.matchAll(/<button[^>]*>([^<]*)<\/button>/g),m=>m[1]);
+        const daily=get('daily-list-container').innerHTML.match(/id="menu-daily-daily-menu">([\s\S]*?)<\/div>/)[1];
+        const weekly=columns[1].innerHTML.match(/id="menu-weekly-menu">([\s\S]*?)<\/div>/)[1];
+        assert.deepEqual(buttonLabels(daily),['編集','特定日を変更','削除']);
+        assert.deepEqual(buttonLabels(weekly),['編集','曜日設定','特定日を変更','削除']);
+        assert.match(daily,/App.openDateOverride\(null, 'daily-menu'\)/);
+        assert.match(weekly,/App.openDateOverride\(1, 'weekly-menu'\)/);
+        const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+        assert.match(css,/\.dropdown button\.delete-btn\s*\{[^}]*border-top:[^}]*margin-top:/);
+    }finally{context.document.querySelectorAll=originalAll;context.document.createElement=originalCreate;}
+});
 console.log('WITH FUTURE UI TOTAL: '+count);
+
+test('missing-source future colors derive from exact source and weekday, not task name or standalone status',()=>{
+    run(`const reviewNow=new Date(2026,11,5,12);
+    TodoStore.dailyData=[{id:"review-daily"}];TodoStore.dailyActiveDays=[0,6];
+    TodoStore.data[0]=[{id:"review-week"}];
+    const reviewRows=[
+        make("valid","2026-12-06",{fromDailyId:"review-daily",isScheduleDetached:true,isDateOverride:true}),
+        make("off-day","2026-12-07",{fromDailyId:"review-daily",isScheduleDetached:true,isDateOverride:true}),
+        make("deleted","2026-12-06",{fromDailyId:"removed",isScheduleDetached:true,isDateOverride:true}),
+        make("weekly-valid","2026-12-06",{fromWeeklyId:"review-week",isScheduleDetached:true,isDateOverride:true}),
+        make("weekly-wrong-day","2026-12-07",{fromWeeklyId:"review-week",isScheduleDetached:true}),
+        make("single","2026-12-06",{isAdhoc:true}),
+        make("protected","2026-12-06",{fromDailyId:"removed"}),
+        make("completed","2026-12-06",{fromDailyId:"removed",isScheduleDetached:true,isCompleted:true}),
+        make("started","2026-12-05",{fromDailyId:"removed",isScheduleDetached:true})
+    ];TodoRenderer.renderFuture(reviewRows,"start",reviewNow,new Set(["off-day","single"]));`);
+    const row=id=>get('future-list').innerHTML.match(new RegExp('<div class="([^"]+)" data-todo-id="'+id+'">'))[1];
+    for(const id of ['off-day','deleted','weekly-wrong-day'])assert.match(row(id),/source-missing/);
+    for(const id of ['valid','weekly-valid','single','protected','completed','started'])assert.doesNotMatch(row(id),/source-missing/);
+    for(const id of ['off-day','single'])assert.match(row(id),/todo-highlighted/);
+    assert.match(get('future-list').innerHTML,/元のスケジュールが適用されていません/);
+    run('TodoStore.dailyActiveDays.push(1);TodoRenderer.renderFuture(reviewRows,"start",reviewNow)');
+    assert.doesNotMatch(row('off-day'),/source-missing|todo-highlighted/);
+});
+
+test('future highlight updates without rebuilding rows, returns first in rendered order and honors reduced motion',()=>{
+    const rows=['a','b','c'].map(id=>get('highlight-'+id));
+    rows.forEach((row,i)=>row.dataset.todoId=['a','b','c'][i]);
+    const originalAll=context.document.querySelectorAll;
+    context.document.querySelectorAll=selector=>{assert.equal(selector,'#future-list .future-todo-row');return rows};
+    try {
+        assert.equal(run('TodoRenderer.applyFutureHighlights(new Set(["c","b"]))'),rows[1]);
+        assert.ok(!rows[0].classList.contains('todo-highlighted'));assert.ok(rows[1].classList.contains('todo-highlighted'));assert.ok(rows[2].classList.contains('todo-highlighted'));
+        let scroll;rows[1].scrollIntoView=options=>scroll=options;
+        context.window={matchMedia:()=>({matches:true})};
+        run('TodoRenderer.scrollToFutureRow(TodoRenderer.applyFutureHighlights(new Set(["b"])))');
+        assert.equal(scroll.block,'center');assert.equal(scroll.behavior,'instant');assert.ok(!rows[2].classList.contains('todo-highlighted'));
+        context.window.matchMedia=()=>({matches:false});
+        run('TodoRenderer.scrollToFutureRow(TodoRenderer.applyFutureHighlights(new Set(["b"])))');assert.equal(scroll.behavior,'smooth');
+        assert.equal(run('TodoRenderer.applyFutureHighlights(new Set())'),null);assert.ok(rows.every(row=>!row.classList.contains('todo-highlighted')));
+    } finally {context.document.querySelectorAll=originalAll;}
+});

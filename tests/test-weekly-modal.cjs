@@ -31,7 +31,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     script.tagName='SCRIPT';
     const button=get('opener');button.parent=header;button.focus();
     const overlays=ids.map(get);
-    for(const suffix of ["title","cancel","discard","save"])get("save-confirm-"+suffix).parent=get(ids[6]);
+    for(const suffix of ["title","cancel","discard","save","detail"])get("save-confirm-"+suffix).parent=get(ids[6]);
     const form=get('input-todo-name');form.parent=get('todo-modal');
     const startBlock=get('start-block'),endBlock=get('end-block');
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){

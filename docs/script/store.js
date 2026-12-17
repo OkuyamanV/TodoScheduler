@@ -27,6 +27,7 @@
    - fromWeeklyId   : String  // 週間スケジュールから生成された場合、その元データのID（単発・日間の場合は null）
    - fromDailyId    : String  // 日間スケジュールから生成された場合、その元データのID（単発・週間の場合は null）
    - isScheduleDetached : Boolean // 展開元IDは保持するが、スケジュールとの同期は行わない
+   - isDateOverride : Boolean // 「特定日を変更」で指定した個別の予定（旧データは false 相当）
    ============================ */
 
 /* ============================
@@ -129,6 +130,76 @@ const TaskSchedule = {
             !todo.isFullCompleted &&
             !todo.isDeleted &&
             !todo.isScheduleDetached;
+    },
+
+    // 元の種類・曜日・IDを明示し、同名の別スケジュールに紐付けない。
+    getSource(ref) {
+        if (ref?.sourceKey === 'fromDailyId') {
+            return TodoStore.dailyData.find(todo => todo.id === ref.sourceId) || null;
+        }
+        if (ref?.sourceKey === 'fromWeeklyId') {
+            return TodoStore.data[ref.dayIdx]?.find(todo => todo.id === ref.sourceId) || null;
+        }
+        return null;
+    },
+
+    getApplicableDays(ref) {
+        if (!this.getSource(ref)) return [];
+        return ref.sourceKey === 'fromDailyId' ? TodoStore.dailyActiveDays : [ref.dayIdx];
+    },
+
+    getNearestApplicableDate(ref, now = new Date()) {
+        const days = this.getApplicableDays(ref);
+        for (let offset = 0; offset < 7; offset++) {
+            const date = new Date(now);
+            date.setDate(date.getDate() + offset);
+            if (days.includes(date.getDay())) return TaskDate.toKey(date);
+        }
+        return '';
+    },
+
+    // 指定された予定日に元のスケジュールが現在も適用されるかを確認する。
+    getOccurrenceSource(todo) {
+        if (!todo || !TaskDate.isValidKey(todo.scheduledDate)) return null;
+        const dayIdx = new Date(todo.scheduledDate + 'T00:00:00').getDay();
+        const ref = todo.fromDailyId
+            ? { sourceKey: 'fromDailyId', sourceId: todo.fromDailyId, dayIdx: null }
+            : { sourceKey: 'fromWeeklyId', sourceId: todo.fromWeeklyId, dayIdx };
+        return this.getApplicableDays(ref).includes(dayIdx) ? this.getSource(ref) : null;
+    },
+
+    // 元の適用がなくなっても予約自体は維持する。状態は現在の出自・曜日から導出する。
+    isMissingFutureSource(todo, now = new Date()) {
+        return TaskDate.isReservable(todo) && TaskDate.isUpcoming(todo, now) &&
+            !!(todo.fromDailyId || todo.fromWeeklyId) && !this.getOccurrenceSource(todo);
+    },
+
+    getMissingFutureIds(now = new Date()) {
+        return new Set(TodoStore.currentData.todos
+            .filter(todo => this.isMissingFutureSource(todo, now)).map(todo => todo.id));
+    },
+
+    // 展開済み判定と特定日の変更で同じ出自・予定日の組を使用する。
+    findOccurrence(sourceKey, sourceId, scheduledDate, todos = TodoStore.currentData.todos) {
+        return todos.find(todo => todo[sourceKey] === sourceId && todo.scheduledDate === scheduledDate);
+    },
+
+    getDateOverrideTarget(ref, scheduledDate, now = new Date()) {
+        const source = this.getSource(ref);
+        if (!source) return { error: '元のスケジュールが見つかりません' };
+        const applicableDays = this.getApplicableDays(ref);
+        if (!applicableDays.length) return { source, error: '適用曜日が設定されていません' };
+        if (!TaskDate.isValidKey(scheduledDate) || scheduledDate < TaskDate.toKey(now)) {
+            return { source, error: '予定日は今日以降の日付を設定してください' };
+        }
+        if (!applicableDays.includes(new Date(scheduledDate + 'T00:00:00').getDay())) {
+            return { source, error: 'スケジュールの適用曜日を選択してください' };
+        }
+        const existing = this.findOccurrence(ref.sourceKey, ref.sourceId, scheduledDate);
+        if (existing?.isCompleted || existing?.isFullCompleted) {
+            return { source, existing, error: '完了済みの予定は変更できません' };
+        }
+        return { source, existing };
     },
 
     // 出現曜日設定で同じTodoとして扱う既存の比較条件。
@@ -280,7 +351,8 @@ const TaskFactory = {
             isAdhoc: !!params.isAdhoc,
             fromWeeklyId: params.fromWeeklyId || null,
             fromDailyId: params.fromDailyId || null,
-            isScheduleDetached: !!params.isScheduleDetached
+            isScheduleDetached: !!params.isScheduleDetached,
+            isDateOverride: !!params.isDateOverride
         };
     }
 };

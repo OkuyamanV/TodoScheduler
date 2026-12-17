@@ -203,7 +203,7 @@ const TodoRenderer = {
     },
 
     // 未来のTodo：現在のTodoと同じ配列・日付順。操作は編集と削除のみ。
-    renderFuture(todos, sortType, now = new Date()) {
+    renderFuture(todos, sortType, now = new Date(), highlightedIds = new Set()) {
         const list = document.getElementById('future-list');
         const todayKey = TaskDate.toKey(now);
         const sorted = this.sortByDate(todos, sortType, todayKey);
@@ -213,16 +213,21 @@ const TodoRenderer = {
             const date = t.scheduledDate.replace(/-/g, '/');
             const time = t.hasTime && t.end !== '23:59' ? `${t.start} ～ ${t.end}` : t.start;
             // 時計を巻き戻した場合などの展開済みデータも保護する。
-            // 単発以外の未来分には、今回の単発編集・削除メニューを表示しない。
+            // 通常の同期中の未来分には操作メニューを表示しない。
             const menu = TaskManager.isEditableFutureTodo(t, now) ? `
                 <span class="menu-dots" onclick="App.toggleMenu('future-${t.id}')">⋮</span>
                 <div class="dropdown" id="menu-future-${t.id}">
                     <button onclick="App.editFutureTodo('${t.id}')">編集</button>
                     <button class="delete-btn" onclick="App.deleteFutureTodo('${t.id}')">削除</button>
                 </div>` : '';
+            const missing = TaskSchedule.isMissingFutureSource(t, now);
+            const classes = 'future-todo-row' + (missing ? ' source-missing' : '') +
+                (highlightedIds.has(t.id) ? ' todo-highlighted' : '');
+            const missingLabel = missing ? ' title="元のスケジュールが適用されていません" aria-label="' +
+                type + '（元のスケジュールが適用されていません）"' : '';
             return `
-                <div class="future-todo-row">
-                    <div class="future-todo-type">${type}</div>
+                <div class="${classes}" data-todo-id="${this.escapeName(t.id)}">
+                    <div class="future-todo-type"${missingLabel}>${type}</div>
                     <div class="todo-name" title="${name}">${name}</div>
                     <div class="future-todo-when">
                         <span class="future-todo-date">${date}</span>
@@ -232,6 +237,23 @@ const TodoRenderer = {
                 </div>
             `;
         }).join('') + '<button class="add-btn" onclick="App.addFutureTodo()">+ 未来のTodoに追加</button>';
+    },
+
+    // DOMの並び順で先頭の対象行を返す。再描画せずに一時強調だけを更新する。
+    applyFutureHighlights(ids) {
+        let first = null;
+        document.querySelectorAll('#future-list .future-todo-row').forEach(row => {
+            const highlighted = ids.has(row.dataset.todoId);
+            row.classList.toggle('todo-highlighted', highlighted);
+            if (highlighted && !first) first = row;
+        });
+        return first;
+    },
+
+    scrollToFutureRow(row) {
+        if (!row) return;
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        row.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' });
     },
 
     // --------------------------------------------------------
@@ -258,8 +280,9 @@ const TodoRenderer = {
                         <small class="weekly-todo-time">${timeDisplay}</small>
                         <span class="menu-dots" onclick="App.toggleMenu('${t.id}')">⋮</span>
                         <div class="dropdown" id="menu-${t.id}">
-                            <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
                             <button onclick="App.editTodo(${idx}, '${t.id}')">編集</button>
+                            <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
+                            <button onclick="App.openDateOverride(${idx}, '${t.id}')">特定日を変更</button>
                             <button class="delete-btn" onclick="App.deleteTodo(${idx}, '${t.id}')">削除</button>
                         </div>
                     </div>
@@ -312,6 +335,7 @@ const TodoRenderer = {
                     <span class="menu-dots" onclick="App.toggleMenu('daily-${t.id}')">⋮</span>
                     <div class="dropdown" id="menu-daily-${t.id}">
                         <button onclick="App.editDailyTodo('${t.id}')">編集</button>
+                        <button onclick="App.openDateOverride(null, '${t.id}')">特定日を変更</button>
                         <button class="delete-btn" onclick="App.deleteDailyTodo('${t.id}')">削除</button>
                     </div>
                 </div>

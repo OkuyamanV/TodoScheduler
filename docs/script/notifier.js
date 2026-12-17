@@ -83,8 +83,11 @@ const TodoNotifier = {
     },
 
     // 編集直後の通知チェックを妨げないよう、古い通知を即時除去する。
-    resetNotification(todoId) {
+    resetNotification(todoId, { preserveStart = false } = {}) {
+        // 開始時刻が変わらない特定日編集では、確認済みの開始通知を再発行しない。
+        const alreadyStarted = preserveStart && this.notifiedStartIds.has(todoId);
         this.clearTodoNotifications([todoId]);
+        if (alreadyStarted) this.notifiedStartIds.add(todoId);
     },
 
     // 日替わり時、当日のタスク以外の通知・履歴・未確認状態を整理する。
