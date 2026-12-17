@@ -198,9 +198,15 @@
                     <div id="todo-notify-details" class="hidden">
                         <div id="todo-notify-start-group" class="notification-event">
                             <h4>タスク開始時の通知</h4>
-                            <div class="notification-method-row">
+                            <div class="notification-method-row notification-inherit-row">
                                 <span>通知方法</span>
-                                <label class="notification-checkbox"><input type="checkbox" id="todo-notify-start-inherit" aria-label="開始時の通知方法をデフォルトにする"> デフォルト</label>
+                                <label class="notification-inherit-control">
+                                    <span>デフォルト</span>
+                                    <span class="toggle-switch">
+                                        <input type="checkbox" role="switch" id="todo-notify-start-inherit" aria-label="開始時の通知方法をデフォルトにする">
+                                        <span class="toggle-slider"></span>
+                                    </span>
+                                </label>
                             </div>
                             <div class="notification-method-row notification-method-options" role="group" aria-label="開始時の通知方法">
                                 <label class="notification-checkbox"><input type="checkbox" id="todo-notify-start-in-app"> アプリ内</label>
@@ -215,9 +221,15 @@
                         </div>
                         <div id="todo-notify-end-group" class="notification-event">
                             <h4>タスク終了時の通知</h4>
-                            <div class="notification-method-row">
+                            <div class="notification-method-row notification-inherit-row">
                                 <span>通知方法</span>
-                                <label class="notification-checkbox"><input type="checkbox" id="todo-notify-end-inherit" aria-label="終了時の通知方法をデフォルトにする"> デフォルト</label>
+                                <label class="notification-inherit-control">
+                                    <span>デフォルト</span>
+                                    <span class="toggle-switch">
+                                        <input type="checkbox" role="switch" id="todo-notify-end-inherit" aria-label="終了時の通知方法をデフォルトにする">
+                                        <span class="toggle-slider"></span>
+                                    </span>
+                                </label>
                             </div>
                             <div class="notification-method-row notification-method-options" role="group" aria-label="終了時の通知方法">
                                 <label class="notification-checkbox"><input type="checkbox" id="todo-notify-end-in-app"> アプリ内</label>

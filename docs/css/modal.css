@@ -809,6 +809,19 @@ select {
     gap: 8px;
     font-size: .9rem;
 }
+/* デフォルト継承はモード切替のため、通知方法の選択とは別のスイッチにする。 */
+.notification-inherit-row {
+    justify-content: space-between;
+}
+.notification-method-row .notification-inherit-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-weight: normal;
+    white-space: nowrap;
+    cursor: pointer;
+}
 .notification-method-options { padding-left: 8px; }
 .notification-method-row .notification-checkbox {
     display: inline-flex;

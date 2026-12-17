@@ -574,8 +574,46 @@ const server=http.createServer((req,res)=>{
    assert.equal(await control('todo-notify-start-sound-enabled').isChecked(),true);
    assert.equal(await control('todo-notify-start-in-app').isChecked(),false);
    assert.equal(await control('todo-notify-end-sound-enabled').isChecked(),false);
-   await control('todo-notify-start-inherit').uncheck();
-   await control('todo-notify-start-in-app').check();
+   // 通知方法の継承はトグル、実際の通知手段はチェックボックスのまま。
+   for(const event of ['start','end']){
+     const inherit=control('todo-notify-'+event+'-inherit');
+     const row=page.locator('.notification-inherit-row').filter({has:inherit});
+     const toggle=row.locator('.toggle-slider');
+     const title=row.locator(':scope > span');
+     const inApp=control('todo-notify-'+event+'-in-app');
+     const sound=control('todo-notify-'+event+'-sound-enabled');
+     assert.equal(await inherit.getAttribute('role'),'switch');
+     assert.equal(await inherit.isChecked(),true);
+     assert.equal(await inApp.isDisabled(),true);
+     assert.equal(await sound.isDisabled(),true);
+     const [rowBox,titleBox,toggleBox]=await Promise.all([row.boundingBox(),title.boundingBox(),toggle.boundingBox()]);
+     assert.ok(rowBox&&titleBox&&toggleBox);
+     assert.ok(Math.abs(titleBox.y+titleBox.height/2-toggleBox.y-toggleBox.height/2)<=1,'notification method title and switch must stay on one line');
+     assert.ok(Math.abs((rowBox.x+rowBox.width)-(toggleBox.x+toggleBox.width))<=1,'notification switch must be right aligned');
+     assert.ok(toggleBox.x>=titleBox.x+titleBox.width&&toggleBox.x+toggleBox.width<=width+1);
+     assert.equal(toggleBox.width,42);
+     assert.equal(toggleBox.height,22);
+     await toggle.click();
+     assert.equal(await inherit.isChecked(),false);
+     assert.equal(await inApp.isDisabled(),false);
+     assert.equal(await sound.isDisabled(),false);
+     await inApp.check();
+     // テキストもクリック可能。継承に戻しても個別指定した値は保持する。
+     await row.getByText('デフォルト',{exact:true}).click();
+     assert.equal(await inherit.isChecked(),true);
+     assert.equal(await inApp.isChecked(),false);
+     assert.equal(await inApp.isDisabled(),true);
+     await inherit.focus();
+     await page.keyboard.press('Space');
+     assert.equal(await inherit.isChecked(),false);
+     assert.equal(await inApp.isChecked(),true);
+     assert.equal(await inApp.isDisabled(),false);
+     if(event==='end'){
+       await toggle.click();
+       assert.equal(await inherit.isChecked(),true);
+       assert.equal(await inApp.isDisabled(),true);
+     }
+   }
    await control('todo-notify-start-sound').selectOption('game4');
    await page.evaluate(()=>{window.previewed=[];SoundManager.playPreview=id=>window.previewed.push(id)});
    await control('todo-preview-start').click();assert.deepEqual(await page.evaluate(()=>window.previewed),['game4']);
@@ -586,7 +624,7 @@ const server=http.createServer((req,res)=>{
    }
    await control('modal-save').click();assert.equal(await top(page),null);
    const task=await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト'));
-   assert.ok(task);assert.equal(task.notifyOverride.start.sound,'game4');assert.equal(task.notifyOverride.start.methods.inApp,true);
+   assert.ok(task);assert.equal(task.notifyOverride.start.sound,'game4');assert.equal(task.notifyOverride.start.inheritMethods,false);assert.equal(task.notifyOverride.start.methods.inApp,true);assert.equal(task.notifyOverride.end.inheritMethods,true);
    await page.reload({waitUntil:'domcontentloaded'});
    assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
    await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
