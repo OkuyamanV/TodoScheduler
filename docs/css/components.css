@@ -325,6 +325,20 @@
             background-color: #f1f3f4;
         }
 
+/* 破壊的な操作を他の操作から分離する。メニューの横幅は増やさない。 */
+.dropdown button.delete-btn {
+    border-top: 1px solid #ddd;
+    margin-top: 4px;
+}
+
+/* 7列が狭い中間幅では、左端の週間メニューを画面外にはみ出させない。 */
+@media (min-width: 601px) and (max-width: 960px) {
+    .week-grid .day-column:first-child .dropdown {
+        left: 0;
+        right: auto;
+    }
+}
+
 .delete-btn {
     color: var(--danger-color);
     font-weight: bold;

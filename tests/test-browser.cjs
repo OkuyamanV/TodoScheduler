@@ -359,6 +359,76 @@ const server=http.createServer((req,res)=>{
    await ctx.close();
    console.log('PASS future Todo '+width+'px: add, validation, date-only dirty, sort/view independence, edit/delete/reload/rollover/layout');
   }
+  // 特定日の変更：日間・週間メニューからの登録、初期値、変更済み再選択、削除で通常に戻す。
+  for(const width of [320,390,768,1024]){
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.evaluate(()=>{
+    TodoStore.saveDaily([TaskFactory.create({id:'daily-override',name:'日間の長い予定名を表示するテスト',start:'13:00',end:'14:00',taskType:'check'})]);
+    TodoStore.saveDailyActiveDays([3]);
+    const weekly=TodoStore.data;
+    weekly[0]=[TaskFactory.create({id:'sunday-override',name:'日曜の予定',start:'13:00',end:'14:00',taskType:'check'})];
+    weekly[1]=[TaskFactory.create({id:'weekly-override',name:'週間の予定',start:'13:00',end:'14:00',taskType:'check'})];
+    TodoStore.saveWeekly(weekly);App.updateView();
+   });
+   const daily=page.locator('#daily-list-container .daily-todo-row').first(),weekly=page.locator('#week-grid .saved-todo').filter({hasText:'週間の予定'});
+   const rows=page.locator('#section-future .future-todo-row'), date=page.locator('#input-future-date'),name=page.locator('#input-todo-name');
+   const getTodos=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('currentTodoList')).todos);
+   const openOverride=async row=>{
+    await row.locator('.menu-dots').click();
+    const menu=row.locator('.dropdown');
+    const bounds=await menu.boundingBox();
+    assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+    assert.equal(await menu.getByRole('button',{name:'削除',exact:true}).evaluate(el=>getComputedStyle(el).borderTopWidth),'1px');
+    await menu.getByRole('button',{name:'特定日を変更'}).click();
+    assert.equal(await top(page),'todo-modal');
+    assert.equal(await page.locator('#modal-title').textContent(),'特定日を変更');
+   };
+   await openOverride(page.locator('#week-grid .saved-todo').filter({hasText:'日曜の予定'}));
+   assert.equal(await date.inputValue(),'2026-12-20');await page.locator('#modal-cancel').click();
+   await openOverride(daily);assert.equal(await date.inputValue(),'2026-12-16');
+   assert.equal(await name.inputValue(),'日間の長い予定名を表示するテスト');
+   await date.fill('2026-12-15');await save(page);
+   assert.equal(await top(page),'todo-modal');
+   assert.match(await page.locator('#todo-error-msg').textContent(),/適用曜日/);
+   const layout=await page.evaluate(()=>{
+    const h=document.querySelector('#todo-modal .modal-header').getBoundingClientRect(),t=document.getElementById('modal-title').getBoundingClientRect(),w=document.getElementById('todo-error-msg').getBoundingClientRect();
+    return {headerRight:h.right,titleRight:t.right,warningLeft:w.left,warningRight:w.right,warningWidth:w.width};
+   });
+   assert.ok(layout.warningLeft>=layout.titleRight&&layout.warningRight<=layout.headerRight+1&&layout.warningWidth>0);
+   await date.fill('2026-12-16');await name.fill('日間の変更後');
+   await page.evaluate(()=>{TodoModal.setTime('start','15:00');TodoModal.setTime('end','16:00')});
+   await save(page);assert.equal(await top(page),null);assert.equal(await rows.count(),1);
+   const [first]=await getTodos();assert.ok(first.isDateOverride&&first.isScheduleDetached);assert.equal(first.fromDailyId,'daily-override');
+   await openOverride(daily);assert.equal(await name.inputValue(),'日間の変更後');
+   await name.fill('未保存の名前');await date.fill('2026-12-23');
+   assert.equal(await top(page),'save-confirm-modal');await page.locator('#save-confirm-cancel').click();
+   assert.equal(await name.inputValue(),'未保存の名前');assert.equal(await date.inputValue(),'2026-12-16');
+   await date.fill('2026-12-23');await page.locator('#save-confirm-discard').click();
+   assert.equal(await name.inputValue(),'日間の長い予定名を表示するテスト');
+   await page.locator('#modal-cancel').click();
+   await openOverride(weekly);assert.equal(await date.inputValue(),'2026-12-14');
+   await date.fill('2026-12-21');await page.evaluate(()=>{TodoModal.setTime('start','15:00');TodoModal.setTime('end','16:00')});
+   await save(page);assert.equal(await rows.count(),2);
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await rows.count(),2);
+   const changed=rows.filter({hasText:'日間の変更後'});
+   await changed.locator('.menu-dots').click();await changed.getByRole('button',{name:'編集'}).click();
+   assert.ok(await date.isHidden());assert.equal(await page.locator('#input-todo-scheduled-date').inputValue(),'2026/12/16');
+   await page.locator('#modal-cancel').click();
+   await changed.locator('.menu-dots').click();await changed.getByRole('button',{name:'削除'}).click();
+   assert.ok(await page.locator('#delete-modal-note').isVisible());await page.locator('#delete-cancel').click();
+   assert.equal(await rows.count(),2);
+   await changed.locator('.menu-dots').click();await changed.getByRole('button',{name:'削除'}).click();await page.locator('#delete-confirm').click();
+   assert.equal(await rows.count(),1);assert.ok(!(await getTodos()).some(t=>t.id===first.id));
+   await page.clock.setFixedTime(new Date('2026-12-16T13:00:00+09:00'));await page.evaluate(()=>App.updateView());
+   assert.ok((await getTodos()).some(t=>t.fromDailyId==='daily-override'&&t.scheduledDate==='2026-12-16'&&t.start==='13:00'&&!t.isDateOverride));
+   await ctx.close();
+   console.log('PASS date override '+width+'px: menus, date validation, dirty date switch, future edit, reload, cancellation and normal expansion');
+  }
   assert.deepEqual(pageErrors,[]);
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});

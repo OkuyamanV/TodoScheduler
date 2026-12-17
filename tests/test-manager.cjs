@@ -466,4 +466,10 @@ test('date override delete confirms restoration only when source applies and res
     assert.equal(h.get('delete-modal-question').textContent,'本当にこのTodoを削除しますか？');assert.ok(h.get('delete-modal-note').classList.contains('hidden'));
     h.get('delete-confirm').onclick();assert.equal(h.run('TodoStore.currentData.todos.length'),0);
 });
+test('no daily applicable weekdays: blank date, clear warning and no save',()=>{
+    const h=setup();h.run('TodoStore.dailyData=[TodoStore.data[1][0]];TodoStore.dailyActiveDays=[]');
+    openOverride(h,true);assert.equal(h.get('input-future-date').value,'');
+    assert.match(h.get('todo-error-msg').textContent,/適用曜日が設定されていません/);
+    h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);
+});
 console.log('WITH FUTURE MODAL TOTAL: '+count);

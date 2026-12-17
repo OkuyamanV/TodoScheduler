@@ -278,22 +278,22 @@ const TodoModal = {
         this.focusName();
     },
 
-    loadTaskSettings(todo = {}) {
-        const settings = TaskSchedule.getTaskSettings(todo);
-        document.getElementById('input-todo-name').value = settings.name;
-        document.getElementById('input-has-time').value = String(settings.hasTime);
-        document.getElementById('input-task-type').value = settings.taskType;
-        document.getElementById('input-is-carry-over').checked = settings.isCarryOver;
-        document.getElementById('input-notify-override').value = settings.notifyOverride;
-        this.setTime('start', settings.start);
-        this.setTime('end', settings.end);
+    loadTaskSettings(todo) {
+        document.getElementById('input-todo-name').value = todo.name;
+        document.getElementById('input-has-time').value = todo.hasTime ? 'true' : 'false';
+        document.getElementById('input-task-type').value = todo.taskType || 'duration';
+        document.getElementById('input-is-carry-over').checked = !!todo.isCarryOver;
+        document.getElementById('input-notify-override').value = todo.notifyOverride || 'default';
+        this.setTime('start', todo.start);
+        this.setTime('end', todo.end);
     },
 
     getOverrideInitialSettings(target) {
         const existing = target.existing;
         // 削除済みは元設定から新しく入力する。完了済みは編集の対象にしない。
-        return existing && !existing.isDeleted && !existing.isCompleted && !existing.isFullCompleted
+        const todo = existing && !existing.isDeleted && !existing.isCompleted && !existing.isFullCompleted
             ? existing : target.source;
+        return TaskSchedule.getTaskSettings(todo || {});
     },
 
     getOverrideSettingsSnapshot() {

@@ -116,4 +116,23 @@ test('Todo modal header preserves title width and uses natural wrapping for one 
  assert.match(title,/flex:\s*0 0 auto/);assert.match(title,/white-space:\s*nowrap/);
  assert.match(warning,/flex:\s*1 1 0/);assert.match(warning,/min-width:\s*0/);assert.match(warning,/white-space:\s*normal/);
 });
+test('daily and weekly menus use edit, weekday settings (weekly only), date override, delete; shared deletion separator',()=>{
+    const originalAll=context.document.querySelectorAll,originalCreate=context.document.createElement;
+    const grid=get('week-grid'),columns=[];
+    grid.appendChild=node=>columns.push(node);
+    context.document.createElement=()=>({innerHTML:''});
+    context.document.querySelectorAll=()=>[];
+    try{
+        run('TodoRenderer.renderDaily([make("daily-menu",null)], [1], "start");TodoRenderer.renderGrid({0:[],1:[make("weekly-menu",null)],2:[],3:[],4:[],5:[],6:[]},["日","月","火","水","木","金","土"],1)');
+        const buttonLabels=html=>Array.from(html.matchAll(/<button[^>]*>([^<]*)<\/button>/g),m=>m[1]);
+        const daily=get('daily-list-container').innerHTML.match(/id="menu-daily-daily-menu">([\s\S]*?)<\/div>/)[1];
+        const weekly=columns[1].innerHTML.match(/id="menu-weekly-menu">([\s\S]*?)<\/div>/)[1];
+        assert.deepEqual(buttonLabels(daily),['編集','特定日を変更','削除']);
+        assert.deepEqual(buttonLabels(weekly),['編集','曜日設定','特定日を変更','削除']);
+        assert.match(daily,/App.openDateOverride\(null, 'daily-menu'\)/);
+        assert.match(weekly,/App.openDateOverride\(1, 'weekly-menu'\)/);
+        const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+        assert.match(css,/\.dropdown button\.delete-btn\s*\{[^}]*border-top:[^}]*margin-top:/);
+    }finally{context.document.querySelectorAll=originalAll;context.document.createElement=originalCreate;}
+});
 console.log('WITH FUTURE UI TOTAL: '+count);

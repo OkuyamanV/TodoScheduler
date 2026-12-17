@@ -1663,4 +1663,13 @@ test('date override save revalidates the completed state and current time, stora
     h.failSave(true);assert.throws(()=>saveOverride(h,true,next),/simulated write failure/);
     assert.equal(h.entries.currentTodoList,before);assert.ok(h.records().every(t=>!t.isDateOverride));
 });
+test('App date override entry uses exact daily or weekly source and rejects missing source',()=>{
+    const h=setup({dailyTodo:[template],weeklyTodo:week(6,[template])});
+    h.run('let opened=[];TodoModal.open=(...args)=>opened.push(args);App.openDateOverride(null,"routine")');
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(App.currentContext.dateOverride)')),dateOverrideRef(true));
+    h.run('App.openDateOverride(6,"routine")');
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(App.currentContext.dateOverride)')),dateOverrideRef(false));
+    h.run('App.openDateOverride(5,"routine");App.openDateOverride(null,"missing")');
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(opened)')),[[null],[6]]);
+});
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);
