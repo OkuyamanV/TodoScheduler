@@ -17,9 +17,9 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00'){
  const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
- for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
+ for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
  return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
@@ -2030,4 +2030,224 @@ test('custom settings copy independently to daily, weekly, future override and r
     assert.equal(h.records().find(t=>t.scheduledDate===today&&t.fromDailyId==='routine').notifyOverride.start.methods.sound,true);
     assert.equal(h.records().find(t=>t.isDateOverride).notifyOverride.start.methods.sound,true);
     assert.deepEqual(setup(snapshot(h)).records(),h.records());
+});
+
+// データ管理：本体と同じ展開・日替わり処理を通して検証する。
+const allData = 'Object.keys(DataManagement.labels)';
+const managedState = h => JSON.parse(h.run('JSON.stringify(DataManagement.capture())'));
+const exportData = (h, keys) => JSON.parse(h.run('JSON.stringify(DataManagement.export('+JSON.stringify(keys)+'))'));
+const loadBackup = (h, backup, keys) => h.run('DataManagement.apply("import",'+JSON.stringify(keys)+','+JSON.stringify(backup)+',new Date(),()=>App.updateView(new Date(),{checkNotifications:false}))');
+const deleteData = (h, keys) => h.run('DataManagement.apply("delete",'+JSON.stringify(keys)+',null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false}))');
+const dataSeed = () => ({
+    dailyTodo:[task('routine','08:00',{skipPeriod:{startDate:next,endDate:'2026-12-07'}}), task('done-source'), task('hidden-source')],
+    dailyActiveDays:[0,6],
+    weeklyTodo:week(6,[task('weekly','08:00')]),
+    currentTodoList:dataOf([
+        rec('active',today,{isAdhoc:true}), rec('future',next,{isAdhoc:true}),
+        rec('done',today,{fromDailyId:'done-source',isCompleted:true,completedTime:'10:00'}),
+        rec('hidden',today,{fromDailyId:'hidden-source',isCompleted:true,isFullCompleted:true,completedTime:'10:00'}),
+        rec('override',next,{fromDailyId:'routine',isScheduleDetached:true,isDateOverride:true})
+    ]),
+    taskConfig:config(3,false),notifyConfig:{...notifyOff,volume:.27},
+    settingsSectionStates:{taskCompletion:true}
+});
+test('data export: all six categories, skipped override, hidden history, settings and checkpoint',()=>{
+    const h=setup(dataSeed());const before={...h.entries};const backup=JSON.parse(h.run('JSON.stringify(DataManagement.export('+allData+'))'));
+    assert.deepEqual(Object.keys(backup.data),['current','completed','future','daily','weekly','settings']);
+    assert.ok(backup.data.current.some(t=>t.id==='active'));
+    assert.deepEqual(backup.data.completed.map(t=>t.id),['done','hidden']);
+    assert.deepEqual(backup.data.future.map(t=>t.id),['future','override']);
+    assert.deepEqual(backup.data.daily.activeDays,[0,6]);assert.deepEqual(backup.data.daily.todos[0].skipPeriod,{startDate:next,endDate:'2026-12-07'});
+    assert.equal(backup.data.settings.notifyConfig.volume,.27);assert.equal(backup.data.settings.taskConfig.maxMissedTaskDays,3);
+    assert.equal(backup.checkpoint.lastTaskExpansionAt,h.run('TodoStore.currentData.lastTaskExpansionAt'));
+    assert.deepEqual(h.entries,before,'export must not write data');
+});
+test('data export: empty selected group distinct from omitted group; future export does not expose other data',()=>{
+    const h=setup();const clean=exportData(h,['daily']);assert.deepEqual(Object.keys(clean.data),['daily']);assert.deepEqual(clean.data.daily.todos,[]);
+    const populated=setup(dataSeed());const backed=exportData(populated,['future']);assert.deepEqual(Object.keys(backed.data),['future']);
+    assert.ok(!('checkpoint' in backed));assert.deepEqual(backed.data.future.map(t=>t.id),['future','override']);
+    assert.throws(()=>populated.run('DataManagement.export([])'),/対象データ/);
+});
+test('data export/import: full backup round trip preserves task identities, settings and history',()=>{
+    const src=setup(dataSeed());const backup=JSON.parse(src.run('JSON.stringify(DataManagement.export('+allData+'))'));
+    const target=setup({dailyTodo:[task('old')],currentTodoList:dataOf([rec('obsolete',today,{isAdhoc:true})])});
+    loadBackup(target,backup,Object.keys(backup.data));
+    const result=JSON.parse(target.run('JSON.stringify(DataManagement.export('+allData+'))'));
+    for(const key of Object.keys(backup.data)){
+        if(key==='current')assert.deepEqual([...result.data.current].sort((a,b)=>a.id.localeCompare(b.id)),[...backup.data.current].sort((a,b)=>a.id.localeCompare(b.id)));
+        else assert.deepEqual(result.data[key],backup.data[key],key);
+    }
+    assert.deepEqual(result.checkpoint,backup.checkpoint);
+    assert.ok(!target.records().some(t=>t.id==='obsolete'));
+    const reloaded=setup(snapshot(target));assert.deepEqual(reloaded.records(),target.records());
+});
+test('data export: today future start and skipped override after start remain future',()=>{
+    const h=setup({dailyTodo:[{...template,skipPeriod:{startDate:today,endDate:today}}],currentTodoList:dataOf([
+      rec('today-future',today,{isAdhoc:true,start:'14:00',end:'15:00'}),
+      rec('skipped',today,{fromDailyId:'routine',isScheduleDetached:true,isDateOverride:true}),
+      rec('completed',today,{isCompleted:true})
+    ])});
+    assert.deepEqual(exportData(h,['future']).data.future.map(t=>t.id),['today-future','skipped']);
+    assert.deepEqual(exportData(h,['completed']).data.completed.map(t=>t.id),['completed']);
+});
+test('data delete: current synchronized occurrences cannot immediately re-expand; other categories remain',()=>{
+    const h=setup(dataSeed());const before=exportData(h,['completed','future','daily','weekly','settings']);
+    deleteData(h,['current']);h.run('App.updateView();App.tick()');
+    assert.equal(h.visible().length,0);assert.ok(h.records().some(t=>t.fromDailyId==='routine'&&t.isDeleted));
+    assert.ok(h.records().some(t=>t.fromWeeklyId==='weekly'&&t.isDeleted));
+    assert.deepEqual(exportData(h,['completed','future','daily','weekly','settings']).data,before.data);
+    assert.equal(setup(snapshot(h)).visible().length,0);
+    h.advance('2026-12-12T12:00:00+09:00');h.run('App.updateView()');
+    assert.ok(h.visible().some(t=>t.fromDailyId==='routine'&&t.scheduledDate==='2026-12-12'));
+});
+test('data delete: completed and full-completed count removed without re-expansion',()=>{
+    const h=setup(dataSeed());deleteData(h,['completed']);h.run('App.updateView()');
+    assert.equal(h.records().filter(t=>t.isCompleted&&!t.isDeleted).length,0);
+    assert.equal(h.records().filter(t=>t.isFullCompleted&&!t.isDeleted).length,0);
+    for(const id of ['done','hidden'])assert.ok(h.records().some(t=>t.id===id&&t.isDeleted));
+    assert.equal(h.records().filter(t=>t.fromDailyId==='done-source').length,1);
+    assert.equal(h.records().filter(t=>t.fromDailyId==='hidden-source').length,1);
+});
+test('data delete: future date override cancellation restores normal schedule, deferred occurrence stays suppressed',()=>{
+    const h=setup({dailyTodo:[template,task('deferred')],currentTodoList:dataOf([
+        rec('override',today,{fromDailyId:'routine',start:'14:00',end:'15:00',isScheduleDetached:true,isDateOverride:true}),
+        rec('defer',today,{fromDailyId:'deferred',start:'14:00',end:'15:00',isScheduleDetached:true}),
+        rec('future',next,{isAdhoc:true})
+    ])});
+    deleteData(h,['future']);
+    assert.ok(!h.records().some(t=>t.id==='override'||t.id==='future'));
+    assert.ok(h.records().some(t=>t.id==='defer'&&t.isDeleted));
+    assert.ok(h.visible().some(t=>t.fromDailyId==='routine'&&!t.isDateOverride));assert.equal(h.futureVisible().length,0);
+});
+test('data delete: daily and weekly remove only synced today, preserve override/carry/completion and weekday settings',()=>{
+    const seed=dataSeed();seed.currentTodoList.todos.push(rec('old-carry',past,{fromDailyId:'routine'}));
+    const h=setup(seed);deleteData(h,['daily','weekly']);
+    assert.deepEqual(JSON.parse(h.entries.dailyTodo),[]);assert.deepEqual(JSON.parse(h.entries.weeklyTodo),week(6,[]));
+    assert.deepEqual(h.run('JSON.stringify(TodoStore.dailyActiveDays)'),JSON.stringify([0,6]));
+    assert.ok(h.records().every(t=>!['routine','weekly'].includes(t.fromDailyId||t.fromWeeklyId)||t.isScheduleDetached||t.scheduledDate===past));
+    assert.ok(h.records().some(t=>t.id==='done'));assert.ok(h.records().some(t=>t.id==='old-carry'));
+    assert.equal(h.run('TaskSchedule.isMissingFutureSource(TodoStore.currentData.todos.find(t=>t.id==="override"))'),true);
+});
+test('data import: selected future only replaces that category and leaves local current, completed and settings',()=>{
+    const h=setup(dataSeed());const source=setup({currentTodoList:dataOf([rec('new-future',next,{isAdhoc:true})])});
+    const before=exportData(h,['current','completed','daily','weekly','settings']);loadBackup(h,exportData(source,['future']),['future']);
+    assert.deepEqual(h.futureVisible().map(t=>t.id),['new-future']);assert.deepEqual(exportData(h,['current','completed','daily','weekly','settings']).data,before.data);
+});
+test('data import: current-only replacement does not duplicate same occurrence and keeps deletion guards',()=>{
+    const h=setup(dataSeed());const source=setup({dailyTodo:[template],currentTodoList:dataOf([rec('incoming',today,{fromDailyId:'routine'})])});
+    loadBackup(h,exportData(source,['current']),['current']);
+    assert.ok(h.visible().some(t=>t.id==='incoming'));assert.ok(!h.visible().some(t=>t.id==='active'));
+    assert.equal(h.records().filter(t=>t.fromDailyId==='routine'&&t.scheduledDate===today).length,1);
+    assert.ok(h.records().some(t=>t.fromWeeklyId==='weekly'&&t.isDeleted));
+});
+test('data import: conflict with unselected category aborts before writes',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([rec('done',today,{fromDailyId:'routine',isCompleted:true})])});
+    const src=setup({dailyTodo:[template],currentTodoList:dataOf([rec('current',today,{fromDailyId:'routine'})])});
+    const b=exportData(src,['current']);const before={...h.entries};
+    assert.throws(()=>loadBackup(h,b,['current']),/重複する予定/);assert.deepEqual(h.entries,before);
+    assert.equal(h.records()[0].id,'done');
+});
+test('data import: same occurrence can be explicitly restored from completed into current when both selected',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([rec('done',today,{fromDailyId:'routine',isCompleted:true})])});
+    const src=setup({dailyTodo:[template],currentTodoList:dataOf([rec('current',today,{fromDailyId:'routine'})])});
+    loadBackup(h,exportData(src,['current','completed']),['current','completed']);
+    assert.deepEqual(h.visible().map(t=>t.id),['current']);assert.equal(h.records().length,1);
+});
+test('data import: schedules only preserve changed future and completion, update compatible current, clear removed source',()=>{
+    const h=setup(dataSeed());const src=setup({dailyTodo:[{...template,name:'変更後'}],dailyActiveDays:[6]});
+    loadBackup(h,exportData(src,['daily']),['daily']);
+    assert.ok(h.visible().some(t=>t.fromDailyId==='routine'&&t.name==='変更後'));
+    assert.ok(h.records().some(t=>t.id==='done'));assert.ok(h.records().some(t=>t.id==='hidden'));
+    assert.ok(h.futureVisible().some(t=>t.id==='override'));assert.equal(h.run('TodoStore.dailyActiveDays.join(",")'),'6');
+});
+test('data import: linked future without template remains independent and highlighted',()=>{
+    const h=setup();const source=setup(dataSeed());
+    loadBackup(h,exportData(source,['future']),['future']);
+    assert.ok(h.futureVisible().some(t=>t.id==='override'));
+    assert.equal(h.run('TaskSchedule.isMissingFutureSource(TodoStore.currentData.todos.find(t=>t.id==="override"))'),true);
+});
+test('data import: across day follows normal rollover; previous noncarry and completed disappear, future/carry remain',()=>{
+    const src=setup({currentTodoList:dataOf([rec('carry',today,{isAdhoc:true}),rec('no',today,{isAdhoc:true,isCarryOver:false}),rec('done',today,{isCompleted:true}),rec('future',next,{isAdhoc:true,start:'16:00',end:'18:00'})])});
+    const b=JSON.parse(src.run('JSON.stringify(DataManagement.export('+allData+'))'));
+    const target=setup({},'2026-12-06T12:00:00+09:00');
+    loadBackup(target,b,Object.keys(b.data));
+    assert.deepEqual(target.records().map(t=>t.id).sort(),['carry','future']);
+    assert.deepEqual(target.futureVisible().map(t=>t.id),['future']);
+});
+test('data import: settings only preserve tasks and templates',()=>{
+    const h=setup(dataSeed());const src=setup({notifyConfig:{...notifyOff,volume:.8},taskConfig:config(5),settingsSectionStates:{notification:true}});
+    const before=exportData(h,['current','completed','future','daily','weekly']);
+    loadBackup(h,exportData(src,['settings']),['settings']);
+    assert.deepEqual(exportData(h,['current','completed','future','daily','weekly']).data,before.data);
+    assert.equal(h.run('TodoStore.notifyConfig.volume'),.8);assert.equal(h.run('TodoStore.taskConfig.maxMissedTaskDays'),5);
+    assert.deepEqual(JSON.parse(h.entries.settingsSectionStates),{notification:true});
+});
+test('data validation: malformed, unsupported, unknown or malicious data cannot modify storage',()=>{
+    const h=setup(dataSeed());const base=exportData(h,['future']);const before={...h.entries};
+    const invalid=[
+        {...base,application:'Other'}, {...base,version:2}, {...base,data:{}}, {...base,data:{bad:[]}},
+        {...base,data:{future:[{...base.data.future[0],id:"x');alert(1)//"}]}},
+        {...base,data:{future:[{...base.data.future[0],scheduledDate:'2026-02-30'}]}},
+        {...base,data:{future:[{...base.data.future[0],start:'<img>'}]}},
+        {...base,data:{future:[{...base.data.future[0],isCompleted:true}]}},
+        {...base,data:{future:[base.data.future[0],base.data.future[0]]}}
+    ];
+    for(const b of invalid)assert.throws(()=>h.run('DataManagement.parse('+JSON.stringify(JSON.stringify(b))+')'));
+    assert.throws(()=>h.run('DataManagement.parse("not JSON")'),/JSON/);assert.deepEqual(h.entries,before);
+});
+test('data validation: malformed schedule, settings or skip period rejected',()=>{
+    const h=setup(dataSeed());const b=JSON.parse(h.run('JSON.stringify(DataManagement.export('+allData+'))'));
+    for(const mutate of [
+        x=>x.data.daily.activeDays=[7],x=>x.data.daily.todos[0].skipPeriod.endDate='2026-01-01',
+        x=>delete x.data.weekly.days[6],x=>x.data.settings.notifyConfig.volume=5,
+        x=>x.data.settings.notifyConfig.startSound='invalid',x=>delete x.checkpoint
+    ]){
+        const bad=JSON.parse(JSON.stringify(b));mutate(bad);assert.throws(()=>h.run('DataManagement.validate('+JSON.stringify(bad)+')'));
+    }
+});
+test('data import: safe markup-like name retained as text; unknown task fields discarded',()=>{
+    const h=setup();const src=setup({currentTodoList:dataOf([rec('f',next,{isAdhoc:true})])});const b=exportData(src,['future']);
+    b.data.future[0].name='<img onerror=x>';b.data.future[0].unknown='surprise';
+    loadBackup(h,b,['future']);assert.equal(h.records()[0].name,'<img onerror=x>');assert.ok(!('unknown'in h.records()[0]));
+});
+test('data save failure: rollback raw storage and in-memory state even after earlier key written',()=>{
+    const h=setup(dataSeed());const before={...h.entries},memory=managedState(h);
+    h.failSave('weeklyTodo');assert.throws(()=>deleteData(h,['current','daily','weekly']),/操作前のデータを保持/);
+    assert.deepEqual(h.entries,before);assert.deepEqual(managedState(h),memory);
+    h.failSave(false);deleteData(h,['daily','weekly']);assert.deepEqual(JSON.parse(h.entries.dailyTodo),[]);
+});
+test('data refresh failure: restore missing keys, prior bytes and in-memory state',()=>{
+    const h=setup(dataSeed());const before={...h.entries},memory=managedState(h);
+    assert.throws(()=>h.run('DataManagement.apply("reset",[],null,new Date(),()=>{TodoStore.saveCurrent({...TodoStore.currentData,date:"broken"});throw Error("refresh failed")})'),/操作前のデータを保持/);
+    assert.deepEqual(h.entries,before);assert.deepEqual(managedState(h),memory);
+});
+test('data reset: all managed data and state reset; unrelated storage preserved; no auto-expansion',()=>{
+    const h=setup({...dataSeed(),unrelated:{keep:true}});h.run('DataManagement.apply("reset",[],null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false}))');
+    assert.deepEqual(h.records(),[]);assert.deepEqual(JSON.parse(h.entries.dailyTodo),[]);assert.deepEqual(JSON.parse(h.entries.weeklyTodo),week(6,[]));
+    assert.deepEqual(JSON.parse(h.entries.dailyActiveDays),[0,1,2,3,4,5,6]);assert.deepEqual(JSON.parse(h.entries.taskConfig),config(1,true));
+    assert.equal(h.run('TodoStore.notifyConfig.volume'),.5);assert.deepEqual(JSON.parse(h.entries.settingsSectionStates),{});
+    assert.deepEqual(JSON.parse(h.entries.unrelated),{keep:true});assert.equal(setup(snapshot(h)).records().length,0);
+});
+test('data import: incoming current with a mismatched local source retains settings as detached',()=>{
+    const h=setup({dailyTodo:[{...template,name:'local template',start:'14:00',end:'16:00'}]});
+    const src=setup({dailyTodo:[template],currentTodoList:dataOf([rec('incoming',today,{fromDailyId:'routine'})])});
+    loadBackup(h,exportData(src,['current']),['current']);
+    assert.equal(h.records()[0].id,'incoming');assert.equal(h.records()[0].isScheduleDetached,true);
+    assert.equal(h.records()[0].name,'routine');
+    assert.equal(h.run('TodoStore.dailyData[0].name'),'local template');
+});
+test('data backup: weekly day-copy history with protected occurrence round trips and remains usable',()=>{
+    const src=setup({currentTodoList:{...dataOf([rec('protected',today,{fromWeeklyId:'removed',isCompleted:true})]),
+        weeklyDayCopyHistory:[{scheduledDate:today,source:{...template,id:'removed',scheduledDate:null}}]}});
+    const b=JSON.parse(src.run('JSON.stringify(DataManagement.export('+allData+'))'));
+    assert.equal(b.data.weekly.dayCopyHistory[0].source.id,'removed');
+    const h=setup();loadBackup(h,b,Object.keys(b.data));
+    assert.equal(h.run('TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData)[0].source.id'),'removed');
+    assert.equal(h.run('TaskSchedule.takeWeeklyDayCopySource(TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData),TodoStore.currentData.todos[0],TaskDate.toKey()).id'),'removed');
+});
+test('data reset write failure restores previously absent keys',()=>{
+    const h=setup();const before={...h.entries},memory=managedState(h);
+    h.failSave('notifyConfig');
+    assert.throws(()=>h.run('DataManagement.apply("reset",[],null)'),/操作前のデータを保持/);
+    assert.deepEqual(h.entries,before);assert.deepEqual(managedState(h),memory);
 });
