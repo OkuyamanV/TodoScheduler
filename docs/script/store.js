@@ -176,10 +176,12 @@ const TaskSchedule = {
     getDateOverrideTarget(ref, scheduledDate, now = new Date()) {
         const source = this.getSource(ref);
         if (!source) return { error: '元のスケジュールが見つかりません' };
+        const applicableDays = this.getApplicableDays(ref);
+        if (!applicableDays.length) return { source, error: '適用曜日が設定されていません' };
         if (!TaskDate.isValidKey(scheduledDate) || scheduledDate < TaskDate.toKey(now)) {
             return { source, error: '予定日は今日以降の日付を設定してください' };
         }
-        if (!this.getApplicableDays(ref).includes(new Date(scheduledDate + 'T00:00:00').getDay())) {
+        if (!applicableDays.includes(new Date(scheduledDate + 'T00:00:00').getDay())) {
             return { source, error: 'スケジュールの適用曜日を選択してください' };
         }
         const existing = this.findOccurrence(ref.sourceKey, ref.sourceId, scheduledDate);

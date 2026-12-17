@@ -171,13 +171,15 @@ const TaskManager = {
                 isAdhoc: !!oldTodo.isAdhoc || !hasSource,
                 fromWeeklyId: oldTodo.fromWeeklyId,
                 fromDailyId: oldTodo.fromDailyId,
-                scheduledDate: oldTodo.scheduledDate
+                scheduledDate: oldTodo.scheduledDate,
+                isDateOverride: !!oldTodo.isDateOverride
             });
 
             // 未来へ未完了化する場合は、元の設定と一致していても同期から切り離す。
             // 現在に戻す場合は従来通り、保存内容が元スケジュールと一致する場合だけ再同期。
             restored.isScheduleDetached = hasSource &&
-                (TaskDate.isFutureStart(restored.scheduledDate, start, now) || !TaskSchedule.canReconnect(restored, now));
+                (restored.isDateOverride || TaskDate.isFutureStart(restored.scheduledDate, start, now) ||
+                    !TaskSchedule.canReconnect(restored, now));
 
             TodoStore.currentData.todos.splice(oldIndex, 1);
             TodoStore.currentData.todos.push(restored);
@@ -332,7 +334,7 @@ const TaskManager = {
         else todos.push(todo);
         TodoStore.saveCurrent({ ...TodoStore.currentData, todos });
         if (existing && reset && typeof TodoNotifier !== 'undefined') {
-            TodoNotifier.clearTodoNotifications([existing.id]);
+            TodoNotifier.resetNotification(existing.id, { preserveStart: !!previous && previous.start === start });
         }
         return { todo };
     },

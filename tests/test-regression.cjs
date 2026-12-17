@@ -1581,4 +1581,86 @@ test('date override future deletion rechecks classification after confirm is ope
     h.advance('2026-12-05T12:01:00+09:00');h.run('App.tick();confirmOverrideDelete()');
     assert.equal(h.records()[0].id,t.id);assert.equal(h.records()[0].isDeleted,false);assert.equal(h.visible()[0].id,t.id);
 });
+test('date override notifies only changed schedule and resumes original next applicable day',()=>{
+    for(const daily of [true,false]){
+        const source={...template,start:'13:00',end:'14:00',taskType:'duration',isCarryOver:false};
+        const h=setup(daily?{dailyTodo:[source]}:{weeklyTodo:week(6,[source])});
+        const t=saveOverride(h,daily,today,{start:'15:00',end:'16:00',taskType:'duration',isCarryOver:false,notifyOverride:'all'}).todo;
+        h.run('App.updateView()');assert.equal(h.futureVisible()[0].id,t.id);assert.deepEqual(h.sounds,[]);
+        h.advance(today+'T13:00:00+09:00');h.run('App.tick();App.updateView()');
+        assert.equal(h.records().length,1);assert.deepEqual(h.sounds,[]);assert.deepEqual(h.visible(),[]);
+        h.advance(today+'T14:00:00+09:00');h.run('App.tick()');assert.deepEqual(h.sounds,[]);
+        h.advance(today+'T15:00:00+09:00');h.run('App.tick();App.tick()');assert.equal(h.visible()[0].id,t.id);
+        assert.deepEqual(h.sounds.map(s=>s[2]),['start']);
+        h.advance(today+'T16:00:00+09:00');h.run('App.tick();App.tick()');
+        assert.deepEqual(h.sounds.map(s=>s[2]),['start','end']);assert.equal(h.records()[0].isCompleted,true);
+        const nextDay=daily?next:'2026-12-12';h.advance(nextDay+'T13:00:00+09:00');h.run('App.tick()');
+        const [regular]=h.records();assert.equal(regular.start,source.start);assert.equal(regular.isDateOverride,false);
+        assert.deepEqual(h.sounds.map(s=>s[2]),['start','end','start']);
+    }
+});
+test('date override replaces only exact source and day, including other same-name/id namespace',()=>{
+    const h=setup({dailyTodo:[template],weeklyTodo:week(6,[template])});
+    saveOverride(h,true,'2026-12-12',{name:'daily changed'});
+    saveOverride(h,false,'2026-12-12',{name:'weekly changed'});
+    saveOverride(h,true,'2026-12-13',{name:'next changed'});
+    const all=h.records().filter(t=>t.isDateOverride);
+    assert.equal(all.length,3);assert.equal(new Set(all.map(t=>t.id)).size,3);
+    assert.deepEqual(all.map(t=>[t.name,t.fromDailyId,t.fromWeeklyId,t.scheduledDate]),[
+        ['daily changed','routine',null,'2026-12-12'],['weekly changed',null,'routine','2026-12-12'],['next changed','routine',null,'2026-12-13']]);
+});
+test('date override does not duplicate start notification when changing only name or end time',()=>{
+    const h=dateOverrideFixture(true),id=h.records()[0].id;
+    h.run('App.tick()');assert.deepEqual(h.sounds.map(s=>s[2]),['start']);
+    saveOverride(h,true,today,{start:'08:00',end:'13:00',notifyOverride:'default'});h.run('App.updateView()');
+    saveOverride(h,true,today,{start:'08:00',end:'14:00',notifyOverride:'default'});h.run('App.updateView();App.tick()');
+    assert.deepEqual(h.sounds.map(s=>s[2]),['start']);assert.equal(h.records()[0].id,id);
+    h.advance(today+'T14:00:00+09:00');h.run('App.tick();App.tick()');assert.deepEqual(h.sounds.map(s=>s[2]),['start','end']);
+});
+test('future override edit and current edit/revert maintain original date, source and marker',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily),id=saveOverride(h,daily,today).todo.id;
+        unifiedSave(h,{todoId:id,isFuture:true},'13:00','14:00','check',today);
+        assert.equal(h.records()[0].isDateOverride,true);
+        h.advance(today+'T13:00:00+09:00');h.run('App.tick()');
+        rescheduleCurrent(h,id,'12:00','14:30');assert.equal(h.records()[0].isDateOverride,true);
+        h.run('TaskManager.completeTodo('+JSON.stringify(id)+')');
+        unifiedSave(h,{todoId:id,isRevert:true},'15:00','16:00','check',today);
+        const restored=h.records()[0];assert.notEqual(restored.id,id);assert.equal(restored.isDateOverride,true);
+        assert.equal(restored.isScheduleDetached,true);assert.equal(h.futureVisible()[0].id,restored.id);
+        h.run('TaskManager.deleteFutureTodo('+JSON.stringify(restored.id)+')');
+        assert.equal(h.records().length,1);assert.equal(h.records()[0].isDateOverride,false);
+    }
+});
+test('template editing and deletion or weekday changes preserve date override settings including on due date',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily),date='2026-12-12',t=saveOverride(h,daily,date).todo;
+        h.advance(date+'T12:00:00+09:00');h.run('App.tick()');
+        h.run('App.currentContext={todoId:"routine",isDaily:'+daily+',dayIdx:6};TaskManager.handleSave()');
+        assert.deepEqual(h.records().find(r=>r.id===t.id),t);
+        h.run(daily?'TodoStore.saveDailyActiveDays([]);App.updateView()':'TaskManager.deleteTodo(6,"routine")');
+        assert.deepEqual(h.records().find(r=>r.id===t.id),t);
+        assert.equal(h.futureVisible()[0].id,t.id);
+        h.advance(date+'T15:00:00+09:00');h.run('App.tick()');assert.ok(h.visible().some(r=>r.id===t.id));
+    }
+});
+test('missed day: stored override carry setting wins over template, never re-expands original, no historical notification',()=>{
+    for(const daily of [true,false])for(const skip of [true,false])for(const carry of [true,false]){
+        const source={...template,isCarryOver:!carry};const h=setup(daily?{dailyTodo:[source]}:{weeklyTodo:week(6,[source])});
+        const date='2026-12-12';const t=saveOverride(h,daily,date,{isCarryOver:carry}).todo;
+        h.run('TodoStore.saveTaskConfig({skipMissedTasks:'+skip+',maxMissedTaskDays:6});App.updateView()');
+        const reloaded=setup(Object.fromEntries(Object.entries(h.entries).map(([key,v])=>[key,JSON.parse(v)])), '2026-12-13T07:00:00+09:00');
+        const records=reloaded.records().filter(r=>r.scheduledDate===date);
+        assert.equal(records.length,carry?1:0);if(carry)assert.equal(records[0].id,t.id);
+        assert.deepEqual(reloaded.sounds,[]);
+    }
+});
+test('date override save revalidates the completed state and current time, storage failure leaves old data intact',()=>{
+    const h=dateOverrideFixture(true),id=h.records()[0].id;
+    h.run('TaskManager.completeTodo('+JSON.stringify(id)+')');
+    const before=h.entries.currentTodoList;
+    assert.match(saveOverride(h,true,today).error,/完了済み/);assert.equal(h.entries.currentTodoList,before);
+    h.failSave(true);assert.throws(()=>saveOverride(h,true,next),/simulated write failure/);
+    assert.equal(h.entries.currentTodoList,before);assert.ok(h.records().every(t=>!t.isDateOverride));
+});
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);
