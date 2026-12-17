@@ -2251,3 +2251,10 @@ test('data reset write failure restores previously absent keys',()=>{
     assert.throws(()=>h.run('DataManagement.apply("reset",[],null)'),/操作前のデータを保持/);
     assert.deepEqual(h.entries,before);assert.deepEqual(managedState(h),memory);
 });
+test('data deletion across midnight keeps yesterday occurrence guard until missed-day expansion finishes',()=>{
+    const h=setup({dailyTodo:[task('late','20:00')],taskConfig:config(3,false),
+        currentTodoList:dataOf([rec('already-known',today,{fromDailyId:'late',start:'20:00',end:'23:59',hasTime:false})])},'2026-12-05T19:00:00+09:00');
+    h.advance('2026-12-06T12:00:00+09:00');
+    deleteData(h,['current']);
+    assert.ok(!h.records().some(t=>t.fromDailyId==='late'&&t.scheduledDate===today));
+});

@@ -242,8 +242,9 @@ const DataManagement = {
     },
 
     // 選択的な削除・上書きでは、今後の再展開を止めるための出自付き記録だけを残す。
-    deletionRecord(todo, key, today) {
-        if (!this.occurrence(todo) || todo.scheduledDate < today ||
+    deletionRecord(todo, key, today, dayChanged) {
+        // 日替わり更新の直前なら、未起動日展開が終わるまで過去分の出自記録も残す。
+        if (!this.occurrence(todo) || (todo.scheduledDate < today && !dayChanged) ||
             (key === 'future' && todo.isDateOverride && !todo.isDeleted)) return null;
         return { ...todo, isDeleted: true, isFullCompleted: false };
     },
@@ -271,7 +272,7 @@ const DataManagement = {
             const key = this.category(todo, original, now);
             if (fullTasks) continue;
             if (selected.has(key)) {
-                const guard = this.deletionRecord(todo, key, today);
+                const guard = this.deletionRecord(todo, key, today, original.currentData.date !== now.toDateString());
                 if (guard) retainedGuards.push(guard);
                 continue;
             }
