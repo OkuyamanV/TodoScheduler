@@ -1,4 +1,5 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const legacyNotification=mode=>({useDefault:mode==='default',...Object.fromEntries(['start','end'].map(event=>[event,{inheritMethods:mode==='default',methods:mode==='default'?null:{inApp:mode==='all'||mode===event,sound:mode==='all'||mode===event},sound:'default'}]))});
 const ids = ['todo-modal','day-copy-modal','delete-modal','full-complete-modal','all-full-complete-modal','notify-settings-modal','save-confirm-modal','weekly-edit-modal'];
 let count = 0;
 function test(name, fn) { fn(); count++; console.log('PASS', name); }
@@ -37,7 +38,8 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
         const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
     }
-    for(const id of ['todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    for(const id of ['todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','todo-notify-default','todo-notify-details','btn-preview-full-complete'])get(id);
+    for(const event of ['start','end']){for(const suffix of ['group','inherit','in-app','sound-enabled','sound','empty'])get('todo-notify-'+event+'-'+suffix);get('todo-preview-'+event);}
     const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
     const batchButtons=Array.from({length:7},(_,i)=>{const b=get('batch-'+i);b.dataset.idx=String(i);b.parent=get('weekly-edit-modal');return b});
     for(const id of ['weekly-edit-cancel','weekly-edit-source-only','weekly-edit-save'])get(id).parent=get('weekly-edit-modal');
@@ -112,9 +114,9 @@ test('selected existing and selected new updated; excluded day is not deleted; s
     assert.equal(h.top(),null);assert.ok(!h.locked());
     const after=weekly(h);
     assert.equal(after[1][0].name,'edited');assert.equal(after[1][0].id,'seed');
-    assert.equal(after[3][0].name,'edited');assert.equal(after[3][0].id,'wed');assert.equal(after[3][0].notifyOverride,'none');assert.equal(after[3][0].isCarryOver,false);
+    assert.equal(after[3][0].name,'edited');assert.equal(after[3][0].id,'wed');assert.deepEqual(after[3][0].notifyOverride, legacyNotification('none'));assert.equal(after[3][0].isCarryOver,false);
     assert.deepEqual(after[5],before[5]);assert.deepEqual(after[4][0],before[4][0]);
-    assert.equal(after[4].length,2);assert.equal(after[4][1].name,'edited');assert.equal(after[4][1].notifyOverride,'start');assert.equal(after[4][1].isCarryOver,true);
+    assert.equal(after[4].length,2);assert.equal(after[4][1].name,'edited');assert.deepEqual(after[4][1].notifyOverride, legacyNotification('start'));assert.equal(after[4][1].isCarryOver,true);
     assert.notEqual(after[4][1].id,'seed');const saved=h.saves();assert.ok(saved>n);action();assert.equal(h.saves(),saved);
 });
 test('apply none saves source only, no sibling mutation',()=>{

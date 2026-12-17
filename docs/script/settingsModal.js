@@ -16,10 +16,9 @@ const NotifySettingsModal = {
         }));
 
         // HTMLのセレクトボックス（<select>）の中身を動的に生成する
-        // 通知音用は「なし（none）」を選択肢に含め、完了音用はリストのみとする
-        const notifyHtml = '<option value="none">なし</option>' +
-            soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
-        const completeHtml = soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
+        // 音なしは通知方法で管理し、音源選択には有効な音源だけを表示する。
+        const notifyHtml = soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
+        const completeHtml = notifyHtml;
 
         document.getElementById('notify-start-sound').innerHTML = notifyHtml;
         document.getElementById('notify-end-sound').innerHTML = notifyHtml;
@@ -65,8 +64,11 @@ const NotifySettingsModal = {
         };
 
         // 各種サウンド設定に連動制御を適用
-        setupToggleDependency('notify-start-toggle', 'notify-start-sound', 'btn-preview-start');
-        setupToggleDependency('notify-end-toggle', 'notify-end-sound', 'btn-preview-end');
+        for (const event of NotificationSettings.events) {
+            for (const suffix of ['toggle', 'in-app', 'sound-enabled']) {
+                document.getElementById(`notify-${event}-${suffix}`).onchange = () => this.refreshNotificationEvent(event);
+            }
+        }
         setupToggleDependency('complete-sound-toggle', 'complete-sound-type', 'btn-preview-complete');
         setupToggleDependency('full-complete-sound-toggle', 'full-complete-sound-type', 'btn-preview-full-complete');
 
@@ -79,6 +81,16 @@ const NotifySettingsModal = {
         // 保存・キャンセルボタンの紐付け
         document.getElementById('notify-cancel').onclick = () => this.close();
         document.getElementById('notify-save-btn').onclick = () => this.handleSave();
+    },
+
+    refreshNotificationEvent(event) {
+        const get = suffix => document.getElementById(`notify-${event}-${suffix}`);
+        const enabled = get('toggle').checked;
+        const sound = get('sound-enabled').checked;
+        get('details').classList.toggle('hidden', !enabled);
+        get('empty').classList.toggle('hidden', !enabled || sound || get('in-app').checked);
+        get('sound').disabled = !enabled || !sound;
+        document.getElementById(`btn-preview-${event}`).disabled = !enabled || !sound;
     },
 
     // 音量値の変更時・設定画面を開いた時に表示を更新する
@@ -314,6 +326,10 @@ const NotifySettingsModal = {
         document.getElementById('notify-toast-toggle').checked = config.showToast;
         document.getElementById('notify-start-toggle').checked = config.startNotify;
         document.getElementById('notify-end-toggle').checked = config.endNotify;
+        for (const event of NotificationSettings.events) {
+            document.getElementById(`notify-${event}-in-app`).checked = config[event + 'InApp'];
+            document.getElementById(`notify-${event}-sound-enabled`).checked = config[event + 'SoundEnabled'];
+        }
         document.getElementById('notify-start-sound').value = config.startSound || SoundSettings.defaults.startSound;
         document.getElementById('notify-end-sound').value = config.endSound || SoundSettings.defaults.endSound;
 
@@ -365,6 +381,10 @@ const NotifySettingsModal = {
             showToast: document.getElementById('notify-toast-toggle').checked,
             startNotify: document.getElementById('notify-start-toggle').checked,
             endNotify: document.getElementById('notify-end-toggle').checked,
+            startInApp: document.getElementById('notify-start-in-app').checked,
+            startSoundEnabled: document.getElementById('notify-start-sound-enabled').checked,
+            endInApp: document.getElementById('notify-end-in-app').checked,
+            endSoundEnabled: document.getElementById('notify-end-sound-enabled').checked,
             startSound: document.getElementById('notify-start-sound').value,
             endSound: document.getElementById('notify-end-sound').value,
             volume: parseInt(document.getElementById('notify-volume').value) / 100,

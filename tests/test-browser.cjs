@@ -1,4 +1,5 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert/strict');
+const legacyNotification=mode=>({useDefault:mode==='default',...Object.fromEntries(['start','end'].map(event=>[event,{inheritMethods:mode==='default',methods:mode==='default'?null:{inApp:mode==='all'||mode===event,sound:mode==='all'||mode===event},sound:'default'}]))});
 const site=path.join(__dirname,'../docs');
 const server=http.createServer((req,res)=>{
  const p=path.join(site,new URL(req.url,'http://localhost').pathname.replace(/^\//,'')||'index.html');
@@ -72,9 +73,9 @@ const server=http.createServer((req,res)=>{
    assert.equal(await top(page),null);
    const after=await storage(page);
    assert.equal(after[1][0].id,'mon');assert.equal(after[1][0].name,'変更後');
-   assert.equal(after[3][0].id,'wed');assert.equal(after[3][0].name,'変更後');assert.equal(after[3][0].notifyOverride,'none');assert.equal(after[3][0].isCarryOver,false);
+   assert.equal(after[3][0].id,'wed');assert.equal(after[3][0].name,'変更後');assert.deepEqual(after[3][0].notifyOverride, legacyNotification('none'));assert.equal(after[3][0].isCarryOver,false);
    assert.deepEqual(after[5],before[5]);
-   assert.equal(after[4].length,2);assert.deepEqual(after[4][0],before[4][0]);assert.equal(after[4][1].name,'変更後');assert.equal(after[4][1].notifyOverride,'start');assert.equal(after[4][1].isCarryOver,true);
+   assert.equal(after[4].length,2);assert.deepEqual(after[4][0],before[4][0]);assert.equal(after[4][1].name,'変更後');assert.deepEqual(after[4][1].notifyOverride, legacyNotification('start'));assert.equal(after[4][1].isCarryOver,true);
    assert.notEqual(after[4][1].id,'mon');
    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('modal-scroll-locked')),false);
    await page.reload({waitUntil:'domcontentloaded'});assert.deepEqual(await storage(page),after);

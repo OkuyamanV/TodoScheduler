@@ -1,6 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 let count=0;function test(name,fn){fn();count++;console.log('PASS',name)}
 const today='2026-12-05',past='2026-12-04',next='2026-12-06';
+const legacyNotification=mode=>({useDefault:mode==='default',...Object.fromEntries(['start','end'].map(event=>[event,{inheritMethods:mode==='default',methods:mode==='default'?null:{inApp:mode==='all'||mode===event,sound:mode==='all'||mode===event},sound:'default'}]))});
 const template={id:'routine',name:'routine',start:'08:00',end:'13:00',hasTime:true,taskType:'check',isCarryOver:true};
 const rec=(id,date=today,props={})=>({...template,id,scheduledDate:date,...props});
 const dataOf=(todos,date='Sat Dec 05 2026')=>({date,todos});
@@ -16,7 +17,7 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00'){
  const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00'},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
  for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
  return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
@@ -33,7 +34,7 @@ test('weekly repeats after one week without generating skipped days',()=>{let h=
 test('same name/time does not merge separate sources',()=>{let h=setup({dailyTodo:[template],weeklyTodo:week(6,[{...template,id:'w1'},{...template,id:'w2'}])});assert.equal(h.records().length,3)});
 test('completed/full/deleted records block today re-expansion',()=>{for(const flag of ['isCompleted','isFullCompleted','isDeleted'])for(const key of ['fromDailyId','fromWeeklyId']){let s={currentTodoList:dataOf([rec('a',today,{[flag]:true,[key]:'routine'})])};if(key==='fromDailyId')s.dailyTodo=[template];else s.weeklyTodo=week(6,[template]);let h=setup(s);h.run('App.updateView()');assert.deepEqual(h.records().map(t=>t.id),['a'])}});
 test('rollover discards completed/full/deleted/noncarry, preserves today and old carry',()=>{let h=setup({currentTodoList:dataOf([rec('keep'),rec('done',today,{isCompleted:true}),rec('full',today,{isFullCompleted:true}),rec('deleted',today,{isDeleted:true}),rec('no',today,{isCarryOver:false})])});h.advance('2026-12-06T12:00:00+09:00');h.run('TodoStore.currentData.todos.push(TaskFactory.create({id:"new",scheduledDate:"2026-12-06",taskType:"check"}));App.updateView()');assert.deepEqual(h.records().map(t=>t.id),['keep','new'])});
-test('source edits/deletes affect only today for both source types',()=>{for(const key of ['fromDailyId','fromWeeklyId']){let original=rec('past',past,{[key]:'routine'});let s={currentTodoList:dataOf([original,rec('today',today,{[key]:'routine'})])};let daily=key==='fromDailyId';if(daily)s.dailyTodo=[template];else s.weeklyTodo=week(6,[template]);let h=setup(s);h.run('App.currentContext={todoId:"routine",isDaily:'+daily+',dayIdx:6};TaskManager.handleSave()');assert.deepEqual(h.records()[0],original);assert.equal(h.records()[1].name,'edited');h.run(daily?'TaskManager.deleteDailyTodo("routine")':'TaskManager.deleteTodo(6,"routine")');assert.deepEqual(h.records(),[original])}});
+test('source edits/deletes affect only today for both source types',()=>{for(const key of ['fromDailyId','fromWeeklyId']){let original=rec('past',past,{[key]:'routine',notifyOverride:legacyNotification('default')});let s={currentTodoList:dataOf([original,rec('today',today,{[key]:'routine'})])};let daily=key==='fromDailyId';if(daily)s.dailyTodo=[template];else s.weeklyTodo=week(6,[template]);let h=setup(s);h.run('App.currentContext={todoId:"routine",isDaily:'+daily+',dayIdx:6};TaskManager.handleSave()');assert.deepEqual(h.records()[0],original);assert.equal(h.records()[1].name,'edited');h.run(daily?'TaskManager.deleteDailyTodo("routine")':'TaskManager.deleteTodo(6,"routine")');assert.deepEqual(h.records(),[original])}});
 test('daily weekday off removes only today, reenable creates today',()=>{let h=setup({dailyTodo:[template]});h.advance('2026-12-06T12:00:00+09:00');h.run('App.updateView();TodoStore.saveDailyActiveDays([1,2,3,4,5,6]);App.updateView()');assert.deepEqual(h.records().map(t=>t.scheduledDate),[today]);h.run('TodoStore.saveDailyActiveDays([0,1,2,3,4,5,6]);App.updateView()');assert.deepEqual(h.records().map(t=>t.scheduledDate),[today,next])});
 test('only today auto-completes; past visible regardless of start',()=>{let h=setup({currentTodoList:dataOf([rec('today',today,{taskType:'duration',end:'11:00'}),rec('past',past,{taskType:'duration',end:'11:00'}),rec('latePast',past,{isCarryOver:false,start:'14:00',end:'15:00'}),rec('lateToday',today,{isCarryOver:false,start:'14:00',end:'15:00'})])});assert.equal(h.records()[0].isCompleted,true);assert.deepEqual(h.visible().map(t=>t.id),['past','latePast'])});
 test('same-minute next day detected',()=>{let h=setup({dailyTodo:[template]});h.advance('2026-12-06T12:00:00+09:00');h.run('App.tick()');assert.equal(h.records().length,2);assert.equal(h.run('TodoStore.currentData.date'),'Sun Dec 06 2026')});
@@ -257,7 +258,7 @@ for(const daily of [true,false]){
             assert.equal(originalSource(h,daily)[0].name,'new template');
             assert.equal(originalSource(h,daily)[0].start,'09:00');
             assert.equal(originalSource(h,daily)[0].end,'23:59');
-            assert.equal(originalSource(h,daily)[0].notifyOverride,'none');
+            assert.deepEqual(originalSource(h,daily)[0].notifyOverride, legacyNotification('none'));
             assert.deepEqual(h.records(),before);
             assert.equal(h.run('TodoNotifier.notifiedStartIds.has("protected")'),true);
             assert.equal(h.run('TodoNotifier.unreadNotificationIds.has("end-protected")'),true);
@@ -300,7 +301,7 @@ for(const daily of [true,false]){
         scheduleEdit(h,daily);
         const active=h.records().find(t=>t.id==='active');
         assert.equal(active.name,'changed');assert.equal(active.start,'09:00');assert.equal(active.end,'16:00');
-        assert.equal(active.isCarryOver,false);assert.equal(active.notifyOverride,'none');assert.equal(active.endNotified,false);
+        assert.equal(active.isCarryOver,false);assert.deepEqual(active.notifyOverride, legacyNotification('none'));assert.equal(active.endNotified,false);
         assert.equal(active[key],'routine');assert.equal(active.scheduledDate,today);
         assert.deepEqual(h.records().filter(t=>t.id!=='active'),before.filter(t=>t.id!=='active'));
         assert.deepEqual(JSON.parse(h.run('JSON.stringify(resetIds)')),['active','routine']);
@@ -539,7 +540,7 @@ test('matching uses exact existing five-field weekday grouping; optional setting
     const old=h.records()[0];
     chooseDays(h,5,'fri',[5]);chooseDays(h,5,'fri',[5,6]);
     assert.deepEqual(weeklyIds(h,6),['sat']);assert.deepEqual(h.records(),[old]);
-    assert.equal(h.run('TodoStore.data[6][0].notifyOverride'),'none');
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(TodoStore.data[6][0].notifyOverride)')),legacyNotification('none'));
     assert.equal(h.run('TodoStore.data[6][0].isCarryOver'),false);
 });
 for(const [field,value] of [['name','another'],['start','09:00'],['end','15:00'],['hasTime',false],['taskType','duration']]){
@@ -693,7 +694,7 @@ for(const daily of [true,false]){
             assert.equal(h.records().length,1);
             const restored=h.records()[0];
             assert.notEqual(restored.id,'historic');assert.equal(restored[key],'routine');assert.equal(restored.scheduledDate,today);
-            assert.equal(restored[field],value);assert.equal(restored.isCompleted,false);assert.equal(restored.isAdhoc,false);assert.equal(restored.isScheduleDetached,true);
+            assert.deepEqual(restored[field],field==='notifyOverride'?legacyNotification(value):value);assert.equal(restored.isCompleted,false);assert.equal(restored.isAdhoc,false);assert.equal(restored.isScheduleDetached,true);
             assert.equal(h.run('TaskSchedule.canSync(TodoStore.currentData.todos[0])'),false);
             h.run('App.tick();App.updateView()');assert.deepEqual(h.records(),[restored]);
             const loaded=setup(snapshot(h));assert.deepEqual(loaded.records(),[restored]);
@@ -983,11 +984,11 @@ test('selected existing destination retains different individual notification an
     const start=h.writes.length;
     batchSave(h,5,{name:'updated',start:'09:00'},[6]);
     const w=weeklyOf(h);
-    assert.equal(w[5][0].id,'source');assert.equal(w[5][0].name,'updated');assert.equal(w[5][0].notifyOverride,'start');
+    assert.equal(w[5][0].id,'source');assert.equal(w[5][0].name,'updated');assert.deepEqual(w[5][0].notifyOverride, legacyNotification('start'));
     assert.equal(w[6][0].id,'today-match');assert.equal(w[6][0].name,'updated');assert.equal(w[6][0].start,'09:00');
-    assert.equal(w[6][0].notifyOverride,'none');assert.equal(w[6][0].isCarryOver,false);
+    assert.deepEqual(w[6][0].notifyOverride, legacyNotification('none'));assert.equal(w[6][0].isCarryOver,false);
     assert.deepEqual(w[6][1],before[6][1]);assert.equal(h.records().find(t=>t.id==='today-copy').name,'updated');
-    assert.equal(h.records().find(t=>t.id==='today-copy').notifyOverride,'none');
+    assert.deepEqual(h.records().find(t=>t.id==='today-copy').notifyOverride, legacyNotification('none'));
     assert.deepEqual(h.records().find(t=>t.id==='past-copy'),copies.find(t=>t.id==='past-copy'));
     assert.equal(h.writes.slice(start).filter(k=>k==='weeklyTodo').length,1);
 });
@@ -996,14 +997,14 @@ test('changed individual setting is applied, unselected weekday unchanged, sourc
     const before=weeklyOf(h);
     batchSave(h,5,{notifyOverride:'all',isCarryOver:false},[4]);
     const w=weeklyOf(h);
-    assert.deepEqual(w[6],before[6]);assert.equal(w[4][0].notifyOverride,'all');assert.equal(w[4][0].isCarryOver,false);
-    assert.equal(w[5][0].notifyOverride,'all');assert.equal(w[5][0].isCarryOver,false);
+    assert.deepEqual(w[6],before[6]);assert.deepEqual(w[4][0].notifyOverride, legacyNotification('all'));assert.equal(w[4][0].isCarryOver,false);
+    assert.deepEqual(w[5][0].notifyOverride, legacyNotification('all'));assert.equal(w[5][0].isCarryOver,false);
 });
 test('newly selected day is a full copy, no duplicate ID, source locked even if omitted',()=>{
     const h=batchFixture({carry:false});
     batchSave(h,5,{name:'updated',notifyOverride:'end'},[1,6,1]);
     const w=weeklyOf(h);
-    assert.equal(w[1].length,1);assert.equal(w[1][0].name,'updated');assert.equal(w[1][0].notifyOverride,'end');
+    assert.equal(w[1].length,1);assert.equal(w[1][0].name,'updated');assert.deepEqual(w[1][0].notifyOverride, legacyNotification('end'));
     assert.equal(w[1][0].isCarryOver,true);assert.notEqual(w[1][0].id,'source');assert.notEqual(w[1][0].id,'today-match');
     assert.equal(w[5][0].name,'updated');assert.equal(w[6][0].isCarryOver,false);
     assert.deepEqual(weeklyOf(setup(snapshot(h))),w);
@@ -1113,7 +1114,7 @@ test('future edit preserves ID and changes all settings/date without syncing or 
     h.run('App.currentContext={todoId:"reserved",isAdhoc:true,isFuture:true};TaskManager.handleSave()');
     const t=h.records().find(t=>t.id==='reserved');
     assert.equal(t.scheduledDate,'2027-01-10');assert.equal(t.name,'edited');
-    assert.equal(t.hasTime,false);assert.equal(t.isCarryOver,true);assert.equal(t.notifyOverride,'none');
+    assert.equal(t.hasTime,false);assert.equal(t.isCarryOver,true);assert.deepEqual(t.notifyOverride, legacyNotification('none'));
     assert.equal(t.fromDailyId,null);assert.equal(t.fromWeeklyId,null);
     assert.deepEqual(h.futureVisible(),[t]);assert.equal(h.sounds.length,1); // daily template only
     assert.ok(!h.nodes.some(n=>n.id.includes('reserved')));
@@ -1121,12 +1122,12 @@ test('future edit preserves ID and changes all settings/date without syncing or 
 test('future records survive intermediate rollover and reload regardless of carry flag',()=>{
     const later='2026-12-10',tasks=[futureRec('off',later),futureRec('on',later,{isCarryOver:true})];
     const h=setup({currentTodoList:oldData('2026-12-04',tasks)});
-    assert.deepEqual(h.records(),tasks);
+    assert.deepEqual(h.records(),tasks.map(t=>({...t,notifyOverride:legacyNotification("default")})));
     h.advance('2026-12-09T20:00:00+09:00');h.run('App.tick();App.updateView()');
-    assert.deepEqual(h.records(),tasks);
+    assert.deepEqual(h.records(),tasks.map(t=>({...t,notifyOverride:legacyNotification("default")})));
     const saved=Object.fromEntries(Object.entries(h.entries).map(([k,v])=>[k,JSON.parse(v)]));
     const reloaded=setup(saved,'2026-12-09T21:00:00+09:00');
-    assert.deepEqual(reloaded.futureVisible(),tasks);assert.deepEqual(reloaded.visible(),[]);
+    assert.deepEqual(reloaded.futureVisible(),tasks.map(t=>({...t,notifyOverride:legacyNotification("default")})));assert.deepEqual(reloaded.visible(),[]);
     assert.deepEqual(reloaded.sounds,[]);
 });
 test('due date uses same ID and existing start visibility, notification and duration completion',()=>{
@@ -1227,7 +1228,7 @@ test('future start guard blocks direct current actions and stale future edit/del
     const t=futureRec('today-future',today,{start:'12:01',end:'14:00'});
     const h=setup({currentTodoList:dataOf([t])});
     h.run('TaskManager.completeTodo("today-future");TaskManager.deleteCurrentTodo("today-future");TaskManager.confirmFullComplete("today-future")');
-    assert.deepEqual(h.records(),[t]);assert.deepEqual(h.effects,[]);
+    assert.deepEqual(h.records(),[{...t,notifyOverride:legacyNotification("default")}]);assert.deepEqual(h.effects,[]);
     h.run('let onDelete; DeleteModal.open=(_,cb)=>{onDelete=cb};TaskManager.deleteFutureTodo("today-future")');
     h.advance('2026-12-05T12:01:00+09:00');
     h.get('input-future-date').value=next;

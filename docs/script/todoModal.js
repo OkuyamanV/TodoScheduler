@@ -140,6 +140,7 @@ const TodoModal = {
                 this.setTime('end', savedTime);
             }
             taskTypeSelect.onchange(); // 連動してタスクタイプの処理も発火させる
+            this.refreshNotificationSettings();
         };
 
         // ② 「タスクタイプ（時間経過 / チェック）」が変更された時の処理
@@ -154,6 +155,7 @@ const TodoModal = {
             }
         };
 
+        this.bindNotificationSettings();
         document.getElementById('input-future-date').onchange = () => this.handleOverrideDateChange();
 
         // ③ 完全完了サウンドのプレビュー再生ボタン
@@ -247,7 +249,7 @@ const TodoModal = {
             document.getElementById('input-has-time').value = 'true';
             document.getElementById('input-task-type').value = 'duration';
             document.getElementById('input-is-carry-over').checked = false;
-            document.getElementById('input-notify-override').value = 'default';
+            this.loadNotificationSettings();
 
             // オプションで開始時間が指定されていればそれを、なければ「09:00」を初期値にする
             const startStr = options.startTime || '09:00';
@@ -283,9 +285,83 @@ const TodoModal = {
         document.getElementById('input-has-time').value = todo.hasTime ? 'true' : 'false';
         document.getElementById('input-task-type').value = todo.taskType || 'duration';
         document.getElementById('input-is-carry-over').checked = !!todo.isCarryOver;
-        document.getElementById('input-notify-override').value = todo.notifyOverride || 'default';
+        this.loadNotificationSettings(todo.notifyOverride);
         this.setTime('start', todo.start);
         this.setTime('end', todo.end);
+    },
+
+    // 個別通知設定の編集中データ。継承表示用のチェックと保存済みの個別値は分離。
+    bindNotificationSettings() {
+        const get = id => document.getElementById(id);
+        get('todo-notify-default').onchange = () => {
+            this.notificationDraft.useDefault = get('todo-notify-default').checked;
+            this.refreshNotificationSettings();
+        };
+        const soundOptions = '<option value="default">デフォルト</option>' +
+            Object.entries(SoundDefinitions).map(([id, sound]) =>
+                `<option value="${id}">${sound.name}</option>`).join('');
+        for (const event of NotificationSettings.events) {
+            const element = suffix => get(`todo-notify-${event}-${suffix}`);
+            element('sound').innerHTML = soundOptions;
+            element('inherit').onchange = () => {
+                const entry = this.notificationDraft[event];
+                entry.inheritMethods = element('inherit').checked;
+                if (!entry.inheritMethods && !entry.methods) {
+                    entry.methods = NotificationSettings.globalMethods(TodoStore.notifyConfig, event);
+                }
+                this.refreshNotificationSettings();
+            };
+            for (const suffix of ['in-app', 'sound-enabled']) {
+                element(suffix).onchange = () => {
+                    const entry = this.notificationDraft[event];
+                    if (entry.inheritMethods || this.notificationDraft.useDefault) return;
+                    entry.methods = { inApp: element('in-app').checked, sound: element('sound-enabled').checked };
+                    this.refreshNotificationSettings();
+                };
+            }
+            element('sound').onchange = () => {
+                this.notificationDraft[event].sound = element('sound').value;
+            };
+            get(`todo-preview-${event}`).onclick = () => {
+                const entry = this.notificationDraft[event];
+                const sound = entry.sound === 'default'
+                    ? TodoStore.notifyConfig[event + 'Sound'] : entry.sound;
+                SoundManager.playPreview(SoundSettings.resolveId(sound, SoundSettings.defaults[event + 'Sound']));
+            };
+        }
+    },
+
+    loadNotificationSettings(value) {
+        this.notificationDraft = NotificationSettings.normalize(value, TodoStore.notifyConfig);
+        this.refreshNotificationSettings();
+    },
+
+    getNotificationSettings() {
+        return NotificationSettings.normalize(this.notificationDraft, TodoStore.notifyConfig);
+    },
+
+    refreshNotificationSettings() {
+        if (!this.notificationDraft) return;
+        const get = id => document.getElementById(id);
+        get('todo-notify-default').checked = this.notificationDraft.useDefault;
+        get('todo-notify-details').classList.toggle('hidden', this.notificationDraft.useDefault);
+        get('todo-notify-end-group').classList.toggle('hidden', get('input-has-time').value !== 'true');
+        for (const event of NotificationSettings.events) {
+            const element = suffix => get(`todo-notify-${event}-${suffix}`);
+            const entry = this.notificationDraft[event];
+            const methods = entry.inheritMethods
+                ? NotificationSettings.globalMethods(TodoStore.notifyConfig, event) : entry.methods;
+            element('inherit').checked = entry.inheritMethods;
+            element('in-app').checked = methods.inApp;
+            element('sound-enabled').checked = methods.sound;
+            element('in-app').disabled = entry.inheritMethods;
+            element('sound-enabled').disabled = entry.inheritMethods;
+            element('sound').value = entry.sound;
+            const disableSound = !entry.inheritMethods && !methods.sound;
+            element('sound').disabled = disableSound;
+            get(`todo-preview-${event}`).disabled = disableSound;
+            element('empty').classList.toggle('hidden', methods.inApp || methods.sound);
+        }
     },
 
     getOverrideInitialSettings(target) {
@@ -380,7 +456,7 @@ const TodoModal = {
             hasTime,
             taskType: document.getElementById('input-task-type').value,
             isCarryOver,
-            notifyOverride: document.getElementById('input-notify-override').value,
+            notifyOverride: this.getNotificationSettings(),
             ...(this.isFuture ? { scheduledDate: document.getElementById('input-future-date').value } : {})
         };
     },

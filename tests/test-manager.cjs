@@ -1,4 +1,5 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
+const legacyNotification=mode=>({useDefault:mode==='default',...Object.fromEntries(['start','end'].map(event=>[event,{inheritMethods:mode==='default',methods:mode==='default'?null:{inApp:mode==='all'||mode===event,sound:mode==='all'||mode===event},sound:'default'}]))});
 const ids = ['todo-modal','day-copy-modal','delete-modal','full-complete-modal','all-full-complete-modal','notify-settings-modal','save-confirm-modal','weekly-edit-modal','schedule-skip-modal'];
 let count = 0;
 function test(name, fn) { fn(); count++; console.log('PASS', name); }
@@ -37,7 +38,8 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
         const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
     }
-    for(const id of ['delete-modal-info','delete-modal-question','delete-modal-note','delete-confirm','delete-cancel','todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    for(const id of ['delete-modal-info','delete-modal-question','delete-modal-note','delete-confirm','delete-cancel','todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','todo-notify-default','todo-notify-details','btn-preview-full-complete'])get(id);
+    for(const event of ['start','end']){for(const suffix of ['group','inherit','in-app','sound-enabled','sound','empty'])get('todo-notify-'+event+'-'+suffix);get('todo-preview-'+event);}
     const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
     const root=get('root');root.clientWidth=clientWidth;root.style={setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)};
     const win={scrollX:x,scrollY:y,innerWidth,scrollTo(o){scrolls.push({...o});this.scrollX=o.left;this.scrollY=o.top}};
@@ -182,7 +184,7 @@ test('weekday snapshot catches changes, restoring clean and recaptures on reopen
 const formChange=(h,id,value)=>{h.get(id).value=value;h.get(id).dispatchEvent({type:'change'})};
 const snapshot=h=>JSON.parse(h.run('JSON.stringify(TodoModal.getSnapshot())'));
 test('new todo baseline uses initial planned times before and after async wheel initialization',()=>{
-    const h=setup();h.run('TodoModal.open(null)');assert.equal(h.dirty(),false);assert.deepEqual(snapshot(h),{name:'',start:'09:00',end:'10:00',hasTime:true,taskType:'duration',isCarryOver:false,notifyOverride:'default'});
+    const h=setup();h.run('TodoModal.open(null)');assert.equal(h.dirty(),false);assert.deepEqual(snapshot(h),{name:'',start:'09:00',end:'10:00',hasTime:true,taskType:'duration',isCarryOver:false,notifyOverride:legacyNotification('default')});
     h.flush();assert.equal(h.dirty(),false);assert.equal(h.get('start-hour').scrollTop,360);assert.equal(h.get('end-hour').scrollTop,400);
 });
 test('each editable Todo field detects changes; reverting all fields clears dirty',()=>{
@@ -192,7 +194,7 @@ test('each editable Todo field detects changes; reverting all fields clears dirt
     h.get('end-hour').scrollTop=440;assert.equal(h.dirty(),true);h.get('end-hour').scrollTop=400;assert.equal(h.dirty(),false);
     formChange(h,'input-task-type','check');assert.equal(h.dirty(),true);h.get('input-is-carry-over').checked=true;assert.equal(h.dirty(),true);
     formChange(h,'input-task-type','duration');assert.equal(h.dirty(),false);
-    h.get('input-notify-override').value='none';assert.equal(h.dirty(),true);h.get('input-notify-override').value='default';assert.equal(h.dirty(),false);
+    h.run('TodoModal.loadNotificationSettings("none")');assert.equal(h.dirty(),true);h.run('TodoModal.loadNotificationSettings()');assert.equal(h.dirty(),false);
 });
 test('start-only task ignores hidden end time but detects name/start/carry/notification',()=>{
     const h=setup();h.run('TodoStore.dailyData=[{id:"short",name:"short",start:"07:30",end:"23:59",hasTime:false,taskType:"check",isCarryOver:false,notifyOverride:"default"}];TodoModal.open(null,"short")');
@@ -203,7 +205,7 @@ test('start-only task ignores hidden end time but detects name/start/carry/notif
 });
 test('past edit and revert only compare name and carry, ignoring hidden fields/date',()=>{
     const h=setup();h.run('TodoStore.currentData.todos=[{id:"past",name:"past",scheduledDate:"2026-12-06",isCarryOver:true}];App.currentContext={isCurrentEdit:true};TodoModal.open(null,"past")');
-    assert.deepEqual(snapshot(h),{name:'past',isCarryOver:true});assert.equal(h.dirty(),false);h.get('start-hour').scrollTop=1000;h.get('input-notify-override').value='none';h.get('input-todo-scheduled-date').value='2020/01/01';assert.equal(h.dirty(),false);
+    assert.deepEqual(snapshot(h),{name:'past',isCarryOver:true});assert.equal(h.dirty(),false);h.get('start-hour').scrollTop=1000;h.run('TodoModal.loadNotificationSettings("none")');h.get('input-todo-scheduled-date').value='2020/01/01';assert.equal(h.dirty(),false);
     h.get('input-is-carry-over').checked=false;assert.equal(h.dirty(),true);h.get('input-is-carry-over').checked=true;assert.equal(h.dirty(),false);
     h.form.value='new';assert.equal(h.dirty(),true);h.close(ids[0]);h.run('App.currentContext={isRevert:true};TodoModal.open(null,"past",{isRevert:true})');assert.equal(h.dirty(),false);assert.equal(h.form.value,'past');
 });

@@ -117,7 +117,7 @@ const TodoNotifier = {
     // 2. 通知の発行・確認 (Send / Read)
     // --------------------------------------------------------
 
-    send(title, message, todoId, soundType) {
+    send(title, message, todoId, soundType, { inApp = true, sound = soundType !== 'none' } = {}) {
         // 開始通知は表示の有無にかかわらず、一度だけ発行する。
         const isStart = this.isStartNotification(todoId);
         if (isStart) {
@@ -126,10 +126,12 @@ const TodoNotifier = {
         }
 
         // 通知の発生を記録し、サウンドと表示をそれぞれの Manager に委譲する。
-        this.unreadNotificationIds.add(todoId);
-        SoundManager.playNotifier(soundType, isStart ? 'start' : 'end');
-        if (this.isToastEnabled()) this.showNotification(title, message, todoId);
-        this.updateBlinkingState();
+        if (sound) SoundManager.playNotifier(soundType, isStart ? 'start' : 'end');
+        if (inApp) {
+            this.unreadNotificationIds.add(todoId);
+            if (this.isToastEnabled()) this.showNotification(title, message, todoId);
+            this.updateBlinkingState();
+        }
     },
 
     // トーストの生成・表示状態・アニメーションは ToastManager が管理する。
@@ -195,38 +197,37 @@ const TodoNotifier = {
 
             const isRunning = t.start <= currentTime && t.end > currentTime;
             const isFinished = t.end <= currentTime;
-            const override = t.notifyOverride || 'default';
-            const shouldNotifyStart = override === 'all' || override === 'start' ||
-                (override === 'default' && config.startNotify);
-            const shouldNotifyEnd = override === 'all' || override === 'end' ||
-                (override === 'default' && config.endNotify);
+            const start = NotificationSettings.resolve(t.notifyOverride, config, 'start');
+            const end = NotificationSettings.resolve(t.notifyOverride, config, 'end');
+            const shouldNotifyStart = start.inApp || start.sound;
+            const shouldNotifyEnd = end.inApp || end.sound;
 
             if (isFinished) {
                 finishedTodos.push(t);
                 if (shouldNotifyEnd && t.hasTime && t.end !== "23:59" && !t.endNotified) {
-                    endNotifications.push(t);
+                    endNotifications.push({ todo: t, methods: end });
                 }
             } else if (isRunning && shouldNotifyStart &&
                 !this.notifiedStartIds.has(t.id)) {
-                startNotifications.push(t);
+                startNotifications.push({ todo: t, methods: start });
             }
         }
 
         // 全終了通知のフラグを一度に保存してから通知する。
         if (endNotifications.length) {
-            const previous = endNotifications.map(t => t.endNotified);
-            endNotifications.forEach(t => { t.endNotified = true; });
+            const previous = endNotifications.map(({ todo }) => todo.endNotified);
+            endNotifications.forEach(({ todo }) => { todo.endNotified = true; });
             try {
                 TodoStore.saveCurrent(TodoStore.currentData);
             } catch (error) {
-                endNotifications.forEach((t, i) => { t.endNotified = previous[i]; });
+                endNotifications.forEach(({ todo }, i) => { todo.endNotified = previous[i]; });
                 throw error;
             }
         }
 
         // 配列上の並びに関係なく、終了通知を全件送ってから開始通知を送る。
-        for (const t of endNotifications) {
-            this.send("⏱ Todo終了の時間です", `${t.name} の終了時間になりました。`, `end-${t.id}`, config.endSound);
+        for (const { todo: t, methods } of endNotifications) {
+            this.send("⏱ Todo終了の時間です", `${t.name} の終了時間になりました。`, `end-${t.id}`, methods.soundId, methods);
         }
         for (const t of finishedTodos) {
             this.notifiedStartIds.delete(t.id);
@@ -234,9 +235,9 @@ const TodoNotifier = {
                 this.removeNotification(t.id);
             }
         }
-        for (const t of startNotifications) {
+        for (const { todo: t, methods } of startNotifications) {
             const timeDisplay = t.end === "23:59" ? `${t.start}～` : `${t.start}～${t.end}`;
-            this.send("⏱ Todo開始の時間です", `${t.name} (${timeDisplay})`, t.id, config.startSound);
+            this.send("⏱ Todo開始の時間です", `${t.name} (${timeDisplay})`, t.id, methods.soundId, methods);
         }
     },
 
