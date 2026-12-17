@@ -21,7 +21,7 @@ TodoScheduler/
 │   ├── images/           # アプリアイコン
 │   ├── sounds/           # WAV 音源
 │   └── manifest.webmanifest
-├── tests/                # Node.js 回帰テスト、任意のブラウザテスト
+├── tests/                # Node.js 回帰テスト、Playwright ブラウザテスト
 ├── development/          # 開発者向け設計資料
 ├── .github/workflows/    # GitHub Actions
 ├── package.json          # テスト用 npm スクリプト
@@ -249,6 +249,6 @@ GitHub Actions は PR、main への push、手動実行で起動する。整備�
 | 通知・トースト・警告 | `tests/test-toast.cjs` |
 
 テスト用の DOM・LocalStorage・時刻・Web Audio のモックは、実機の視認性・音質・自動再生などを保証するものではない。
-Playwright の実ブラウザテストは `npm run test:browser`（別途 Playwright/Chromium が必要）。週間一括編集のほか、通知音量のタッチ・縦スクロール・マウス・キーボード操作も対象にする。通常テストと分離している。実行状況は [テストガイド](../tests/README.md) を参照。
+Playwright の実ブラウザテストは `npm run test:browser`（別途 Playwright/Chromium が必要）。週間一括編集のほか、通知音量のタッチ・縦スクロール・マウス・キーボード操作も対象にする。通常テストと分離しており、GitHub Actions の browser ジョブで Chromium と依存ライブラリを準備して自動実行する。実行状況は [テストガイド](../tests/README.md) を参照。
 
 ソースの実装・資料・テストに食い違いを見つけた場合、仕様変更と既存不具合を区別して確認してから修正する。
