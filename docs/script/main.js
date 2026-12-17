@@ -141,6 +141,11 @@ const App = {
         TodoModal.open(dayIdx);
     },
 
+    openScheduleSkip(dayIdx, sourceId) {
+        const ref = { sourceKey: dayIdx === null ? 'fromDailyId' : 'fromWeeklyId', sourceId, dayIdx };
+        ScheduleSkipModal.open(ref);
+    },
+
     // 日間（ルーチン）タスクの追加
     addDailyTodo() {
         this.currentContext = { dayIdx: null, todoId: null, isAdhoc: false, isDaily: true };
