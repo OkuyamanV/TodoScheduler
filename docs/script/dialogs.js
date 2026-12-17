@@ -279,13 +279,18 @@ const AllFullCompleteModal = {
 const SaveConfirmModal = {
     id: 'save-confirm-modal',
 
-    open({ title, onSave, onDiscard }) {
+    open({ title, onSave, onDiscard, discardLabel = '保存せずに閉じる' }) {
         if (ModalManager.isOpen(this.id)) return false;
 
         const cancel = document.getElementById('save-confirm-cancel');
         const discard = document.getElementById('save-confirm-discard');
         const save = document.getElementById('save-confirm-save');
         document.getElementById('save-confirm-title').textContent = title;
+        save.style.display = onSave ? '' : 'none';
+        document.getElementById('save-confirm-detail').textContent = onSave
+            ? '変更内容を保存して閉じますか？'
+            : '別の日付の設定を読み込むと、入力中の変更は失われます。';
+        discard.textContent = discardLabel;
 
         let handled = false;
         const cleanup = () => {

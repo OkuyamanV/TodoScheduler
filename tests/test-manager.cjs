@@ -31,7 +31,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     script.tagName='SCRIPT';
     const button=get('opener');button.parent=header;button.focus();
     const overlays=ids.map(get);
-    for(const suffix of ["title","cancel","discard","save"])get("save-confirm-"+suffix).parent=get(ids[6]);
+    for(const suffix of ["title","cancel","discard","save","detail"])get("save-confirm-"+suffix).parent=get(ids[6]);
     const form=get('input-todo-name');form.parent=get('todo-modal');
     const startBlock=get('start-block'),endBlock=get('end-block');
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
@@ -388,5 +388,70 @@ test('postponed schedule future editor shows fixed date, all time controls, and 
         assert.ok(!h.get('todo-future-date-group').classList.contains('hidden'));assert.ok(h.get('todo-scheduled-date-group').classList.contains('hidden'));
         assert.equal(h.get('input-future-date').value,'2026-12-07');assert.equal(h.dirty(),false);
     }
+});
+// 特定日を変更: 通常のTodoモーダルを再利用する。
+function openOverride(h,daily=false){
+    h.run('App.currentContext={todoId:null,dateOverride:{sourceKey:"'+(daily?'fromDailyId':'fromWeeklyId')+'",sourceId:"seed",dayIdx:'+(daily?'null':'1')+'}};TodoModal.open('+(daily?'null':'1')+')');
+}
+function selectOverrideDate(h,date){
+    h.get('input-future-date').value=date;h.get('input-future-date').onchange();
+}
+test('date override modal loads nearest day and template, locks neither date nor start, saves only instance',()=>{
+    for(const daily of [true,false]){
+        const h=setup();
+        if(daily)h.run('TodoStore.dailyData=[{...TodoStore.data[1][0]}];TodoStore.dailyActiveDays=[3]');
+        openOverride(h,daily);
+        assert.equal(h.get('modal-title').textContent,'特定日を変更');
+        assert.equal(h.get('input-future-date').value,daily?'2026-12-09':'2026-12-07');
+        assert.ok(!h.get('todo-future-date-group').classList.contains('hidden'));
+        assert.ok(!h.get('start-block').classList.contains('locked'));
+        assert.equal(snapshot(h).name,'seed');assert.equal(snapshot(h).start,'08:00');assert.equal(snapshot(h).end,'09:00');
+        assert.equal(h.dirty(),false);
+        selectOverrideDate(h,'2026-12-14');
+        if(daily){assert.match(h.get('todo-error-msg').textContent,/適用曜日/);h.run('TaskManager.handleSave()');assert.equal(h.saves(),0);selectOverrideDate(h,'2026-12-16');}
+        h.run('TodoModal.setTime("start","15:00");TodoModal.setTime("end","16:00");TaskManager.handleSave()');
+        assert.equal(h.top(),null);
+        assert.equal(h.run('TodoStore.currentData.todos[0].isDateOverride'),true);
+        assert.equal(h.run('TodoStore.currentData.todos[0].scheduledDate'),daily?'2026-12-16':'2026-12-14');
+        assert.equal(h.run('TodoStore.data[1][0].start'),'08:00');
+        h.run('App.currentContext={isFuture:true,todoId:null};TodoModal.open(null)');
+        assert.equal(h.get('modal-title').textContent,'未来のTodoに追加');
+        assert.equal(h.get('input-future-date').value,'2026-12-07');
+    }
+});
+test('date switch loads existing override, protects dirty inputs on cancel and discard, restores normal confirmation labels',()=>{
+    const h=setup();
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"override",fromWeeklyId:"seed",scheduledDate:"2026-12-14",name:"変更済み",start:"15:00",end:"16:00",isDateOverride:true,isScheduleDetached:true})]');
+    openOverride(h);
+    h.get('input-todo-name').value='編集中';
+    selectOverrideDate(h,'2026-12-14');
+    assert.equal(h.top(),'save-confirm-modal');assert.equal(h.get('save-confirm-save').style.display,'none');
+    assert.equal(h.get('input-future-date').value,'2026-12-07');
+    h.get('save-confirm-cancel').onclick();assert.equal(h.top(),'todo-modal');assert.equal(snapshot(h).name,'編集中');
+    selectOverrideDate(h,'2026-12-14');h.get('save-confirm-discard').onclick();
+    assert.equal(h.top(),'todo-modal');assert.equal(snapshot(h).name,'変更済み');assert.equal(snapshot(h).start,'15:00');
+    assert.equal(h.get('input-future-date').value,'2026-12-14');assert.equal(h.dirty(),true);
+    h.run('ModalManager.requestClose("todo-modal")');
+    assert.equal(h.get('save-confirm-save').style.display,'');assert.equal(h.get('save-confirm-discard').textContent,'保存せずに閉じる');
+    h.get('save-confirm-cancel').onclick();h.run('TaskManager.handleSave()');
+    assert.equal(h.run('TodoStore.currentData.todos.length'),1);assert.equal(h.run('TodoStore.currentData.todos[0].id'),'override');
+});
+test('date override shows completed error immediately and on save; invalid date does not overwrite input',()=>{
+    const h=setup();
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"done",fromWeeklyId:"seed",scheduledDate:"2026-12-07",isCompleted:true})]');
+    openOverride(h);assert.match(h.get('todo-error-msg').textContent,/完了済みの予定は変更できません/);
+    h.run('TaskManager.handleSave()');assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);
+    selectOverrideDate(h,'2026-12-06');assert.match(h.get('todo-error-msg').textContent,/今日以降/);
+    selectOverrideDate(h,'2026-12-14');assert.equal(h.get('todo-error-msg').style.display,'none');
+    h.advance('2026-12-15T00:00:00+09:00');h.run('TaskManager.handleSave()');
+    assert.equal(h.top(),'todo-modal');assert.equal(h.saves(),0);assert.match(h.get('todo-error-msg').textContent,/今日以降/);
+});
+test('deleted override loads original template and explicit save makes a new ID',()=>{
+    const h=setup();
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"removed",fromWeeklyId:"seed",scheduledDate:"2026-12-07",name:"削除前",start:"15:00",end:"16:00",isDateOverride:true,isScheduleDetached:true,isDeleted:true})]');
+    openOverride(h);assert.equal(snapshot(h).name,'seed');
+    h.run('TaskManager.handleSave()');
+    assert.equal(h.top(),null);assert.notEqual(h.run('TodoStore.currentData.todos[0].id'),'removed');
+    assert.equal(h.run('TodoStore.currentData.todos[0].isDeleted'),false);
 });
 console.log('WITH FUTURE MODAL TOTAL: '+count);

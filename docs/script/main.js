@@ -117,6 +117,14 @@ const App = {
         TodoModal.open(null, todoId);
     },
 
+    // 元スケジュールの特定日だけを変更する。曜日ごとのIDを指定する。
+    openDateOverride(dayIdx, sourceId) {
+        const ref = { sourceKey: dayIdx === null ? 'fromDailyId' : 'fromWeeklyId', sourceId, dayIdx };
+        if (!TaskSchedule.getSource(ref)) return;
+        this.currentContext = { dayIdx, todoId: null, dateOverride: ref };
+        TodoModal.open(dayIdx);
+    },
+
     // 日間（ルーチン）タスクの追加
     addDailyTodo() {
         this.currentContext = { dayIdx: null, todoId: null, isAdhoc: false, isDaily: true };

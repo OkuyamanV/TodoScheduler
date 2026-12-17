@@ -9,7 +9,7 @@ const TaskManager = {
     handleSave() {
         // 1. 入力フォームから各種設定値を取得
         const name = document.getElementById('input-todo-name').value;
-        const { dayIdx, todoId, isAdhoc, isDaily, isRevert, isCurrentEdit, isFuture } = App.currentContext;
+        const { dayIdx, todoId, isAdhoc, isDaily, isRevert, isCurrentEdit, isFuture, dateOverride } = App.currentContext;
         const now = new Date();
         const todayKey = TaskDate.toKey(now);
         const isCarryOver = document.getElementById('input-is-carry-over').checked;
@@ -89,6 +89,21 @@ const TaskManager = {
         const end = hasTime ? TodoModal.getTime('end') : "23:59";
 
         const currentTime = TaskDate.toTimeKey(now);
+
+        if (dateOverride) {
+            const input = document.getElementById('input-future-date');
+            input.min = todayKey;
+            const result = this.saveDateOverride(dateOverride, input.value,
+                { name, start, end, hasTime, taskType, isCarryOver, notifyOverride }, now);
+            if (result.error) {
+                error.textContent = result.error;
+                error.style.display = 'block';
+                return;
+            }
+            TodoModal.close();
+            App.updateView(now);
+            return;
+        }
 
         // 2. 日時ルールは当日実体Todoと日間・週間テンプレートで共通化する。
         const timeError = this.getTimeValidationError(start, end, hasTime, taskType,

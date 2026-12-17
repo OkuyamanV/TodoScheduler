@@ -8,6 +8,9 @@ const TodoModal = {
     pendingTimes: {},
     isPast: false,
     isFuture: false,
+    overrideRef: null,
+    overrideLoadedDate: null,
+    overrideLoadedSettings: null,
 
     // --------------------------------------------------------
     // 1. 初期化
@@ -151,6 +154,8 @@ const TodoModal = {
             }
         };
 
+        document.getElementById('input-future-date').onchange = () => this.handleOverrideDateChange();
+
         // ③ 完全完了サウンドのプレビュー再生ボタン
         document.getElementById('btn-preview-full-complete').onclick = () => {
             const type = document.getElementById('full-complete-sound-type').value;
@@ -181,20 +186,25 @@ const TodoModal = {
         const now = new Date();
         const isPast = currentTodo && TaskDate.isValidKey(currentTodo.scheduledDate) &&
             currentTodo.scheduledDate < TaskDate.toKey(now);
-        this.isFuture = !!App.currentContext.isFuture;
+        this.overrideRef = App.currentContext.dateOverride || null;
+        this.overrideLoadedDate = null;
+        this.overrideLoadedSettings = null;
+        this.isFuture = !!App.currentContext.isFuture || !!this.overrideRef;
         const futureDate = document.getElementById('input-future-date');
         // 延期したスケジュール由来のTodoは、再展開防止のため元の予定日を保持する。
         const isDateLocked = this.isFuture && !!(currentTodo?.fromDailyId || currentTodo?.fromWeeklyId);
         document.getElementById('todo-future-date-group').classList.toggle('hidden', !this.isFuture || isDateLocked);
         if (this.isFuture) {
             futureDate.min = TaskDate.toKey(now);
-            futureDate.value = currentTodo ? currentTodo.scheduledDate : TaskDate.toKey(now);
+            futureDate.value = this.overrideRef
+                ? TaskSchedule.getNearestApplicableDate(this.overrideRef, now)
+                : (currentTodo ? currentTodo.scheduledDate : TaskDate.toKey(now));
         }
         if (isPast || isDateLocked) {
             document.getElementById('input-todo-scheduled-date').value = currentTodo.scheduledDate.replace(/-/g, '/');
         }
         this.isPast = !!isPast;
-        const screenName = options.isRevert
+        const screenName = this.overrideRef ? '特定日を変更する画面' : options.isRevert
             ? (isPast ? '過去のTodoを未完了に戻す画面' : 'Todoを未完了に戻す画面')
             : (isPast ? '過去のTodo編集画面' : (this.isFuture
                 ? (todoId ? '未来のTodo編集画面' : '未来のTodo追加画面')
@@ -204,7 +214,7 @@ const TodoModal = {
         timeGroups.forEach(id => document.getElementById(id).classList.toggle('hidden', !!isPast));
         dateGroup.classList.toggle('hidden', !isPast && !isDateLocked);
         document.getElementById('past-todo-note').classList.toggle('hidden', !isPast);
-        document.getElementById('modal-title').textContent = isPast
+        document.getElementById('modal-title').textContent = this.overrideRef ? '特定日を変更' : isPast
             ? (options.isRevert ? '過去のTodoを未完了に戻す' : '過去のTodoを編集')
             : (this.isFuture ? (todoId ? '未来のTodoを編集' : '未来のTodoに追加') : 'Todoを設定');
         ModalManager.open('todo-modal');
@@ -219,21 +229,18 @@ const TodoModal = {
             return;
         }
 
-        if (todoId) {
+        if (this.overrideRef) {
+            const target = TaskSchedule.getDateOverrideTarget(this.overrideRef, futureDate.value, now);
+            this.loadTaskSettings(this.getOverrideInitialSettings(target));
+            this.showOverrideError(target.error || '');
+        } else if (todoId) {
             // 【編集モード】既存のタスクデータを探し出して各入力欄にセットする
             // 週間データ、現在のデータ、日間データを横断して対象のタスクを探す
             let todo = (dIdx !== null && TodoStore.data[dIdx] ? TodoStore.data[dIdx].find(t => t.id === todoId) : null) ||
                 TodoStore.currentData.todos.find(t => t.id === todoId) ||
                 TodoStore.dailyData.find(t => t.id === todoId);
 
-            document.getElementById('input-todo-name').value = todo.name;
-            document.getElementById('input-has-time').value = todo.hasTime ? 'true' : 'false';
-            document.getElementById('input-task-type').value = todo.taskType || 'duration';
-            document.getElementById('input-is-carry-over').checked = !!todo.isCarryOver;
-            document.getElementById('input-notify-override').value = todo.notifyOverride || 'default';
-
-            this.setTime('start', todo.start);
-            this.setTime('end', todo.end);
+            this.loadTaskSettings(todo);
         } else {
             // 【新規作成モード】入力欄をデフォルト値にリセットする
             document.getElementById('input-todo-name').value = '';
@@ -261,10 +268,77 @@ const TodoModal = {
 
         // フォームの連動処理完了後に初期状態を記録する。
         // getTime は描画待ちの間も正しい設定予定時刻を返す。
+        if (this.overrideRef) {
+            this.overrideLoadedDate = futureDate.value;
+            this.overrideLoadedSettings = this.getOverrideSettingsSnapshot();
+        }
         this.captureSnapshot(screenName);
 
         // 少し遅延させてからタスク名入力欄にフォーカスを当てる（すぐに文字入力できるようにする）
         this.focusName();
+    },
+
+    loadTaskSettings(todo = {}) {
+        const settings = TaskSchedule.getTaskSettings(todo);
+        document.getElementById('input-todo-name').value = settings.name;
+        document.getElementById('input-has-time').value = String(settings.hasTime);
+        document.getElementById('input-task-type').value = settings.taskType;
+        document.getElementById('input-is-carry-over').checked = settings.isCarryOver;
+        document.getElementById('input-notify-override').value = settings.notifyOverride;
+        this.setTime('start', settings.start);
+        this.setTime('end', settings.end);
+    },
+
+    getOverrideInitialSettings(target) {
+        const existing = target.existing;
+        // 削除済みは元設定から新しく入力する。完了済みは編集の対象にしない。
+        return existing && !existing.isDeleted && !existing.isCompleted && !existing.isFullCompleted
+            ? existing : target.source;
+    },
+
+    getOverrideSettingsSnapshot() {
+        const { scheduledDate, ...settings } = this.getSnapshot();
+        return JSON.stringify(settings);
+    },
+
+    showOverrideError(message) {
+        const error = document.getElementById('todo-error-msg');
+        error.textContent = message;
+        error.style.display = message ? 'block' : 'none';
+    },
+
+    handleOverrideDateChange() {
+        if (!this.overrideRef || !ModalManager.isOpen('todo-modal')) return;
+        const input = document.getElementById('input-future-date');
+        const selected = input.value;
+        const target = TaskSchedule.getDateOverrideTarget(this.overrideRef, selected);
+        this.showOverrideError(target.error || '');
+        // 不正な日付は警告のみ。入力中の値は変更しない。
+        if (target.error || selected === this.overrideLoadedDate) return;
+
+        const load = () => {
+            input.value = selected;
+            // 確認中の日付変更・元の削除・完了も再確認する。
+            const latest = TaskSchedule.getDateOverrideTarget(this.overrideRef, selected);
+            this.showOverrideError(latest.error || '');
+            if (latest.error) return;
+            this.loadTaskSettings(this.getOverrideInitialSettings(latest));
+            document.getElementById('input-has-time').dispatchEvent(new Event('change'));
+            this.overrideLoadedDate = selected;
+            this.overrideLoadedSettings = this.getOverrideSettingsSnapshot();
+        };
+        if (this.getOverrideSettingsSnapshot() !== this.overrideLoadedSettings) {
+            // 変更先の日付の内容を読む前に、現在の入力を破棄してよいか確認する。
+            input.value = this.overrideLoadedDate;
+            this.showOverrideError('');
+            SaveConfirmModal.open({
+                title: '入力内容を破棄して日付を変更しますか？',
+                onDiscard: load,
+                discardLabel: '日付を変更する'
+            });
+        } else {
+            load();
+        }
     },
 
     focusName() {

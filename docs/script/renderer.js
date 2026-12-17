@@ -258,8 +258,9 @@ const TodoRenderer = {
                         <small class="weekly-todo-time">${timeDisplay}</small>
                         <span class="menu-dots" onclick="App.toggleMenu('${t.id}')">⋮</span>
                         <div class="dropdown" id="menu-${t.id}">
-                            <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
                             <button onclick="App.editTodo(${idx}, '${t.id}')">編集</button>
+                            <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
+                            <button onclick="App.openDateOverride(${idx}, '${t.id}')">特定日を変更</button>
                             <button class="delete-btn" onclick="App.deleteTodo(${idx}, '${t.id}')">削除</button>
                         </div>
                     </div>
@@ -312,6 +313,7 @@ const TodoRenderer = {
                     <span class="menu-dots" onclick="App.toggleMenu('daily-${t.id}')">⋮</span>
                     <div class="dropdown" id="menu-daily-${t.id}">
                         <button onclick="App.editDailyTodo('${t.id}')">編集</button>
+                        <button onclick="App.openDateOverride(null, '${t.id}')">特定日を変更</button>
                         <button class="delete-btn" onclick="App.deleteDailyTodo('${t.id}')">削除</button>
                     </div>
                 </div>
