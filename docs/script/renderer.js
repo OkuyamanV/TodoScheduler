@@ -203,7 +203,7 @@ const TodoRenderer = {
     },
 
     // 未来のTodo：現在のTodoと同じ配列・日付順。操作は編集と削除のみ。
-    renderFuture(todos, sortType, now = new Date()) {
+    renderFuture(todos, sortType, now = new Date(), highlightedIds = new Set()) {
         const list = document.getElementById('future-list');
         const todayKey = TaskDate.toKey(now);
         const sorted = this.sortByDate(todos, sortType, todayKey);
@@ -220,9 +220,14 @@ const TodoRenderer = {
                     <button onclick="App.editFutureTodo('${t.id}')">編集</button>
                     <button class="delete-btn" onclick="App.deleteFutureTodo('${t.id}')">削除</button>
                 </div>` : '';
+            const missing = TaskSchedule.isMissingFutureSource(t, now);
+            const classes = 'future-todo-row' + (missing ? ' source-missing' : '') +
+                (highlightedIds.has(t.id) ? ' todo-highlighted' : '');
+            const missingLabel = missing ? ' title="元のスケジュールが適用されていません" aria-label="' +
+                type + '（元のスケジュールが適用されていません）"' : '';
             return `
-                <div class="future-todo-row">
-                    <div class="future-todo-type">${type}</div>
+                <div class="${classes}" data-todo-id="${this.escapeName(t.id)}">
+                    <div class="future-todo-type"${missingLabel}>${type}</div>
                     <div class="todo-name" title="${name}">${name}</div>
                     <div class="future-todo-when">
                         <span class="future-todo-date">${date}</span>

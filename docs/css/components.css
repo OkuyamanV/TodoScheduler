@@ -873,6 +873,23 @@
     border-radius: 4px;
 }
 
+/* 元のスケジュールが適用されなくなった予約は、常時黄色で注意を促す。 */
+.future-todo-row.source-missing {
+    background: var(--attention-background);
+    border-left-color: var(--attention-color);
+}
+
+.future-todo-row.source-missing .future-todo-type {
+    color: var(--attention-text);
+}
+
+/* 確認ボタンからの位置案内。枠の追加でレイアウトを変えない。 */
+.future-todo-row.todo-highlighted {
+    border-left-color: var(--highlight-color);
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--highlight-color),
+        0 0 10px 3px var(--highlight-glow);
+}
+
 .future-todo-when {
     display: flex;
     flex-direction: column;

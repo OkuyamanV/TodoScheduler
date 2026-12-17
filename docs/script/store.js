@@ -168,6 +168,17 @@ const TaskSchedule = {
         return this.getApplicableDays(ref).includes(dayIdx) ? this.getSource(ref) : null;
     },
 
+    // 元の適用がなくなっても予約自体は維持する。状態は現在の出自・曜日から導出する。
+    isMissingFutureSource(todo, now = new Date()) {
+        return TaskDate.isReservable(todo) && TaskDate.isUpcoming(todo, now) &&
+            !!(todo.fromDailyId || todo.fromWeeklyId) && !this.getOccurrenceSource(todo);
+    },
+
+    getMissingFutureIds(now = new Date()) {
+        return new Set(TodoStore.currentData.todos
+            .filter(todo => this.isMissingFutureSource(todo, now)).map(todo => todo.id));
+    },
+
     // 展開済み判定と特定日の変更で同じ出自・予定日の組を使用する。
     findOccurrence(sourceKey, sourceId, scheduledDate, todos = TodoStore.currentData.todos) {
         return todos.find(todo => todo[sourceKey] === sourceId && todo.scheduledDate === scheduledDate);
