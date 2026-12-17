@@ -9,12 +9,20 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ // 音声自動再生制限そのものは専用のモックテストで検証。UI操作の回帰テストでは警告を出さない。
+ const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  const weekdays=[0,1,2,3,4,5,6];
  const base={id:'mon',name:'筋トレ',start:'00:00',end:'23:58',taskType:'check',hasTime:true,isCarryOver:true,notifyOverride:'start'};
  const seed=Object.fromEntries(weekdays.map(i=>[i,[]]));
  seed[1]=[base];seed[3]=[{...base,id:'wed',notifyOverride:'none',isCarryOver:false}];seed[5]=[{...base,id:'fri'}];seed[4]=[{...base,id:'other',name:'別Todo'}];
  const pageErrors=[];
+ const failures=[];
+ // 1ケースの失敗で残りのケースを中断せず、最終的には必ず失敗終了する。
+ async function runCase(name,fn){
+  try{await fn()}
+  catch(error){failures.push(name);console.error('FAIL '+name,error)}
+  finally{for(const context of browser.contexts())await context.close()}
+ }
  const url='http://127.0.0.1:'+server.address().port;
  async function open(width){
   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo'});
@@ -38,7 +46,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await top(page),'weekly-edit-modal');
  };
  try{
-  for(const width of [320,390,1024]){
+  for(const width of [320,390,1024])await runCase('weekly edit '+width+'px',async()=>{
    const {page,ctx}=await open(width);
    const before=await storage(page);
    await openConfirm(page);
@@ -81,8 +89,8 @@ const server=http.createServer((req,res)=>{
    await page.reload({waitUntil:'domcontentloaded'});assert.deepEqual(await storage(page),after);
    await ctx.close();
    console.log('PASS real browser '+width+'px: layout, locked source, cancel/Esc/backdrop, differential edit/new day/reload');
-  }
-  {
+  });
+  await runCase('source-only edit',async()=>{
    const {page,ctx}=await open(390);const before=await storage(page);
    await openConfirm(page,'単体編集');
    await page.locator('#weekly-edit-source-only').click();assert.equal(await top(page),null);
@@ -95,8 +103,8 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>App.editTodo(3,'wed'));await page.waitForTimeout(120);await save(page);assert.equal(await top(page),null);
    console.log('PASS source-only, no other match, unchanged save');
    await ctx.close();
-  }
-  {
+  });
+  await runCase('unsaved confirmation',async()=>{
    const {page,ctx}=await open(390);const before=await storage(page);
    await page.locator('#input-todo-name').fill('閉じる経由');
    await page.keyboard.press('Escape');assert.equal(await top(page),'save-confirm-modal');
@@ -107,8 +115,8 @@ const server=http.createServer((req,res)=>{
    const after=await storage(page);assert.equal(after[5][0].name,'閉じる経由');
    console.log('PASS save-confirm chain retains edit draft, then commits');
    await ctx.close();
-  }
-  for(const width of [320,390]){
+  });
+  for(const width of [320,390])await runCase('touch volume '+width+'px',async()=>{
    // 実際のタッチイベントで、ブラウザの縦スクロールと音量操作の競合を検証する。
    const ctx=await browser.newContext({viewport:{width,height:480},hasTouch:true,isMobile:true,reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();
@@ -166,8 +174,8 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('notifyConfig')).volume),.99);
    await ctx.close();
    console.log('PASS real touch browser '+width+'px: tap, horizontal drag, cancel, vertical scroll, mouse, keyboard and volume save');
-  }
-  {
+  });
+  await runCase('desktop volume',async()=>{
    const ctx=await browser.newContext({viewport:{width:1024,height:760},reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -185,9 +193,9 @@ const server=http.createServer((req,res)=>{
    assert.equal(await slider.inputValue(),'99');
    await ctx.close();
    console.log('PASS desktop browser: native slider and keyboard remain available');
-  }
+  });
   // 未来のTodo：ネイティブ日付入力、完全な追加・編集・削除経路、狭幅、日替わり。
-  for(const width of [320,390,1024]){
+  for(const width of [320,390,1024])await runCase('future Todo '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -359,9 +367,9 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#current-list .todo-item').filter({hasText:'未来から開始済み'}).count(),1);
    await ctx.close();
    console.log('PASS future Todo '+width+'px: add, validation, date-only dirty, sort/view independence, edit/delete/reload/rollover/layout');
-  }
+  });
   // 特定日の変更：日間・週間メニューからの登録、初期値、変更済み再選択、削除で通常に戻す。
-  for(const width of [320,390,768,1024]){
+  for(const width of [320,390,768,1024])await runCase('date override '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -429,9 +437,9 @@ const server=http.createServer((req,res)=>{
    assert.ok((await getTodos()).some(t=>t.fromDailyId==='daily-override'&&t.scheduledDate==='2026-12-16'&&t.start==='13:00'&&!t.isDateOverride));
    await ctx.close();
    console.log('PASS date override '+width+'px: menus, date validation, dirty date switch, future edit, reload, cancellation and normal expansion');
-  }
+  });
   // 元の適用を失った未来のTodo：常時注意色、確認トースト、複数行への位置案内。
-  for(const width of [320,390,1024]){
+  for(const width of [320,390,1024])await runCase('schedule review '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -474,9 +482,9 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>NotifySettingsModal.open());await button.click();assert.equal(await highlighted.count(),0);assert.equal(await top(page),'notify-settings-modal');
    await page.evaluate(()=>ModalManager.close('notify-settings-modal'));assert.equal(await highlighted.count(),3);
    await ctx.close();console.log('PASS schedule review '+width+'px: attention colors, buttons, keyboard, viewport scroll, highlight lifetime, reload and deletion');
-  }
+  });
   // スキップの実UI。狭幅、未保存確認、期間競合の2導線、解除と日替わり。
-  for(const width of [320,390,768,1024]){
+  for(const width of [320,390,768,1024])await runCase('schedule skip '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -533,8 +541,8 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>TodoStore.dailyData[0].skipPeriod),undefined);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>['skip-first','skip-second'].includes(t.id))),false);
    await ctx.close();console.log('PASS schedule skip '+width+'px: modal, dates, reset, conflicts, navigation and rollover');
-  }
-  for(const width of [320,390,1024]){
+  });
+  for(const width of [320,390,1024])await runCase('notification settings '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -578,7 +586,8 @@ const server=http.createServer((req,res)=>{
    await page.reload({waitUntil:'domcontentloaded'});
    assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
    await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
-  }
-  assert.deepEqual(pageErrors,[]);
+  });
+  assert.deepEqual(pageErrors,[], "unexpected browser page errors");
+  assert.deepEqual(failures,[], "failed browser cases");
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});
