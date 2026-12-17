@@ -472,15 +472,17 @@ const TaskManager = {
 
         // 削除確認モーダルを表示
         DeleteModal.open(infoText, () => {
+            const now = new Date();
+            const previousMissingFutureIds = TaskSchedule.getMissingFutureIds(now);
             // 1. 週間の大元データから削除
             TodoStore.data[dIdx] = TodoStore.data[dIdx].filter(t => t.id !== todoId);
             TodoStore.saveWeekly(TodoStore.data);
 
             // 2. 同期対象の当日分のコピーのみ連動して削除する
-            const removedTodoIds = this.removeSyncedCurrentTodos('fromWeeklyId', todoId);
+            const removedTodoIds = this.removeSyncedCurrentTodos('fromWeeklyId', todoId, TaskDate.toKey(now));
             TodoStore.saveCurrent(TodoStore.currentData);
             TodoNotifier.clearTodoNotifications(removedTodoIds);
-            App.updateView();
+            App.updateView(now, { previousMissingFutureIds });
         });
     },
 
@@ -492,15 +494,17 @@ const TaskManager = {
         const infoText = `${todo.name}  ${timeStr}`;
 
         DeleteModal.open(infoText, () => {
+            const now = new Date();
+            const previousMissingFutureIds = TaskSchedule.getMissingFutureIds(now);
             // 1. 日間の大元データから削除
             TodoStore.dailyData = TodoStore.dailyData.filter(t => t.id !== todoId);
             TodoStore.saveDaily(TodoStore.dailyData);
 
             // 2. 同期対象の当日分のコピーのみ連動して削除する
-            const removedTodoIds = this.removeSyncedCurrentTodos('fromDailyId', todoId);
+            const removedTodoIds = this.removeSyncedCurrentTodos('fromDailyId', todoId, TaskDate.toKey(now));
             TodoStore.saveCurrent(TodoStore.currentData);
             TodoNotifier.clearTodoNotifications(removedTodoIds);
-            App.updateView();
+            App.updateView(now, { previousMissingFutureIds });
         });
     },
 

@@ -885,6 +885,7 @@
 
 /* 確認ボタンからの位置案内。枠の追加でレイアウトを変えない。 */
 .future-todo-row.todo-highlighted {
+    z-index: 2;
     border-left-color: var(--highlight-color);
     box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--highlight-color),
         0 0 10px 3px var(--highlight-glow);

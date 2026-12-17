@@ -46,7 +46,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [modalManager.js](../docs/script/modalManager.js) | `ModalManager` | モーダルの開閉、スタック、フォーカス、背面操作・スクロール、未保存変更の検出 |
 | [settingsModal.js](../docs/script/settingsModal.js) | `NotifySettingsModal` | タスク管理・通知・完了設定の入力、開閉状態、保存、音量プレビュー |
 | [notifier.js](../docs/script/notifier.js) | `TodoNotifier` | 通知条件・履歴・未確認状態・タブ点滅、通知要求と表示の委譲 |
-| [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅、操作・消去アニメーション |
+| [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅、カード操作・独立アクションボタン・消去アニメーション |
 | [audioWarningToast.js](../docs/script/audioWarningToast.js) | `AudioWarningToast` | 再生制限の状態を購読し、システム警告を表示・解除 |
 | [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundDefinitions`、`SoundSettings` | 音源 ID・表示名・相対 URL、設定初期値と旧 ID の移行 |
 | [soundManager.js](../docs/script/soundManager.js) | `SoundManager` | Web Audio 状態、WAV 読み込み、再生キュー・期限・割り込み |
@@ -141,6 +141,9 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 - 実体 Todo に `isScheduleDetached: true` と `isDateOverride: true`、元 ID・予定日を保持し、元テンプレートには変更を書き込まない。変更内容は編集・未完了化でも保持/引き継ぐ。元設定の編集・削除・適用曜日変更では変更済みの実体を撤去しない。別日に移動する操作は提供しない。
 - 予定日前や当日の開始前は未来の Todo に表示し、開始時刻を迎えたら通常の現在 Todo に合流する。予定日と出自 ID の一致により元の開始時刻の二重展開を防ぐ。未起動日の遡及展開も同じ既存記録を確認するため、元設定ではなく実体 Todo の持ち越し設定が有効。
 - 終了時刻・開始時刻・通知設定等が変更された場合に古い通知を整理する。開始時刻が変わらない場合は通知済みの開始履歴を保持する。未来側での削除は例外を配列から除去し、元が適用されていれば通常展開に戻す。元の存在・適用曜日に応じて確認文を切り替える。現在の Todo の削除、通常の延期された未来 Todo の削除は従来通り削除フラグを残す。
+- 元スケジュールの適用を失った未来の予約は、`TaskSchedule.isMissingFutureSource()` でその予定日と出自IDから導出して注意色で描画する。単発・開始済み・完了/削除・同期中の保護対象は除外し、保存形式は変えない。日間の適用曜日を戻すなど、同じ出自が再び適用されれば通常色に戻る。
+- 元テンプレート削除・日間適用曜日変更・週間曜日設定では、操作前後の該当IDの差から新たな注意対象を求める。`App.syncScheduleReviewToast()` が未確認IDを集約し、開始や削除・適用の復活で対象外となったIDを除外する。再読み込みや単なる自動更新で新規案内は発行しない。
+- `App.highlightFutureTodos()` は未来TodoのIDで一時強調を保持し、再描画時にも反映する。`TodoRenderer` が表示順の先頭へスクロールする。モーダルが開いている場合は `ModalManager.whenAllClosed()` で背面ロック解除を待ってから対象を再判定する。クリック/キー操作で強調を解除し、スクロールと自動更新では解除しない。
 - 期間スキップは未実装。特定日の変更は実体の例外を作る機能であり、予定を出現させない設定とは区別する。
 
 ## 5. 週間スケジュールの曜日設定と一括編集
@@ -174,6 +177,8 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 - `clearTodoNotifications(ids)` は撤去・編集などで不要になった実体 ID の開始/終了通知・未確認状態・開始履歴を一括整理する。元テンプレート ID だけではなく除去された実体 ID を用いる。終了通知フラグはタスク側で扱う。
 - 日替わり時は当日以外の通知を整理する。通常完了は開始・終了通知を消し、完全完了は残っている終了通知も消す。
 - 通常通知のグループは `todo-notification`。再生制限警告の `system-warning` は通常通知の表示設定・日替わり処理・点滅から独立させる。
+- 操作結果の案内は `operation-result` グループとし、通知設定・音・点滅・通常通知の整理とは独立。
+- `ToastManager.show()` の任意の `buttonAction` は本文/×の閉じる操作と分離し、押下時の消去とコールバックを一度だけ実行する。既存のカード全体の `action`（音声解除）は維持する。
 - 通常トーストの共通幅は新着で必要時に拡張し、消去直後には縮めない。ホバー・押下・退場アニメーション中は縮小を延期し、1.5 秒の待機後に再計算する。退場後処理はアニメーションと保険タイマー双方からの二重実行を防ぐ。
 
 ## 7. サウンド・完了エフェクト

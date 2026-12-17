@@ -72,6 +72,7 @@ const DayCopyModal = {
         // 保存時点の当日を基準に、展開済みTodoへの同期も行う。
         const now = new Date();
         const todayKey = TaskDate.toKey(now);
+        const previousMissingFutureIds = TaskSchedule.getMissingFutureIds(now);
         const currentDay = now.getDay();
         const removedTodoIds = [];
         let history = TaskSchedule.getWeeklyDayCopyHistory(TodoStore.currentData, todayKey);
@@ -144,7 +145,7 @@ const DayCopyModal = {
         }
         TodoNotifier.clearTodoNotifications(removedTodoIds);
         this.close();
-        App.updateView(now);
+        App.updateView(now, { previousMissingFutureIds });
     }
 };
 

@@ -9,17 +9,17 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00'){
  let stamp=new Date(date).getTime(), timer=0, visible=[], futureVisible=[], failSave=false;
  class FakeDate extends Date{constructor(...a){super(...(a.length?a:[stamp]))}static now(){return stamp}}
  const entries=Object.fromEntries(Object.entries(saved).map(([k,v])=>[k,JSON.stringify(v)]));
- const writes=[],sounds=[],effects=[],nodes=[],els=new Map(),stub=()=>{},callbacks=[];
- function el(id=''){const classes=new Set();return {id,style:{},offsetWidth:280,appendChild:stub,setAttribute:stub,removeEventListener:stub,matches:()=>false,contains:()=>false,value:'',checked:false,dataset:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c)},addEventListener:stub,remove(){const idx=nodes.indexOf(this);if(idx>=0)nodes.splice(idx,1)}}}
+ const writes=[],sounds=[],effects=[],nodes=[],els=new Map(),stub=()=>{},callbacks=[],docListeners={},highlights=[],scrolls=[];
+ function el(id=''){const classes=new Set();return {id,style:{},offsetWidth:280,children:[],appendChild(child){this.children.push(child)},setAttribute:stub,removeEventListener:stub,matches:()=>false,contains:()=>false,value:'',checked:false,dataset:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c)},addEventListener:stub,remove(){const idx=nodes.indexOf(this);if(idx>=0)nodes.splice(idx,1)}}}
  function get(id){if(id!=='toast-container'&&id.startsWith('toast-'))return nodes.find(n=>n.id===id)||null;if(!els.has(id))els.set(id,el(id));return els.get(id)}
  get('toast-container').appendChild=n=>nodes.push(n);
- const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:stub,createElement:()=>el()};
+ const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:t=>futureVisible=JSON.parse(JSON.stringify(t)),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00'},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&k==="currentTodoList")throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00'},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
  for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
- return {run,failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
+ return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
 test('local day key, leap year and invalid-date fallback',()=>{let {run}=setup();assert.equal(run('TaskDate.toKey(new Date("2026-12-04T16:00:00Z"))'),today);assert.equal(run('TaskDate.isValidKey("2024-02-29")'),true);assert.equal(run('TaskDate.isValidKey("2026-02-29")'),false);assert.equal(run('TaskDate.fromStoredDate("2026-02-30")'),today)});
@@ -1673,3 +1673,64 @@ test('App date override entry uses exact daily or weekly source and rejects miss
     assert.deepEqual(JSON.parse(h.run('JSON.stringify(opened)')),[[null],[6]]);
 });
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);
+
+const reviewFixture=(id,date,props={})=>rec(id,date,{fromDailyId:'routine',isScheduleDetached:true,isDateOverride:true,start:'15:00',end:'16:00',...props});
+const reviewToast=h=>h.nodes.find(n=>n.id==='toast-schedule-review');
+const reviewIds=h=>JSON.parse(h.run('JSON.stringify([...App.scheduleReviewIds].sort())'));
+const reviewButton=h=>reviewToast(h).children[2].children[0];
+test('deleting daily template keeps future changes and postponed copies; operation toast independent of notification setting',()=>{
+    const fixtures=[reviewFixture('a',next),reviewFixture('b',today,{isDateOverride:false}),reviewFixture('old',past),reviewFixture('already-missing',next,{fromDailyId:'removed'}),rec('adhoc',next,{isAdhoc:true})];
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf(fixtures),notifyConfig:{showToast:false,startNotify:false,endNotify:false}});
+    const before=h.records();assert.equal(reviewToast(h),undefined);
+    h.run('TaskManager.deleteDailyTodo("routine")');
+    assert.deepEqual(h.records(),before);assert.deepEqual(reviewIds(h),['a','b']);
+    const toast=reviewToast(h);assert.ok(toast.classList.contains('toast-attention'));assert.match(toast.children[1].textContent,/2件/);assert.equal(reviewButton(h).textContent,'確認する');
+    assert.deepEqual(h.sounds,[]);assert.equal(h.run('TodoNotifier.blinkInterval'),null);
+    h.run('App.updateView()');assert.equal(reviewToast(h),toast);
+    toast.onclick();h.run('App.updateView()');assert.deepEqual(reviewIds(h),[]);assert.ok(toast.classList.contains('exit'));assert.equal(reviewToast(h),toast);
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify([...TaskSchedule.getMissingFutureIds()].sort())')),['a','already-missing','b']);
+});
+test('weekly source deletion and weekday removal both preserve reservations and aggregate only newly affected IDs',()=>{
+    const weekly=bothWeeks();
+    const h=realDayCopy(setup({weeklyTodo:weekly,currentTodoList:dataOf([
+        reviewFixture('sat-future','2026-12-12',{fromDailyId:null,fromWeeklyId:'sat'}),
+        reviewFixture('fri-future','2026-12-11',{fromDailyId:null,fromWeeklyId:'fri'})
+    ]),notifyConfig:{startNotify:false,endNotify:false}}));
+    const before=h.records();
+    chooseDays(h,6,'sat',[6],false);h.run('DayCopyModal.close()');assert.equal(reviewToast(h),undefined);
+    chooseDays(h,6,'sat',[6]);assert.deepEqual(reviewIds(h),['fri-future']);
+    h.run('DeleteModal.open=(_,cb)=>cb();TaskManager.deleteTodo(6,"sat")');assert.deepEqual(reviewIds(h),['fri-future','sat-future']);assert.match(reviewToast(h).children[1].textContent,/2件/);
+    assert.deepEqual(h.records(),before.filter(todo=>todo.isScheduleDetached));
+});
+test('daily weekday changes flag only matching dates; restoring weekday prunes pending toast and restores state',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('sun',next),reviewFixture('mon','2026-12-07')]),notifyConfig:{startNotify:false,endNotify:false}});
+    h.run('App.toggleDailyActiveDay(0)');assert.deepEqual(reviewIds(h),['sun']);assert.match(reviewToast(h).children[1].textContent,/1件/);
+    h.run('App.toggleDailyActiveDay(1)');assert.deepEqual(reviewIds(h),['mon','sun']);assert.match(reviewToast(h).children[1].textContent,/2件/);
+    h.run('App.toggleDailyActiveDay(0)');assert.deepEqual(reviewIds(h),['mon']);assert.match(reviewToast(h).children[1].textContent,/1件/);
+    h.run('App.toggleDailyActiveDay(1)');assert.deepEqual(reviewIds(h),[]);assert.equal(reviewToast(h),undefined);
+    assert.equal(h.run('TaskSchedule.getMissingFutureIds().size'),0);
+});
+test('confirm highlights all remaining targets, survives render, clears on next deliberate interaction; no stored highlight fields',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',next),reviewFixture('b',today)]),notifyConfig:{startNotify:false,endNotify:false}});
+    h.run('const ModalManager={whenAllClosed:callback=>callback()};TaskManager.deleteDailyTodo("routine")');
+    h.emit('click',{isTrusted:true});reviewButton(h).onclick({stopPropagation(){}});
+    assert.deepEqual(h.highlights.at(-1).sort(),['a','b']);assert.equal(h.scrolls.length,1);assert.deepEqual(reviewIds(h),[]);
+    h.run('App.updateView()');assert.deepEqual(h.highlights.at(-1).sort(),['a','b']);assert.equal(h.scrolls.length,1);
+    h.emit('keydown',{key:'Shift',isTrusted:true});h.emit('click',{isTrusted:false});assert.equal(h.run('App.highlightedFutureIds.size'),2);
+    h.emit('click',{isTrusted:true});assert.deepEqual(h.highlights.at(-1),[]);assert.equal(h.run('App.highlightedFutureIds.size'),0);
+    assert.ok(h.records().every(todo=>!Object.hasOwn(todo,'todo-highlighted')&&!Object.hasOwn(todo,'source-missing')));
+});
+test('operation toast targets are revalidated after modal closes; stale targets neither highlight nor scroll',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',next)]),notifyConfig:{startNotify:false,endNotify:false}});
+    h.run('let afterClose;const ModalManager={whenAllClosed:callback=>afterClose=callback};App.toggleDailyActiveDay(0)');
+    reviewButton(h).onclick({stopPropagation(){}});assert.equal(h.scrolls.length,0);
+    h.run('App.toggleDailyActiveDay(0);afterClose()');assert.equal(h.scrolls.length,0);assert.equal(h.run('App.highlightedFutureIds.size'),0);
+});
+test('starting or deleting affected reservation removes it from the pending review; highlight pruned on start',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',today),reviewFixture('b',next)]),notifyConfig:{startNotify:false,endNotify:false}});
+    h.run('TaskManager.deleteDailyTodo("routine");TaskManager.deleteFutureTodo("b")');
+    assert.deepEqual(reviewIds(h),['a']);h.advance('2026-12-05T15:00:00+09:00');h.run('App.updateView()');assert.deepEqual(reviewIds(h),[]);assert.equal(reviewToast(h),undefined);
+    const h2=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',today)]),notifyConfig:{startNotify:false,endNotify:false}});
+    h2.run('const ModalManager={whenAllClosed:cb=>cb()};TaskManager.deleteDailyTodo("routine")');reviewButton(h2).onclick({stopPropagation(){}});assert.equal(h2.run('App.highlightedFutureIds.size'),1);
+    h2.advance('2026-12-05T15:00:00+09:00');h2.run('App.updateView()');assert.equal(h2.run('App.highlightedFutureIds.size'),0);
+});

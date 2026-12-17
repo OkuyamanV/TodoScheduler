@@ -13,6 +13,10 @@ const App = {
     lastUpdatedMinute: "",
     highlightedFutureIds: new Set(),
 
+    // 操作結果トーストは通知履歴とは独立した一時状態。未確認分をひとつに集約する。
+    scheduleReviewIds: new Set(),
+    scheduleReviewKey: '',
+
     // メインループはサウンドと無関係な固定間隔で動作する。
     BASE_INTERVAL: 10000,
     timerId: null,
@@ -59,14 +63,7 @@ const App = {
         document.querySelectorAll('#daily-header-days .day-btn').forEach(btn => {
             btn.onclick = () => {
                 const idx = parseInt(btn.dataset.idx);
-                let activeDays = [...TodoStore.dailyActiveDays];
-                if (activeDays.includes(idx)) {
-                    activeDays = activeDays.filter(d => d !== idx); // 選択解除
-                } else {
-                    activeDays.push(idx); // 選択追加
-                }
-                TodoStore.saveDailyActiveDays(activeDays);
-                this.updateView();
+                this.toggleDailyActiveDay(idx);
             };
         });
 
@@ -98,6 +95,15 @@ const App = {
     // --------------------------------------------------------
     // 3. UI・モーダル呼び出しの窓口 (Modal Openers)
     // --------------------------------------------------------
+
+    toggleDailyActiveDay(idx, now = new Date()) {
+        const previousMissingFutureIds = TaskSchedule.getMissingFutureIds(now);
+        const activeDays = TodoStore.dailyActiveDays.includes(idx)
+            ? TodoStore.dailyActiveDays.filter(d => d !== idx)
+            : [...TodoStore.dailyActiveDays, idx];
+        TodoStore.saveDailyActiveDays(activeDays);
+        this.updateView(now, { previousMissingFutureIds });
+    },
 
     // 特定の曜日データを別の曜日にコピーするモーダル
     openCopyModal(dIdx, todoId) { DayCopyModal.open(dIdx, todoId); },
@@ -319,8 +325,59 @@ const App = {
         TodoRenderer.applyFutureHighlights(this.highlightedFutureIds);
     },
 
+    // 操作によって新しく元の適用を失った予約だけを追加し、その後は有効な対象に絞る。
+    // 確認済みの注意行は黄色のまま保持するが、毎分の更新でトーストを再発行しない。
+    syncScheduleReviewToast(now, previousMissingFutureIds = null) {
+        if (!previousMissingFutureIds && !this.scheduleReviewIds.size && !this.scheduleReviewKey) return;
+        const missing = TaskSchedule.getMissingFutureIds(now);
+        if (previousMissingFutureIds) {
+            for (const id of missing) {
+                if (!previousMissingFutureIds.has(id)) this.scheduleReviewIds.add(id);
+            }
+        }
+        for (const id of this.scheduleReviewIds) {
+            if (!missing.has(id)) this.scheduleReviewIds.delete(id);
+        }
+
+        const key = this.scheduleReviewIds.size ? JSON.stringify([...this.scheduleReviewIds].sort()) : '';
+        if (key === this.scheduleReviewKey) return;
+        this.scheduleReviewKey = key;
+
+        const id = 'schedule-review', group = 'operation-result';
+        ToastManager.removeWhere(candidate => candidate === id, group);
+        if (!key) return;
+
+        const clearReview = () => {
+            this.scheduleReviewIds.clear();
+            this.scheduleReviewKey = '';
+        };
+        ToastManager.show({
+            id, group, variant: 'attention',
+            title: '変更済みの予定が残っています',
+            message: '元のスケジュールが適用されなくなった未来のTodoが' + this.scheduleReviewIds.size + '件あります。',
+            onDismiss: toast => {
+                clearReview();
+                ToastManager.remove(id, { group, toast });
+            },
+            buttonAction: {
+                label: '確認する',
+                onActivate: () => {
+                    const ids = [...this.scheduleReviewIds];
+                    clearReview();
+                    // 他のモーダルを勝手に閉じず、背面ロック解除後に最新の対象へ移動する。
+                    ModalManager.whenAllClosed(() => {
+                        const now = new Date();
+                        const missing = TaskSchedule.getMissingFutureIds(now);
+                        const targets = ids.filter(id => missing.has(id));
+                        if (targets.length) this.highlightFutureTodos(targets, now);
+                    });
+                }
+            }
+        });
+    },
+
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
-    updateView(now = new Date(), { checkNotifications = true } = {}) {
+    updateView(now = new Date(), { checkNotifications = true, previousMissingFutureIds = null } = {}) {
         const currentDay = now.getDay(); // 0:日 〜 6:土
         const todayStr = now.toDateString();
         const scheduledDate = TaskDate.toKey(now);
@@ -426,6 +483,7 @@ const App = {
         TodoRenderer.renderFuture(visible.future, sortFuture, now, this.highlightedFutureIds);
         TodoRenderer.renderGrid(sortedFullData, this.days, currentDay);
         TodoRenderer.renderDaily(TodoStore.dailyData, TodoStore.dailyActiveDays, sortDaily);
+        this.syncScheduleReviewToast(now, previousMissingFutureIds);
     }
 };
 
