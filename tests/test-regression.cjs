@@ -1478,4 +1478,66 @@ test('duration validation uses actual save time even after modal was opened earl
     unifiedSave(h,{todoId:null,isAdhoc:true},'12:00','13:00');
     assert.equal(h.records().length,0);assert.match(h.get('todo-error-msg').textContent,/終了時間は現在時刻より後/);
 });
+// 特定日の変更: UIから独立した出自・予定日単位の保存。
+const dateOverrideRef = daily => ({sourceKey: daily ? 'fromDailyId' : 'fromWeeklyId',sourceId:'routine',dayIdx:daily?null:6});
+const dateOverrideFixture = (daily, extra={}) => setup({...(daily?{dailyTodo:[template]}:{weeklyTodo:week(6,[template])}),...extra});
+function saveOverride(h,daily,date,settings={}){
+    return JSON.parse(h.run('JSON.stringify(TaskManager.saveDateOverride('+JSON.stringify(dateOverrideRef(daily))+','+JSON.stringify(date)+','+
+        JSON.stringify({...template,name:'変更した予定',start:'15:00',end:'16:00',...settings,id:undefined})+'))'));
+}
+test('nearest applicable date: today, weekly wrap, daily weekdays, empty weekdays, year boundary',()=>{
+    const h=setup({dailyTodo:[template],dailyActiveDays:[1,3],weeklyTodo:week(6,[template])});
+    assert.equal(h.run('TaskSchedule.getNearestApplicableDate({sourceKey:"fromDailyId",sourceId:"routine"})'),'2026-12-07');
+    assert.equal(h.run('TaskSchedule.getNearestApplicableDate({sourceKey:"fromWeeklyId",sourceId:"routine",dayIdx:6})'),today);
+    h.advance('2026-12-31T23:59:00+09:00');
+    assert.equal(h.run('TaskSchedule.getNearestApplicableDate({sourceKey:"fromWeeklyId",sourceId:"routine",dayIdx:6})'),'2027-01-02');
+    h.run('TodoStore.dailyActiveDays=[]');
+    assert.equal(h.run('TaskSchedule.getNearestApplicableDate({sourceKey:"fromDailyId",sourceId:"routine"})'),'');
+});
+test('date override preserves separate source ID, local date, template and non-override records',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily), key=daily?'fromDailyId':'fromWeeklyId', date='2026-12-12';
+        const sourceBefore=h.entries[daily?'dailyTodo':'weeklyTodo'];
+        const first=saveOverride(h,daily,date).todo;
+        assert.equal(first[key],'routine');assert.equal(first.isDateOverride,true);assert.equal(first.isScheduleDetached,true);
+        assert.equal(first.isAdhoc,false);assert.equal(first.scheduledDate,date);
+        const updated=saveOverride(h,daily,date,{start:'16:00',end:'17:00'}).todo;
+        assert.equal(updated.id,first.id);assert.equal(h.records().filter(t=>t.scheduledDate===date).length,1);
+        assert.equal(h.entries[daily?'dailyTodo':'weeklyTodo'],sourceBefore);
+        assert.equal(h.records().find(t=>t.scheduledDate===today).isDateOverride,false);
+    }
+});
+test('today existing instance is updated; deleted occurrence replaced with fresh ID',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily), old=h.records()[0];
+        assert.equal(saveOverride(h,daily,today).todo.id,old.id);
+        h.run('TodoStore.currentData.todos[0].isDeleted=true;TodoStore.currentData.todos[0].endNotified=true;TodoStore.saveCurrent(TodoStore.currentData);App.updateView()');
+        const restored=saveOverride(h,daily,today).todo;
+        assert.notEqual(restored.id,old.id);assert.equal(restored.isDeleted,false);assert.equal(restored.endNotified,false);
+        assert.equal(h.records().length,1);
+    }
+});
+test('date override validates source, weekdays, dates, completed/full records, and time without writing',()=>{
+    for(const daily of [true,false]){
+        for(const flag of ['isCompleted','isFullCompleted']){
+            const h=dateOverrideFixture(daily,{currentTodoList:dataOf([rec('done',today,{[daily?'fromDailyId':'fromWeeklyId']:'routine',[flag]:true})])});
+            const before=h.entries.currentTodoList;assert.match(saveOverride(h,daily,today).error,/完了済み/);assert.equal(h.entries.currentTodoList,before);
+        }
+        const h=dateOverrideFixture(daily,{dailyActiveDays:[6]}), before=h.entries.currentTodoList;
+        for(const date of ['',past,'2026-02-30',next]){assert.ok(saveOverride(h,daily,date).error);assert.equal(h.entries.currentTodoList,before);}
+        assert.match(saveOverride(h,daily,today,{start:'11:00',end:'12:00',taskType:'duration'}).error,/終了時間は現在時刻より後/);
+        assert.match(saveOverride(h,daily,today,{start:'14:00',end:'13:00'}).error,/終了時間は開始時間よりも後/);
+        assert.equal(h.entries.currentTodoList,before);
+        h.run(daily?'TodoStore.dailyData=[]':'TodoStore.data[6]=[]');
+        assert.match(saveOverride(h,daily,today).error,/元のスケジュール/);
+    }
+});
+test('ordinary and legacy records are not date overrides; saving and reload preserve override marker',()=>{
+    const h=dateOverrideFixture(true);
+    assert.equal(h.run('TaskFactory.create().isDateOverride'),false);
+    const first=saveOverride(h,true,next).todo;
+    const restored=setup(Object.fromEntries(Object.entries(h.entries).map(([k,v])=>[k,JSON.parse(v)])));
+    assert.equal(restored.records().find(t=>t.id===first.id).isDateOverride,true);
+    assert.equal(restored.futureVisible()[0].id,first.id);
+});
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);

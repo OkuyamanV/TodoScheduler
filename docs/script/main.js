@@ -206,9 +206,7 @@ const App = {
     // --------------------------------------------------------
     // 展開元の種類・IDと予定日が一致する場合は、状態を問わず展開済み
     _expandScheduledTodo(source, sourceKey, scheduledDate, todos) {
-        if (todos.some(todo =>
-            todo[sourceKey] === source.id && todo.scheduledDate === scheduledDate
-        )) return;
+        if (TaskSchedule.findOccurrence(sourceKey, source.id, scheduledDate, todos)) return;
 
         const prefix = sourceKey === 'fromWeeklyId' ? 'current-w-' : 'current-d-';
         todos.push(TaskFactory.create({

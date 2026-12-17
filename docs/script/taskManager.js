@@ -90,18 +90,11 @@ const TaskManager = {
 
         const currentTime = TaskDate.toTimeKey(now);
 
-        // 2. バリデーション（開始時間が終了時間より後になっていないか）
-        if (hasTime && start >= end) {
-            error.textContent = '終了時間は開始時間よりも後に設定する必要があります';
-            error.style.display = 'block';
-            return;
-        }
-
-        // 当日の実体Todoは登録元を問わず同じ制限。時間経過タイプの即時自動完了を防ぐ。
-        // チェックタイプは時間超過を許容し、日間・週間のテンプレートや未来日には適用しない。
-        if ((isCurrentEdit || isRevert || isAdhoc || isFuture) && scheduledDate === todayKey &&
-            hasTime && taskType === 'duration' && end <= currentTime) {
-            error.textContent = '時間経過タイプの終了時間は現在時刻より後に設定してください';
+        // 2. 日時ルールは当日実体Todoと日間・週間テンプレートで共通化する。
+        const timeError = this.getTimeValidationError(start, end, hasTime, taskType,
+            (isCurrentEdit || isRevert || isAdhoc || isFuture) && scheduledDate === todayKey, now);
+        if (timeError) {
+            error.textContent = timeError;
             error.style.display = 'block';
             return;
         }
@@ -291,6 +284,50 @@ const TaskManager = {
         if (typeof TodoNotifier !== 'undefined') TodoNotifier.resetNotification(targetId);
         TodoModal.close();
         App.updateView(now);
+    },
+
+    // 特定日の実体Todoのみを変更する。テンプレートは変更しない。
+    // 保存時にも元の適用曜日・完了状態を確認し、削除記録は明示的な保存でのみ置換する。
+    saveDateOverride(ref, scheduledDate, settings, now = new Date()) {
+        const { source, existing, error } = TaskSchedule.getDateOverrideTarget(ref, scheduledDate, now);
+        if (error) return { error };
+
+        const { start, end, hasTime, taskType } = settings;
+        const timeError = this.getTimeValidationError(start, end, hasTime, taskType,
+            scheduledDate === TaskDate.toKey(now), now);
+        if (timeError) return { error: timeError };
+
+        const previous = existing && !existing.isDeleted ? existing : null;
+        const reset = !previous || previous.start !== start || previous.end !== end ||
+            previous.hasTime !== hasTime || previous.notifyOverride !== settings.notifyOverride;
+        const todo = TaskFactory.create({
+            ...TaskSchedule.getTaskSettings(source),
+            ...settings,
+            id: previous?.id,
+            scheduledDate,
+            fromDailyId: ref.sourceKey === 'fromDailyId' ? source.id : null,
+            fromWeeklyId: ref.sourceKey === 'fromWeeklyId' ? source.id : null,
+            isAdhoc: false,
+            isScheduleDetached: true,
+            isDateOverride: true,
+            endNotified: reset ? false : previous.endNotified
+        });
+        const todos = [...TodoStore.currentData.todos];
+        if (existing) todos[todos.indexOf(existing)] = todo;
+        else todos.push(todo);
+        TodoStore.saveCurrent({ ...TodoStore.currentData, todos });
+        if (existing && reset && typeof TodoNotifier !== 'undefined') {
+            TodoNotifier.clearTodoNotifications([existing.id]);
+        }
+        return { todo };
+    },
+
+    getTimeValidationError(start, end, hasTime, taskType, isTodayInstance, now) {
+        if (hasTime && start >= end) return '終了時間は開始時間よりも後に設定する必要があります';
+        if (isTodayInstance && hasTime && taskType === 'duration' && end <= TaskDate.toTimeKey(now)) {
+            return '時間経過タイプの終了時間は現在時刻より後に設定してください';
+        }
+        return '';
     },
 
     // 週間Todoの単体編集・一括編集を共通の保存処理で扱う。
