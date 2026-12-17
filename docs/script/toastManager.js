@@ -61,10 +61,13 @@ const ToastManager = {
         });
     },
 
-    show({ id, title, message, group = "default", variant = "default", action = null, buttonAction = null, onDismiss, onRemoved }) {
+    show({ id, title, message, group = "default", variant = "default", action = null, buttonAction = null, buttonActions = [], onDismiss, onRemoved }) {
         const container = this.container;
         if (!container) return null;
         this.init();
+        // 既存の1ボタンAPIを維持し、複数の導線も同じ排他消去処理で扱う。
+        const actionButtons = buttonAction ? [buttonAction] : buttonActions;
+        const hasButtons = actionButtons.length > 0;
 
         const toast = document.createElement('div');
         // 同じ論理IDのシステム通知などが並んでも DOM ID は重複させない
@@ -76,9 +79,9 @@ const ToastManager = {
         if (variant === 'warning') toast.classList.add('toast-warning');
         if (variant === 'attention') toast.classList.add('toast-attention');
         // ボタン付きの場合はネイティブボタンを使い、操作要素の入れ子を避ける。
-        toast.setAttribute('role', buttonAction ? 'group' : 'button');
-        if (!buttonAction) toast.setAttribute('tabindex', '0');
-        toast.setAttribute('aria-label', title + '：' + message + (buttonAction ? '' : '（' + (action ? action.label : '閉じる') + '）'));
+        toast.setAttribute('role', hasButtons ? 'group' : 'button');
+        if (!hasButtons) toast.setAttribute('tabindex', '0');
+        toast.setAttribute('aria-label', title + '：' + message + (hasButtons ? '' : '（' + (action ? action.label : '閉じる') + '）'));
 
         const header = document.createElement('div');
         header.className = 'toast-header';
@@ -87,11 +90,11 @@ const ToastManager = {
         header.appendChild(heading);
         // カード全体で行うアクション（音声解除）には閉じるボタンを付けない。
         let closeButton = null;
-        if (!action || buttonAction) {
-            const cross = document.createElement(buttonAction ? 'button' : 'span');
+        if (!action || hasButtons) {
+            const cross = document.createElement(hasButtons ? 'button' : 'span');
             cross.className = 'toast-close';
             cross.textContent = '×';
-            if (buttonAction) {
+            if (hasButtons) {
                 cross.type = 'button';
                 cross.setAttribute('aria-label', '閉じる');
                 closeButton = cross;
@@ -109,28 +112,31 @@ const ToastManager = {
         const entry = { id, group, toast, onRemoved, buttons: [], exiting: false, timer: null, finish: null };
         const activate = event => {
             if (entry.exiting || !this.entries.has(entry)) return;
-            if (action && !buttonAction) action.onActivate(event);
+            if (action && !hasButtons) action.onActivate(event);
             else if (onDismiss) onDismiss(toast);
             else this.remove(id, { toast, group });
         };
         toast.onclick = activate;
-        if (buttonAction) {
+        if (hasButtons) {
             closeButton.onclick = event => {
                 event.stopPropagation();
                 activate(event);
             };
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'toast-action';
-            button.textContent = buttonAction.label;
-            button.onclick = event => {
-                event.stopPropagation();
-                if (this.remove(id, { toast, group })) buttonAction.onActivate(event);
-            };
-            entry.buttons.push(closeButton, button);
+            entry.buttons.push(closeButton);
             const actions = document.createElement('div');
             actions.className = 'toast-actions';
-            actions.appendChild(button);
+            for (const buttonAction of actionButtons) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'toast-action';
+                button.textContent = buttonAction.label;
+                button.onclick = event => {
+                    event.stopPropagation();
+                    if (this.remove(id, { toast, group })) buttonAction.onActivate(event);
+                };
+                entry.buttons.push(button);
+                actions.appendChild(button);
+            }
             toast.appendChild(actions);
         } else {
             toast.addEventListener('keydown', event => {

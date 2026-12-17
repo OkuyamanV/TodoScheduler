@@ -282,7 +282,11 @@ const ScheduleSkipModal = {
             return;
         }
         this.close();
-        if (result.changed) App.updateView(now);
+        if (result.changed) {
+            App.updateView(now);
+            const conflicts = TaskSchedule.getSkipConflictIds(this.ref, now);
+            if (conflicts.size) App.showSkipConflict(this.ref, conflicts, now);
+        }
     }
 };
 

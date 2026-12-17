@@ -16,6 +16,7 @@ const App = {
     // 操作結果トーストは通知履歴とは独立した一時状態。未確認分をひとつに集約する。
     scheduleReviewIds: new Set(),
     scheduleReviewKey: '',
+    skipConflictNotices: new Map(),
 
     // メインループはサウンドと無関係な固定間隔で動作する。
     BASE_INTERVAL: 10000,
@@ -383,6 +384,66 @@ const App = {
         });
     },
 
+    // 操作結果の競合案内は通常通知と独立。元ごとに未確認分を集約する。
+    showSkipConflict(ref, ids, now = new Date()) {
+        if (!ids.size) return;
+        const id = 'skip-conflict-' + ref.sourceKey + '-' + ref.sourceId + '-' + ref.dayIdx;
+        const previous = this.skipConflictNotices.get(id);
+        this.skipConflictNotices.set(id, {
+            ref: { ...ref }, ids: new Set([...(previous?.ids || []), ...ids]),
+            key: previous?.key || ''
+        });
+        this.syncSkipConflictToasts(now);
+    },
+
+    syncSkipConflictToasts(now) {
+        const group = 'skip-conflict';
+        for (const [id, notice] of this.skipConflictNotices) {
+            const relevant = TaskSchedule.getSkipConflictIds(notice.ref, now);
+            notice.ids = new Set([...notice.ids].filter(target => relevant.has(target)));
+            const key = JSON.stringify([...notice.ids].sort());
+            if (!notice.ids.size) {
+                this.skipConflictNotices.delete(id);
+                ToastManager.removeWhere(candidate => candidate === id, group);
+                continue;
+            }
+            if (notice.key === key) continue;
+            notice.key = key;
+            ToastManager.removeWhere(candidate => candidate === id, group);
+
+            const dismiss = () => this.skipConflictNotices.delete(id);
+            const navigate = destination => {
+                const targets = [...notice.ids];
+                dismiss();
+                ModalManager.whenAllClosed(() => {
+                    const now = new Date();
+                    const latest = TaskSchedule.getSkipConflictIds(notice.ref, now);
+                    const remaining = targets.filter(target => latest.has(target));
+                    if (!remaining.length) return;
+                    if (destination === 'settings') {
+                        this.openScheduleSkip(notice.ref.dayIdx, notice.ref.sourceId);
+                    } else {
+                        this.highlightFutureTodos(remaining, now);
+                    }
+                });
+            };
+            ToastManager.show({
+                id, group, variant: 'attention',
+                title: '変更した予定がスキップ対象です',
+                message: 'スキップ期間に変更済みの予定が' + notice.ids.size +
+                    '件含まれています。予定は保持されますが、スキップが優先されます。',
+                onDismiss: toast => {
+                    dismiss();
+                    ToastManager.remove(id, { group, toast });
+                },
+                buttonActions: [
+                    { label: 'スキップ設定へ', onActivate: () => navigate('settings') },
+                    { label: '変更した日程へ', onActivate: () => navigate('future') }
+                ]
+            });
+        }
+    },
+
     // この関数は「手動でデータが変更された時」または「分が変わった時（自動）」に呼ばれる。
     updateView(now = new Date(), { checkNotifications = true, previousMissingFutureIds = null } = {}) {
         const currentDay = now.getDay(); // 0:日 〜 6:土
@@ -513,6 +574,7 @@ const App = {
         TodoRenderer.renderGrid(sortedFullData, this.days, currentDay);
         TodoRenderer.renderDaily(TodoStore.dailyData, TodoStore.dailyActiveDays, sortDaily);
         this.syncScheduleReviewToast(now, previousMissingFutureIds);
+        this.syncSkipConflictToasts(now);
     }
 };
 

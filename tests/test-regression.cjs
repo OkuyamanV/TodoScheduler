@@ -1877,3 +1877,50 @@ test('skip setting on completed source prevents destructive revert during skip a
     const before=h.records();h.run('App.currentContext={todoId:"done",isRevert:true};TaskManager.handleSave()');
     assert.deepEqual(h.records(),before);assert.match(h.get('todo-error-msg').textContent,/スキップ中/);
 });
+
+const conflictToast=h=>h.nodes.find(n=>n.id.startsWith('toast-skip-conflict-'));
+function notifyConflict(h,start,end,ref=skipRef){
+    const result=setSkip(h,start,end,ref);
+    h.run('App.updateView()');
+    if(result.changed)h.run('App.showSkipConflict('+JSON.stringify(ref)+',TaskSchedule.getSkipConflictIds('+JSON.stringify(ref)+'))');
+    return result;
+}
+test('new skip covering changed dates aggregates only exact source and date; both navigation choices available without notifications',()=>{
+    const h=setup({dailyTodo:[{...template,start:'15:00'}, {...template,id:'other',start:'15:00'}],currentTodoList:dataOf([
+        reviewFixture('a',today),reviewFixture('b',next),reviewFixture('outside','2026-12-07'),
+        reviewFixture('unrelated',next,{fromDailyId:'other'}),rec('single',next,{isAdhoc:true})
+    ]),notifyConfig:{showToast:false,startNotify:false,endNotify:false}});
+    notifyConflict(h,today,next);const toast=conflictToast(h);assert.ok(toast);assert.match(toast.children[1].textContent,/2件/);
+    assert.deepEqual(toast.children[2].children.map(b=>b.textContent),['スキップ設定へ','変更した日程へ']);
+    assert.equal(h.sounds.length,0);assert.equal(h.run('TodoNotifier.blinkInterval'),null);
+    h.run('const ModalManager={whenAllClosed:cb=>cb()};App.updateView()');assert.equal(conflictToast(h),toast);
+    toast.children[2].children[1].onclick({stopPropagation(){}});assert.deepEqual(h.highlights.at(-1).sort(),['a','b']);assert.equal(h.scrolls.length,1);
+    h.run('App.updateView()');assert.deepEqual(h.highlights.at(-1).sort(),['a','b']);assert.equal(h.run('App.skipConflictNotices.size'),0);
+    h.emit('click',{isTrusted:true});assert.equal(h.run('App.highlightedFutureIds.size'),0);
+});
+test('direct date override save under skip emits conflict with saved reservation, settings action opens exact ref',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,next)],notifyConfig:{showToast:false,startNotify:false,endNotify:false}});
+    h.get('input-future-date').value=next;
+    h.run('let opened;const ModalManager={whenAllClosed:cb=>cb()};App.openScheduleSkip=(day,id)=>opened=[day,id];App.currentContext={dateOverride:'+JSON.stringify(skipRef)+'};TaskManager.handleSave()');
+    assert.equal(h.records().length,1);assert.equal(h.records()[0].isDateOverride,true);assert.equal(h.records()[0].scheduledDate,next);assert.match(conflictToast(h).children[1].textContent,/1件/);
+    conflictToast(h).children[2].children[0].onclick({stopPropagation(){}});
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(opened)')),[null,'routine']);assert.equal(h.scrolls.length,0);
+});
+test('skip conflict revalidates after restoring settings or deleting changed dates; no stale navigation',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',today),reviewFixture('b',next)]),notifyConfig:{startNotify:false,endNotify:false}});
+    notifyConflict(h,today,next);h.run('TaskManager.deleteFutureTodo("a")');assert.match(conflictToast(h).children[1].textContent,/1件/);
+    h.run('let afterClose;const ModalManager={whenAllClosed:cb=>afterClose=cb};App.openScheduleSkip=()=>{throw Error("stale settings navigation")}');
+    conflictToast(h).children[2].children[0].onclick({stopPropagation(){}});
+    setSkip(h,'','');h.run('App.updateView();afterClose()');assert.equal(h.scrolls.length,0);assert.equal(h.run('App.skipConflictNotices.size'),0);
+});
+test('dismissing or reloading conflict does not re-notify; deleting the source removes skip status while preserving reservation',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',next)]),notifyConfig:{startNotify:false,endNotify:false}});
+    notifyConflict(h,next,next);const t=conflictToast(h);t.onclick();h.run('App.updateView()');assert.equal(h.run('App.skipConflictNotices.size'),0);assert.equal(conflictToast(h),t);
+    const r=setup(snapshot(h));assert.equal(conflictToast(r),undefined);assert.equal(r.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),true);
+    r.run('TaskManager.deleteDailyTodo("routine")');assert.ok(r.records().some(t=>t.id==='a'));assert.equal(r.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),false);assert.ok(reviewToast(r));
+});
+test('canceling a skipped date override while still in period cannot generate original until unskip',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,today)],currentTodoList:dataOf([reviewFixture('a',today,{start:'08:00',end:'13:00'})]),notifyConfig:{startNotify:false,endNotify:false}});
+    h.run('TaskManager.deleteFutureTodo("a");App.updateView()');assert.equal(h.records().length,0);
+    setSkip(h,'','');h.run('App.updateView()');assert.equal(h.records().length,1);assert.equal(h.records()[0].isDateOverride,false);
+});

@@ -196,6 +196,16 @@ const TaskSchedule = {
             : this.getSource({ sourceKey: 'fromWeeklyId', sourceId: todo.fromWeeklyId, dayIdx });
     },
 
+    // 期間に含まれる変更・延期済みの予約。元の種類・ID・曜日を厳密に照合する。
+    getSkipConflictIds(ref, now = new Date()) {
+        const source = this.getSource(ref);
+        if (!source) return new Set();
+        return new Set(TodoStore.currentData.todos.filter(todo =>
+            TaskDate.isReservable(todo) && todo.scheduledDate >= TaskDate.toKey(now) &&
+            this.getLinkedSource(todo) === source && this.isSkipSuppressed(todo)
+        ).map(todo => todo.id));
+    },
+
     // 実体の設定を消さず、未完了の出自付きTodoだけを抑制する。
     isSkipSuppressed(todo) {
         return !!todo && !todo.isCompleted && !todo.isFullCompleted && !todo.isDeleted &&

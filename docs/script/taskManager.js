@@ -108,6 +108,9 @@ const TaskManager = {
             }
             TodoModal.close();
             App.updateView(now);
+            if (TaskSchedule.isSkipSuppressed(result.todo)) {
+                App.showSkipConflict(dateOverride, new Set([result.todo.id]), now);
+            }
             return;
         }
 
