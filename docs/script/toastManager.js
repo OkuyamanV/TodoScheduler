@@ -61,7 +61,7 @@ const ToastManager = {
         });
     },
 
-    show({ id, title, message, group = "default", variant = "default", action = null, onDismiss, onRemoved }) {
+    show({ id, title, message, group = "default", variant = "default", action = null, buttonAction = null, onDismiss, onRemoved }) {
         const container = this.container;
         if (!container) return null;
         this.init();
@@ -74,21 +74,30 @@ const ToastManager = {
         }
         toast.className = 'toast-item';
         if (variant === 'warning') toast.classList.add('toast-warning');
-        toast.setAttribute('role', 'button');
-        toast.setAttribute('tabindex', '0');
-        toast.setAttribute('aria-label', title + '：' + message + '（' + (action ? action.label : '閉じる') + '）');
+        if (variant === 'attention') toast.classList.add('toast-attention');
+        // ボタン付きの場合はネイティブボタンを使い、操作要素の入れ子を避ける。
+        toast.setAttribute('role', buttonAction ? 'group' : 'button');
+        if (!buttonAction) toast.setAttribute('tabindex', '0');
+        toast.setAttribute('aria-label', title + '：' + message + (buttonAction ? '' : '（' + (action ? action.label : '閉じる') + '）'));
 
         const header = document.createElement('div');
         header.className = 'toast-header';
         const heading = document.createElement('strong');
         heading.textContent = title;
         header.appendChild(heading);
-        // 操作型トーストは閉じるボタンではなく、指定されたアクションを実行する。
-        if (!action) {
-            const cross = document.createElement('span');
+        // カード全体で行うアクション（音声解除）には閉じるボタンを付けない。
+        let closeButton = null;
+        if (!action || buttonAction) {
+            const cross = document.createElement(buttonAction ? 'button' : 'span');
             cross.className = 'toast-close';
             cross.textContent = '×';
-            cross.setAttribute('aria-hidden', 'true');
+            if (buttonAction) {
+                cross.type = 'button';
+                cross.setAttribute('aria-label', '閉じる');
+                closeButton = cross;
+            } else {
+                cross.setAttribute('aria-hidden', 'true');
+            }
             header.appendChild(cross);
         }
         const body = document.createElement('div');
@@ -97,19 +106,39 @@ const ToastManager = {
         toast.appendChild(header);
         toast.appendChild(body);
 
-        const entry = { id, group, toast, onRemoved, exiting: false, timer: null, finish: null };
+        const entry = { id, group, toast, onRemoved, buttons: [], exiting: false, timer: null, finish: null };
         const activate = event => {
             if (entry.exiting || !this.entries.has(entry)) return;
-            if (action) action.onActivate(event);
+            if (action && !buttonAction) action.onActivate(event);
             else if (onDismiss) onDismiss(toast);
             else this.remove(id, { toast, group });
         };
         toast.onclick = activate;
-        toast.addEventListener('keydown', event => {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            event.preventDefault();
-            if (!event.repeat) activate(event);
-        });
+        if (buttonAction) {
+            closeButton.onclick = event => {
+                event.stopPropagation();
+                activate(event);
+            };
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'toast-action';
+            button.textContent = buttonAction.label;
+            button.onclick = event => {
+                event.stopPropagation();
+                if (this.remove(id, { toast, group })) buttonAction.onActivate(event);
+            };
+            entry.buttons.push(closeButton, button);
+            const actions = document.createElement('div');
+            actions.className = 'toast-actions';
+            actions.appendChild(button);
+            toast.appendChild(actions);
+        } else {
+            toast.addEventListener('keydown', event => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                if (!event.repeat) activate(event);
+            });
+        }
 
         this.entries.add(entry);
         container.appendChild(toast);
@@ -133,6 +162,7 @@ const ToastManager = {
         entry.toast.classList.add('exit');
         // フェード中もクリック判定を残し、二重消去・背面へのクリック抜けを防ぐ
         entry.toast.setAttribute('aria-disabled', 'true');
+        entry.buttons.forEach(button => { button.disabled = true; });
         entry.finish = event => {
             if (event.target === entry.toast && event.animationName === 'toastFadeOut') {
                 this.finishRemoval(entry);

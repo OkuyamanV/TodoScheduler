@@ -76,4 +76,18 @@ test('rapid relock during fade replaces stale warning, old timer cannot remove n
 test('warning independent of Todo toast OFF, rollover, reset and title blinking',()=>{const h=setup(320,'locked'),warning=h.container.children[0];h.run('TodoStore.notifyConfig.showToast=false;TodoNotifier.applyToastSetting(true);TodoNotifier.send("title","msg","a","game1");TodoNotifier.clearPreviousDayNotifications([], "2026-12-08");TodoNotifier.resetNotification("a")');assert.deepEqual(h.container.children,[warning]);assert.equal(h.run('TodoNotifier.blinkInterval'),null);assert.equal(h.run('TodoNotifier.unreadNotificationIds.size'),0);h.setAudioState('ready');h.advance(500);assert.equal(h.container.children.length,0)});
 test('closed/unavailable removes unlock advice, does not falsely ask user to unlock',()=>{const h=setup(1000,'locked');h.setAudioState('unavailable');h.advance(500);assert.equal(h.container.children.length,0)});
 test('warning css uses fixed system tokens and compact padding; normal toast remains unchanged',()=>{const css=fs.readFileSync(__dirname+'/../docs/css/toast.css','utf8');assert.match(css,/--system-warning-background: #FFF5D9/);assert.match(css,/--system-warning-color: #D9AA32/);assert.match(css,/\.toast-item\.toast-warning \{[\s\S]*?padding: 10px 14px;/);assert.match(css,/\.toast-item \{[\s\S]*?border-left: 5px solid var\(--primary-color\)/);const html=fs.readFileSync(__dirname+'/../docs/index.html','utf8');assert.ok(html.indexOf('script/toastManager.js')<html.indexOf('script/audioWarningToast.js'));assert.ok(html.indexOf('script/audioWarningToast.js')<html.indexOf('script/main.js'))});
+test('button action uses native buttons, stops propagation, removes exactly once and does not dismiss',()=>{
+    const h=setup();const t=h.run('let acted=0,dismissed=0;ToastManager.show({id:"review",title:"確認",message:"予定",variant:"attention",group:"operation-result",buttonAction:{label:"確認する",onActivate:()=>acted++},onDismiss:()=>dismissed++})');
+    const close=t.children[0].children[1],button=t.children[2].children[0];let stopped=0;
+    const event={stopPropagation(){stopped++}};
+    assert.equal(t.attrs.role,'group');assert.equal(t.attrs.tabindex,undefined);assert.equal(close.tag,'button');assert.equal(close.attrs['aria-label'],'閉じる');assert.equal(button.tag,'button');assert.equal(button.textContent,'確認する');assert.ok(t.classList.contains('toast-attention'));
+    t.emit('keydown',{key:'Enter',target:button});assert.equal(t.classList.contains('exit'),false);
+    button.onclick(event);button.onclick(event);t.onclick();assert.equal(stopped,2);assert.equal(h.run('acted'),1);assert.equal(h.run('dismissed'),0);assert.equal(button.disabled,true);assert.equal(close.disabled,true);h.advance(500);assert.equal(h.container.children.length,0);
+});
+test('button toast body and cross dismiss without action; independent of normal notification settings',()=>{
+    for(const cross of [false,true]){const h=setup();h.run('TodoStore.notifyConfig.showToast=false;let acted=0;ToastManager.show({id:"review",title:"確認",message:"予定",group:"operation-result",buttonAction:{label:"確認する",onActivate:()=>acted++}})');const t=h.container.children[0];
+        if(cross)t.children[0].children[1].onclick({stopPropagation(){}});else t.onclick();
+        h.advance(500);assert.equal(h.run('acted'),0);assert.equal(h.container.children.length,0);assert.deepEqual(h.sounds,[]);assert.equal(h.run('TodoNotifier.blinkInterval'),null);
+    }
+});
 console.log(count+' toast test groups passed');

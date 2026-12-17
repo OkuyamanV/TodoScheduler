@@ -11,6 +11,13 @@
     --complete-color: #70b6ee;
     --bg-color: #f8f9fa;
     --card-bg: #ffffff;
+    /* 確認が必要な予定と、一時的な位置案内はテーマ色と独立させる。 */
+    --attention-color: #D9AA32;
+    --attention-background: #FFF5D9;
+    --attention-text: #795414;
+    --attention-hover: #FFEDB8;
+    --highlight-color: #E0AF20;
+    --highlight-glow: rgba(255, 204, 45, 0.78);
 }
 
 body {
