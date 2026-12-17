@@ -158,6 +158,16 @@ const TaskSchedule = {
         return '';
     },
 
+    // 指定された予定日に元のスケジュールが現在も適用されるかを確認する。
+    getOccurrenceSource(todo) {
+        if (!todo || !TaskDate.isValidKey(todo.scheduledDate)) return null;
+        const dayIdx = new Date(todo.scheduledDate + 'T00:00:00').getDay();
+        const ref = todo.fromDailyId
+            ? { sourceKey: 'fromDailyId', sourceId: todo.fromDailyId, dayIdx: null }
+            : { sourceKey: 'fromWeeklyId', sourceId: todo.fromWeeklyId, dayIdx };
+        return this.getApplicableDays(ref).includes(dayIdx) ? this.getSource(ref) : null;
+    },
+
     // 展開済み判定と特定日の変更で同じ出自・予定日の組を使用する。
     findOccurrence(sourceKey, sourceId, scheduledDate, todos = TodoStore.currentData.todos) {
         return todos.find(todo => todo[sourceKey] === sourceId && todo.scheduledDate === scheduledDate);

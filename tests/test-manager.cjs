@@ -37,7 +37,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     for(const prefix of ['start','end'])for(const unit of ['hour','min']){
         const el=get(prefix+'-'+unit);el.wheelBlock=prefix==='start'?startBlock:endBlock;el.scrollTop=80;
     }
-    for(const id of ['delete-modal-info','delete-confirm','delete-cancel','todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
+    for(const id of ['delete-modal-info','delete-modal-question','delete-modal-note','delete-confirm','delete-cancel','todo-error-msg','todo-future-date-group','input-future-date','todo-scheduled-date-group','todo-time-picker-group','todo-has-time-group','task-type-group','notify-override-group','past-todo-note','modal-title','input-todo-scheduled-date','carry-over-group','input-is-carry-over','input-has-time','input-task-type','input-notify-override','btn-preview-full-complete'])get(id);
     const dayButtons=Array.from({length:7},(_,i)=>{const b=get('day-'+i);b.dataset.idx=String(i);b.parent=get('day-copy-modal');return b});
     const root=get('root');root.clientWidth=clientWidth;root.style={setProperty:(k,v)=>props.set(k,v),removeProperty:k=>props.delete(k)};
     const win={scrollX:x,scrollY:y,innerWidth,scrollTo(o){scrolls.push({...o});this.scrollX=o.left;this.scrollY=o.top}};
@@ -453,5 +453,17 @@ test('deleted override loads original template and explicit save makes a new ID'
     h.run('TaskManager.handleSave()');
     assert.equal(h.top(),null);assert.notEqual(h.run('TodoStore.currentData.todos[0].id'),'removed');
     assert.equal(h.run('TodoStore.currentData.todos[0].isDeleted'),false);
+});
+test('date override delete confirms restoration only when source applies and resets wording next time',()=>{
+    const h=setup();
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"override",fromWeeklyId:"seed",scheduledDate:"2026-12-14",name:"変更済み",start:"15:00",end:"16:00",isDateOverride:true,isScheduleDetached:true})];TaskManager.deleteFutureTodo("override")');
+    assert.equal(h.top(),'delete-modal');assert.equal(h.get('delete-modal-question').textContent,'変更した予定を削除しますか？');
+    assert.ok(!h.get('delete-modal-note').classList.contains('hidden'));
+    h.get('delete-cancel').onclick();assert.equal(h.run('TodoStore.currentData.todos.length'),1);assert.equal(h.saves(),0);
+    h.run('TaskManager.deleteFutureTodo("override")');h.get('delete-confirm').onclick();
+    assert.equal(h.run('TodoStore.currentData.todos.length'),0);assert.equal(h.saves(),1);
+    h.run('TodoStore.currentData.todos=[TaskFactory.create({id:"orphan",fromWeeklyId:"missing",scheduledDate:"2026-12-14",isDateOverride:true,isScheduleDetached:true})];TaskManager.deleteFutureTodo("orphan")');
+    assert.equal(h.get('delete-modal-question').textContent,'本当にこのTodoを削除しますか？');assert.ok(h.get('delete-modal-note').classList.contains('hidden'));
+    h.get('delete-confirm').onclick();assert.equal(h.run('TodoStore.currentData.todos.length'),0);
 });
 console.log('WITH FUTURE MODAL TOTAL: '+count);

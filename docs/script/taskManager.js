@@ -506,7 +506,7 @@ const TaskManager = {
     // 現在のタスク（今日のタスク）の状態変更
     // --------------------------------------------------------
 
-    // 今回は単発の未来Todoだけを編集・削除できる（スケジュール例外は別機能）。
+    // 単発または同期解除されたスケジュール由来の未来Todoを編集・削除できる。
     isEditableFutureTodo(todo, now = new Date()) {
         return TaskDate.isReservable(todo) && TaskDate.isUpcoming(todo, now);
     },
@@ -519,8 +519,9 @@ const TaskManager = {
             // 確認中に開始時刻を迎えていれば、現在分を未来の削除経路から消さない。
             const latest = TodoStore.currentData.todos.find(t => t.id === todoId);
             if (this.isEditableFutureTodo(latest)) {
-                // 展開元のあるTodoは削除記録を残し、同日・同元からの再展開を防ぐ。
-                if (latest.fromDailyId || latest.fromWeeklyId) {
+                // 特定日の変更の削除は例外の取り消し。通常展開を妨げる記録を残さない。
+                // 手動延期など、従来のスケジュール由来Todoの削除は再展開防止を維持。
+                if (!latest.isDateOverride && (latest.fromDailyId || latest.fromWeeklyId)) {
                     latest.isDeleted = true;
                 } else {
                     TodoStore.currentData.todos = TodoStore.currentData.todos.filter(t => t.id !== todoId);
@@ -529,7 +530,7 @@ const TaskManager = {
                 TodoNotifier.clearTodoNotifications([todoId]);
             }
             App.updateView();
-        });
+        }, { restoresSchedule: !!todo.isDateOverride && !!TaskSchedule.getOccurrenceSource(todo) });
     },
 
     // 通常完了 (チェックボタンクリック)

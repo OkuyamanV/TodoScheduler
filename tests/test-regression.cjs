@@ -1540,4 +1540,45 @@ test('ordinary and legacy records are not date overrides; saving and reload pres
     assert.equal(restored.records().find(t=>t.id===first.id).isDateOverride,true);
     assert.equal(restored.futureVisible()[0].id,first.id);
 });
+test('deleting future date override restores normal expansion; can override again on same date',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily),date='2026-12-12',key=daily?'fromDailyId':'fromWeeklyId';
+        const first=saveOverride(h,daily,date).todo;
+        h.run('TaskManager.deleteFutureTodo('+JSON.stringify(first.id)+')');
+        assert.equal(h.records().filter(t=>t.scheduledDate===date).length,0);
+        const second=saveOverride(h,daily,date).todo;assert.notEqual(second.id,first.id);
+        h.run('TaskManager.deleteFutureTodo('+JSON.stringify(second.id)+')');
+        h.advance(date+'T12:00:00+09:00');h.run('App.tick();App.updateView()');
+        const [regular]=h.records().filter(t=>t.scheduledDate===date&&t[key]==='routine');
+        assert.equal(regular.start,template.start);assert.equal(regular.isDateOverride,false);assert.equal(regular.isScheduleDetached,false);
+        assert.equal(h.records().filter(t=>t.scheduledDate===date).length,1);
+    }
+});
+test('deleting upcoming override today restores eligible normal schedule without duplicate; current deletion stays deleted',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily),t=saveOverride(h,daily,today).todo;
+        h.run('TaskManager.deleteFutureTodo('+JSON.stringify(t.id)+');App.updateView()');
+        const [regular]=h.records();assert.notEqual(regular.id,t.id);assert.equal(regular.start,template.start);assert.equal(regular.isDateOverride,false);
+        const current=saveOverride(h,daily,today,{start:'11:00',end:'14:00'}).todo;
+        h.run('TaskManager.deleteCurrentTodo('+JSON.stringify(current.id)+');App.updateView()');
+        assert.equal(h.records().length,1);assert.equal(h.records()[0].isDeleted,true);
+        const restored=saveOverride(h,daily,today,{start:'15:00',end:'16:00'}).todo;
+        assert.notEqual(restored.id,current.id);assert.equal(h.records().length,1);assert.equal(restored.isDeleted,false);
+    }
+});
+test('deleted source or disabled date: override can be removed without modifying template or leaving tombstone',()=>{
+    for(const daily of [true,false]){
+        const h=dateOverrideFixture(daily),t=saveOverride(h,daily,'2026-12-12').todo;
+        h.run(daily?'TodoStore.saveDailyActiveDays([]);App.updateView()':'TaskManager.deleteTodo(6,"routine")');
+        assert.ok(h.records().some(t=>t.isDateOverride));assert.equal(h.run('!!TaskSchedule.getOccurrenceSource(TodoStore.currentData.todos.find(t=>t.isDateOverride))'),false);
+        h.run('TaskManager.deleteFutureTodo('+JSON.stringify(t.id)+')');
+        assert.ok(!h.records().some(record=>record.id===t.id));
+    }
+});
+test('date override future deletion rechecks classification after confirm is opened',()=>{
+    const h=dateOverrideFixture(true),t=saveOverride(h,true,today,{start:'12:01',end:'13:00'}).todo;
+    h.run('let confirmOverrideDelete;DeleteModal.open=(_,cb)=>confirmOverrideDelete=cb;TaskManager.deleteFutureTodo('+JSON.stringify(t.id)+')');
+    h.advance('2026-12-05T12:01:00+09:00');h.run('App.tick();confirmOverrideDelete()');
+    assert.equal(h.records()[0].id,t.id);assert.equal(h.records()[0].isDeleted,false);assert.equal(h.visible()[0].id,t.id);
+});
 console.log('WITH FUTURE REGRESSION TOTAL: '+count);
