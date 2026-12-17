@@ -202,6 +202,29 @@ const TaskSchedule = {
             !todo.isAdhoc && this.isSkippedOnDate(this.getLinkedSource(todo), todo.scheduledDate);
     },
 
+    // スキップ中の予約は当日の開始時刻を過ぎても未来側で確認・取り消しできる。
+    isUpcomingOrSkipped(todo, now = new Date()) {
+        return TaskDate.isUpcoming(todo, now) ||
+            (TaskDate.isReservable(todo) && todo.scheduledDate === TaskDate.toKey(now) &&
+                this.isSkipSuppressed(todo));
+    },
+
+    // 必ず未起動日展開とチェックポイントの保存が成功した後で呼ぶ。
+    clearExpiredSkipPeriods(todayKey) {
+        const clear = todos => todos.map(todo => {
+            const period = this.getSkipPeriod(todo);
+            if (!period || period.endDate >= todayKey) return todo;
+            const { skipPeriod, ...rest } = todo;
+            return rest;
+        });
+        const daily = clear(TodoStore.dailyData);
+        if (daily.some((todo, i) => todo !== TodoStore.dailyData[i])) TodoStore.saveDaily(daily);
+        const weekly = Object.fromEntries(Object.entries(TodoStore.data).map(([day, todos]) => [day, clear(todos)]));
+        if (Object.keys(weekly).some(day => weekly[day].some((todo, i) => todo !== TodoStore.data[day][i]))) {
+            TodoStore.saveWeekly(weekly);
+        }
+    },
+
     // 指定された予定日に元のスケジュールが現在も適用されるかを確認する。
     getOccurrenceSource(todo) {
         if (!todo || !TaskDate.isValidKey(todo.scheduledDate)) return null;
@@ -214,7 +237,7 @@ const TaskSchedule = {
 
     // 元の適用がなくなっても予約自体は維持する。状態は現在の出自・曜日から導出する。
     isMissingFutureSource(todo, now = new Date()) {
-        return TaskDate.isReservable(todo) && TaskDate.isUpcoming(todo, now) &&
+        return TaskDate.isReservable(todo) && this.isUpcomingOrSkipped(todo, now) &&
             !!(todo.fromDailyId || todo.fromWeeklyId) && !this.getOccurrenceSource(todo);
     },
 

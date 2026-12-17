@@ -166,7 +166,7 @@ const App = {
     editCurrentTodo(todoId) {
         let todo = TodoStore.currentData.todos.find(t => t.id === todoId);
         const now = new Date();
-        if (!todo || TaskDate.isUpcoming(todo, now) || todo.isCompleted || todo.isFullCompleted || todo.isDeleted) return;
+        if (!todo || TaskSchedule.isUpcomingOrSkipped(todo, now) || todo.isCompleted || todo.isFullCompleted || todo.isDeleted) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isCurrentEdit: true };
         TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now) });
     },
@@ -175,7 +175,7 @@ const App = {
     revertToIncomplete(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
         const now = new Date();
-        if (!todo || TaskDate.isUpcoming(todo, now)) return;
+        if (!todo || TaskSchedule.isUpcomingOrSkipped(todo, now)) return;
         this.currentContext = { dayIdx: null, todoId: todoId, isAdhoc: !!todo.isAdhoc, isDaily: !!todo.fromDailyId, isRevert: true };
         TodoModal.open(null, todoId, { isStartLocked: todo.scheduledDate !== TaskDate.toKey(now), isRevert: true });
     },
@@ -230,7 +230,8 @@ const App = {
     // --------------------------------------------------------
     // 展開元の種類・IDと予定日が一致する場合は、状態を問わず展開済み
     _expandScheduledTodo(source, sourceKey, scheduledDate, todos) {
-        if (TaskSchedule.findOccurrence(sourceKey, source.id, scheduledDate, todos)) return;
+        if (TaskSchedule.isSkippedOnDate(source, scheduledDate) ||
+            TaskSchedule.findOccurrence(sourceKey, source.id, scheduledDate, todos)) return;
 
         const prefix = sourceKey === 'fromWeeklyId' ? 'current-w-' : 'current-d-';
         todos.push(TaskFactory.create({
@@ -300,7 +301,8 @@ const App = {
         const incomplete = [], completed = [], future = [];
         for (const todo of todos) {
             if (todo.isFullCompleted || todo.isDeleted) continue;
-            if (TaskDate.isUpcoming(todo, now)) {
+            if (todo.scheduledDate === todayKey && TaskSchedule.isSkipSuppressed(todo) && !TaskDate.isReservable(todo)) continue;
+            if (TaskSchedule.isUpcomingOrSkipped(todo, now)) {
                 if (!todo.isCompleted) future.push(todo);
             } else if (todo.isCompleted) {
                 completed.push(todo);
@@ -406,6 +408,23 @@ const App = {
         todos.push(...missedTodos);
         let removedDailyTodoIds = [];
 
+        // スキップ中の当日同期対象は撤去し、変更予約は予定日中だけ保持する。
+        // 前回画面の日付より前の既存持ち越しは、現在の期間設定で遡って消さない。
+        const previousDay = TaskDate.fromStoredDate(currentData.date);
+        const suppressedTodoIds = [];
+        todos = todos.filter(todo => {
+            if (!TaskSchedule.isSkipSuppressed(todo)) return true;
+            if (todo.scheduledDate === scheduledDate) {
+                suppressedTodoIds.push(todo.id);
+                return !TaskSchedule.canSync(todo, scheduledDate);
+            }
+            if (isDayChanged && todo.scheduledDate < scheduledDate && todo.scheduledDate >= previousDay) {
+                suppressedTodoIds.push(todo.id);
+                return false;
+            }
+            return true;
+        });
+
         // 【自動処理B・C】当日分の通常展開（過去分とは別の条件）
         const isStarted = todo => todo.start <= time &&
             !(todo.taskType === 'duration' && todo.hasTime && todo.end <= time);
@@ -441,8 +460,12 @@ const App = {
             weeklyDayCopyHistory: TaskSchedule.getWeeklyDayCopyHistory(currentData, scheduledDate)
         });
 
-        // 適用曜日の変更で撤去したTodoの通知も、保存後に消去する。
-        TodoNotifier.clearTodoNotifications(removedDailyTodoIds);
+        // 展開済み記録と最終日時の保存後にだけ、期限切れ期間を整理する。
+        // 保存に失敗した場合は期間が残るため、次回も同じ判定を再試行できる。
+        TaskSchedule.clearExpiredSkipPeriods(scheduledDate);
+
+        // 適用曜日の変更・スキップで不要になった通知を、保存後に消去する。
+        TodoNotifier.clearTodoNotifications([...removedDailyTodoIds, ...suppressedTodoIds]);
         if (isDayChanged) {
             TodoNotifier.clearPreviousDayNotifications(todos, scheduledDate);
         }
@@ -456,6 +479,7 @@ const App = {
         TodoStore.currentData.todos.forEach(t => {
             if (t.scheduledDate === scheduledDate &&
                 !t.isCompleted && !t.isFullCompleted && !t.isDeleted &&
+                !TaskSchedule.isSkipSuppressed(t) &&
                 t.taskType === 'duration' && t.hasTime && t.end !== "23:59" && t.end <= time) {
                 t.isCompleted = true;
                 t.completedTime = t.end;

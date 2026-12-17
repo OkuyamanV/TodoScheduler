@@ -190,7 +190,8 @@ const TodoNotifier = {
         for (const t of todos) {
             // 当日の未完了タスクのみ開始・終了通知の対象。
             if (t.scheduledDate !== todayKey ||
-                t.isCompleted || t.isFullCompleted || t.isDeleted) continue;
+                t.isCompleted || t.isFullCompleted || t.isDeleted ||
+                TaskSchedule.isSkipSuppressed(t)) continue;
 
             const isRunning = t.start <= currentTime && t.end > currentTime;
             const isFinished = t.end <= currentTime;
