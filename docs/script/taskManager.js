@@ -53,9 +53,15 @@ const TaskManager = {
                 return;
             }
             const oldTodo = TodoStore.currentData.todos[index];
-            if (TaskDate.isUpcoming(oldTodo, now)) {
+            if (TaskSchedule.isUpcomingOrSkipped(oldTodo, now)) {
                 TodoModal.close();
                 App.updateView(now);
+                return;
+            }
+            if (isRevert && oldTodo.scheduledDate === todayKey &&
+                TaskSchedule.isSkippedOnDate(TaskSchedule.getLinkedSource(oldTodo), todayKey)) {
+                error.textContent = 'スキップ中の予定は、スキップ設定を解除してから未完了に戻してください';
+                error.style.display = 'block';
                 return;
             }
             if (isCurrentEdit && (oldTodo.isCompleted || oldTodo.isFullCompleted || oldTodo.isDeleted)) {
@@ -102,6 +108,9 @@ const TaskManager = {
             }
             TodoModal.close();
             App.updateView(now);
+            if (TaskSchedule.isSkipSuppressed(result.todo)) {
+                App.showSkipConflict(dateOverride, new Set([result.todo.id]), now);
+            }
             return;
         }
 
@@ -303,6 +312,29 @@ const TaskManager = {
         App.updateView(now);
     },
 
+    // 元テンプレートの期間だけを保存する。空欄2つは解除。
+    saveSkipPeriod(ref, startDate, endDate, now = new Date()) {
+        const source = TaskSchedule.getSource(ref);
+        const error = TaskSchedule.validateSkipPeriod(startDate, endDate, source, now);
+        if (error) return { error };
+        const previous = TaskSchedule.getSkipPeriod(source);
+        const period = startDate ? { startDate, endDate } : null;
+        if ((previous?.startDate || '') === startDate && (previous?.endDate || '') === endDate) {
+            return { changed: false, period };
+        }
+        const updated = { ...source };
+        if (period) updated.skipPeriod = period;
+        else delete updated.skipPeriod;
+        if (ref.sourceKey === 'fromDailyId') {
+            TodoStore.saveDaily(TodoStore.dailyData.map(t => t.id === source.id ? updated : t));
+        } else {
+            const day = ref.dayIdx;
+            TodoStore.saveWeekly({ ...TodoStore.data,
+                [day]: TodoStore.data[day].map(t => t.id === source.id ? updated : t) });
+        }
+        return { changed: true, period };
+    },
+
     // 特定日の実体Todoのみを変更する。テンプレートは変更しない。
     // 保存時にも元の適用曜日・完了状態を確認し、削除記録は明示的な保存でのみ置換する。
     saveDateOverride(ref, scheduledDate, settings, now = new Date()) {
@@ -384,9 +416,9 @@ const TaskManager = {
             } else {
                 // 選択時点では存在しなかった曜日。編集後の全設定から新しいTodoを作る。
                 // ただし、同日の曜日再設定で残した完了記録は通常の曜日設定と同様に保護する。
-                const restoredId = day === currentDay
-                    ? TaskSchedule.takeWeeklyDayCopyId(history, original, todayKey) : null;
-                const added = TaskFactory.create({ ...settings, id: restoredId || undefined });
+                const restored = day === currentDay
+                    ? TaskSchedule.takeWeeklyDayCopySource(history, original, todayKey) : null;
+                const added = TaskFactory.create({ ...settings, id: restored?.id, skipPeriod: restored?.skipPeriod });
                 data[day].push(added);
             }
         }
@@ -514,7 +546,7 @@ const TaskManager = {
 
     // 単発または同期解除されたスケジュール由来の未来Todoを編集・削除できる。
     isEditableFutureTodo(todo, now = new Date()) {
-        return TaskDate.isReservable(todo) && TaskDate.isUpcoming(todo, now);
+        return TaskDate.isReservable(todo) && TaskSchedule.isUpcomingOrSkipped(todo, now);
     },
 
     deleteFutureTodo(todoId) {
@@ -542,7 +574,7 @@ const TaskManager = {
     // 通常完了 (チェックボタンクリック)
     completeTodo(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isUpcoming(todo)) return;
+        if (!todo || TaskSchedule.isUpcomingOrSkipped(todo)) return;
         todo.isCompleted = true;
         // 完了した時間を記録（UIの「何時何分に完了」表示用）
         const now = new Date();
@@ -574,13 +606,16 @@ const TaskManager = {
     // ゴミ箱への削除（Currentタスク専用）
     deleteCurrentTodo(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isUpcoming(todo)) return;
+        if (!todo || TaskSchedule.isUpcomingOrSkipped(todo)) return;
         const timeStr = this._currentTodoTimeText(todo);
         const infoText = `${todo.name}  ${timeStr}`;
 
         DeleteModal.open(infoText, () => {
+            // 確認中にスキップ・延期・撤去された場合は現在側から削除しない。
+            const latest = TodoStore.currentData.todos.find(t => t.id === todoId);
+            if (!latest || TaskSchedule.isUpcomingOrSkipped(latest)) return;
             // 完全に消すのではなく、isDeletedフラグを立ててゴミ箱タブに移動させる
-            todo.isDeleted = true;
+            latest.isDeleted = true;
             TodoStore.saveCurrent(TodoStore.currentData);
             if (typeof TodoNotifier !== 'undefined') {
                 TodoNotifier.clearTodoNotifications([todoId]);
@@ -592,7 +627,7 @@ const TaskManager = {
     // 完全完了 (画面からの完全消去)
     confirmFullComplete(todoId) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskDate.isUpcoming(todo)) return;
+        if (!todo || TaskSchedule.isUpcomingOrSkipped(todo)) return;
         const timeStr = this._currentTodoTimeText(todo);
         const infoText = `${todo.name}  ${timeStr}`;
 

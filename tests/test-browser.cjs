@@ -474,6 +474,65 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>ModalManager.close('notify-settings-modal'));assert.equal(await highlighted.count(),3);
    await ctx.close();console.log('PASS schedule review '+width+'px: attention colors, buttons, keyboard, viewport scroll, highlight lifetime, reload and deletion');
   }
+  // スキップの実UI。狭幅、未保存確認、期間競合の2導線、解除と日替わり。
+  for(const width of [320,390,768,1024]){
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.evaluate(()=>{
+    TodoStore.saveDaily([TaskFactory.create({id:'skip-source',name:'日間スキップ確認',start:'13:00',end:'14:00',taskType:'check',isCarryOver:true})]);
+    TodoStore.saveDailyActiveDays([1,3,4]);
+    const data=TodoStore.data;data[1]=[TaskFactory.create({id:'skip-week',name:'週間スキップ確認',start:'15:00',end:'16:00',taskType:'check'})];TodoStore.saveWeekly(data);
+    const task=(id,scheduledDate)=>TaskFactory.create({id,name:id,scheduledDate,fromDailyId:'skip-source',isScheduleDetached:true,isDateOverride:true,start:'15:00',end:'16:00',hasTime:true,taskType:'check',isCarryOver:true});
+    TodoStore.saveCurrent({...TodoStore.currentData,todos:[task('skip-first','2026-12-16'),task('skip-second','2026-12-17')]});
+    TodoStore.notifyConfig.showToast=false;App.updateView();
+   });
+   const daily=page.locator('#daily-list-container .daily-todo-row').filter({hasText:'日間スキップ確認'});
+   const weekly=page.locator('#week-grid .saved-todo').filter({hasText:'週間スキップ確認'});
+   const start=page.locator('#skip-start-date'),end=page.locator('#skip-end-date');
+   const reset=page.locator('#skip-reset'),saveSkip=page.locator('#skip-save'),cancel=page.locator('#skip-cancel');
+   const modal=page.locator('#schedule-skip-modal'),toast=page.locator('.toast-item[id^="toast-skip-conflict-"]:not(.exit)');
+   const skipped=page.locator('.future-todo-row.schedule-skipped'),highlighted=page.locator('.future-todo-row.todo-highlighted');
+   const openSkip=async(row,configured=false)=>{
+     await row.locator('.menu-dots').click();
+     const menu=row.locator('.dropdown'),bounds=await menu.boundingBox();
+     assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+     await menu.getByRole('button',{name:configured?'予定をスキップ（設定中）':'予定をスキップ',exact:true}).click();
+     assert.equal(await top(page),'schedule-skip-modal');
+   };
+   await openSkip(weekly);assert.equal(await start.inputValue(),'');await start.fill('2026-12-14');await end.fill('2026-12-14');await saveSkip.click();assert.equal(await top(page),null);
+   await openSkip(weekly,true);assert.equal(await start.inputValue(),'2026-12-14');await reset.click();await saveSkip.click();
+   await openSkip(daily);assert.equal(await start.inputValue(),'');assert.equal(await end.inputValue(),'');assert.ok(await reset.isDisabled());
+   for(const element of [modal.locator('.modal-content'),start,end,reset,saveSkip]){
+     const rect=await element.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1,JSON.stringify(rect));
+   }
+   await start.fill('2026-12-17');await end.fill('2026-12-16');await saveSkip.click();assert.match(await page.locator('#skip-error').innerText(),/終了日/);
+   await page.keyboard.press('Escape');assert.equal(await top(page),'save-confirm-modal');await page.locator('#save-confirm-cancel').click();assert.equal(await top(page),'schedule-skip-modal');
+   await start.fill('2026-12-16');await end.fill('2026-12-17');await saveSkip.click();
+   assert.equal(await skipped.count(),2);assert.match(await skipped.first().locator('.future-todo-type').innerText(),/スキップ/);
+   assert.match(await toast.innerText(),/2件/);
+   for(const button of await toast.locator('.toast-action').all()){
+     const rect=await button.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1);
+   }
+   await toast.getByRole('button',{name:'変更した日程へ'}).click();assert.equal(await highlighted.count(),2);
+   await page.evaluate(()=>App.updateView());assert.equal(await highlighted.count(),2);
+   await page.locator('#section-future h2').click();assert.equal(await highlighted.count(),0);
+   await openSkip(daily,true);assert.equal(await start.inputValue(),'2026-12-16');await reset.click();await cancel.click();assert.equal(await skipped.count(),2);
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await skipped.count(),2);assert.equal(await toast.count(),0);
+   // 期間変更で再度案内、設定ボタンから直接戻る。
+   await openSkip(daily,true);await end.fill('2026-12-18');await saveSkip.click();await toast.getByRole('button',{name:'スキップ設定へ'}).click();assert.equal(await top(page),'schedule-skip-modal');assert.equal(await end.inputValue(),'2026-12-18');
+   await reset.click();await saveSkip.click();assert.equal(await skipped.count(),0);
+   await openSkip(daily);await start.fill('2026-12-16');await end.fill('2026-12-17');await saveSkip.click();
+   await toast.getByRole('button',{name:'閉じる'}).click();
+   await page.clock.setFixedTime(new Date('2026-12-16T15:30:00+09:00'));await page.evaluate(()=>App.updateView());assert.equal(await skipped.count(),2);
+   assert.equal(await page.locator('#current-list .todo-item').filter({hasText:'skip-first'}).count(),0);
+   await page.clock.setFixedTime(new Date('2026-12-18T12:00:00+09:00'));await page.evaluate(()=>App.updateView());assert.equal(await skipped.count(),0);
+   assert.equal(await page.evaluate(()=>TodoStore.dailyData[0].skipPeriod),undefined);
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>['skip-first','skip-second'].includes(t.id))),false);
+   await ctx.close();console.log('PASS schedule skip '+width+'px: modal, dates, reset, conflicts, navigation and rollover');
+  }
   assert.deepEqual(pageErrors,[]);
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});

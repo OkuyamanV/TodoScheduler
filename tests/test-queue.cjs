@@ -100,6 +100,7 @@ async function setup(locked=false,{deferLoads=false,notifyConfig={},deferDecode=
     var document={title:'TodoScheduler'};
     var setInterval=()=>1, clearInterval=()=>{};
     var TaskDate={toKey:()=>'2026-12-05',toTimeKey:()=>'12:01'};
+    var TaskSchedule={isSkipSuppressed:()=>false};
     var shown=[];
     var ToastManager={show(o){shown.push(o.id)},countFor(){return shown.length},has(id){return shown.includes(id)},remove(){}};
     TodoStore.notifyConfig={...SoundSettings.defaults};

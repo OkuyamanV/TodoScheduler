@@ -706,3 +706,83 @@ select {
     max-width: 100%;
     font-family: inherit;
 }
+
+/* 予定スキップ専用モーダル。狭い幅では日付入力を縦にして操作領域を保つ。 */
+#schedule-skip-modal .modal-content {
+    width: 430px;
+    max-width: calc(100% - 24px);
+}
+
+.skip-task-summary {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 18px;
+}
+
+.skip-task-summary strong {
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.skip-task-summary span {
+    font-size: 0.9rem;
+    white-space: nowrap;
+    color: #5f6368;
+}
+
+.skip-period-fields {
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 36px;
+    gap: 6px;
+    grid-template-areas: "start separator end reset";
+}
+
+#skip-start-date { grid-area: start; }
+#skip-end-date { grid-area: end; }
+.skip-separator { grid-area: separator; text-align: center; }
+
+.skip-period-fields input {
+    box-sizing: border-box;
+    min-width: 0;
+    width: 100%;
+    min-height: 40px;
+    padding-inline: 6px;
+}
+
+#skip-reset {
+    grid-area: reset;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    min-height: 40px;
+    border: 1px solid #dadce0;
+    border-radius: 6px;
+    background: #f1f3f4;
+    color: #5f6368;
+    font-size: 1.5rem;
+    cursor: pointer;
+    padding: 0;
+}
+
+#skip-reset:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
+#skip-error {
+    color: var(--danger-color);
+    font-size: 0.8rem;
+    font-weight: bold;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+    .skip-period-fields {
+        grid-template-columns: minmax(0, 1fr) 36px;
+        grid-template-areas: "start reset" "separator reset" "end reset";
+    }
+}

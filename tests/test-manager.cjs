@@ -1,5 +1,5 @@
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
-const ids = ['todo-modal','day-copy-modal','delete-modal','full-complete-modal','all-full-complete-modal','notify-settings-modal','save-confirm-modal','weekly-edit-modal'];
+const ids = ['todo-modal','day-copy-modal','delete-modal','full-complete-modal','all-full-complete-modal','notify-settings-modal','save-confirm-modal','weekly-edit-modal','schedule-skip-modal'];
 let count = 0;
 function test(name, fn) { fn(); count++; console.log('PASS', name); }
 function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
@@ -481,4 +481,25 @@ test('callbacks awaiting all modals close run once after background scroll resto
     h.close(ids[0]);assert.equal(h.run('after.length'),1);
     assert.equal(h.run('after[0][0]'),null);assert.equal(h.run('after[0][1]'),false);
     h.run('ModalManager.whenAllClosed(()=>after.push("immediate"))');assert.equal(h.run('after[1]'),'immediate');
+});
+
+function setupSkipModal(){
+    const h=setup();for(const id of ['skip-start-date','skip-end-date','skip-task-name','skip-task-time','skip-error','skip-reset','skip-cancel','skip-save'])h.get(id);
+    h.run('TodoStore.currentData.date=new Date().toDateString();const skipRef={sourceKey:"fromWeeklyId",sourceId:"seed",dayIdx:1}');
+    return h;
+}
+test('skip modal starts empty, validates date pair, cancel preserves and save/reopen/reset update period',()=>{
+    const h=setupSkipModal();h.run('ScheduleSkipModal.open(skipRef)');assert.equal(h.top(),'schedule-skip-modal');
+    assert.equal(h.get('skip-start-date').value,'');assert.equal(h.get('skip-end-date').value,'');assert.equal(h.get('skip-reset').disabled,true);
+    h.get('skip-start-date').value='2026-12-07';h.get('skip-start-date').oninput();h.get('skip-save').onclick();
+    assert.ok(h.get('skip-error').textContent);assert.equal(h.top(),'schedule-skip-modal');assert.equal(h.saves(),0);
+    h.get('skip-end-date').value='2026-12-07';h.get('skip-end-date').oninput();h.get('skip-cancel').onclick();assert.equal(h.saves(),0);
+    h.run('ScheduleSkipModal.open(skipRef)');h.get('skip-start-date').value=h.get('skip-end-date').value='2026-12-07';h.get('skip-save').onclick();assert.equal(h.top(),null);assert.equal(h.run('TodoStore.data[1][0].skipPeriod.startDate'),'2026-12-07');
+    h.run('ScheduleSkipModal.open(skipRef)');assert.equal(h.get('skip-start-date').value,'2026-12-07');assert.equal(h.get('skip-end-date').value,'2026-12-07');h.get('skip-reset').onclick();assert.equal(h.dirty('schedule-skip-modal'),true);h.get('skip-save').onclick();assert.equal(h.run('TodoStore.data[1][0].skipPeriod'),undefined);
+});
+test('skip modal unsaved Escape confirmation, discard, save validation and stale source protection',()=>{
+    const h=setupSkipModal();h.run('ScheduleSkipModal.open(skipRef)');h.get('skip-start-date').value='2026-12-08';h.get('skip-end-date').value='2026-12-07';
+    h.run('ModalManager.requestClose("schedule-skip-modal")');assert.equal(h.top(),'save-confirm-modal');h.get('save-confirm-save').onclick();assert.equal(h.top(),'schedule-skip-modal');assert.match(h.get('skip-error').textContent,/終了日/);
+    h.run('ModalManager.requestClose("schedule-skip-modal")');h.get('save-confirm-discard').onclick();assert.equal(h.top(),null);
+    h.run('ScheduleSkipModal.open(skipRef);TodoStore.data[1]=[]');h.get('skip-save').onclick();assert.match(h.get('skip-error').textContent,/見つかりません/);assert.equal(h.top(),'schedule-skip-modal');
 });

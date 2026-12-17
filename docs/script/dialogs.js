@@ -89,15 +89,19 @@ const DayCopyModal = {
                 // 【選択されている場合】
                 // 既存のものがなく、かつ自分自身（コピー元）でなければ新しくコピーを追加する
                 if (!existingTodo && i !== dIdx) {
-                    let restoredId = null;
+                    let restored = null;
                     if (i === currentDay) {
                         // 同日に曜日を戻す場合、保存した元IDで展開済み判定を引き継ぐ。
                         // 通常の新規作成・他曜日のコピーではこの記録を利用しない。
-                        restoredId = TaskSchedule.takeWeeklyDayCopyId(history, baseTodo, todayKey);
-                        if (restoredId) historyChanged = true;
+                        restored = TaskSchedule.takeWeeklyDayCopySource(history, baseTodo, todayKey);
+                        if (restored) historyChanged = true;
                     }
-                    const newId = restoredId || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
-                    TodoStore.data[i].push({ ...baseTodo, id: newId });
+                    const newId = restored?.id || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
+                    // 新しい曜日のスキップ設定は個別。コピー元の期間を引き継がない。
+                    const { skipPeriod, ...copy } = baseTodo;
+                    const restoredPeriod = TaskSchedule.getSkipPeriod(restored);
+                    TodoStore.data[i].push({ ...copy, id: newId,
+                        ...(restoredPeriod ? { skipPeriod: { ...restoredPeriod } } : {}) });
                 }
             } else {
                 // 【選択されていない（チェックが外された）場合】
@@ -204,6 +208,88 @@ const WeeklyEditModal = {
         save.onclick = () => choose(selected.flatMap((value, idx) => value ? [idx] : []));
         cancel.focus({ preventScroll: true });
         return true;
+    }
+};
+
+/* --------------------------------------------------------
+   ScheduleSkipModal: 元スケジュール単位のスキップ期間設定
+   -------------------------------------------------------- */
+const ScheduleSkipModal = {
+    ref: null,
+
+    get start() { return document.getElementById('skip-start-date'); },
+    get end() { return document.getElementById('skip-end-date'); },
+
+    open(ref, now = new Date()) {
+        const source = TaskSchedule.getSource(ref);
+        if (!source || ModalManager.isOpen('schedule-skip-modal')) return false;
+        if (!ModalManager.open('schedule-skip-modal')) return false;
+        this.ref = { ...ref };
+        const period = TaskSchedule.getSkipPeriod(source);
+        document.getElementById('skip-task-name').textContent = source.name;
+        const time = source.hasTime && source.end !== '23:59' ? source.start + ' ～ ' + source.end : source.start;
+        document.getElementById('skip-task-time').textContent = ref.sourceKey === 'fromWeeklyId'
+            ? time + '（' + ['日', '月', '火', '水', '木', '金', '土'][ref.dayIdx] + '）' : time;
+        this.start.value = period?.startDate || '';
+        this.end.value = period?.endDate || '';
+        this.refresh(now);
+        this.start.oninput = this.end.oninput = () => this.refresh();
+        this.start.onchange = this.end.onchange = () => this.refresh();
+        document.getElementById('skip-reset').onclick = () => {
+            this.start.value = this.end.value = '';
+            this.refresh();
+        };
+        document.getElementById('skip-save').onclick = () => this.handleSave();
+        document.getElementById('skip-cancel').onclick = () => this.close();
+        ModalManager.captureSnapshot('schedule-skip-modal', () => this.getSnapshot(), {
+            title: '予定のスキップ設定を閉じますか？',
+            onSave: () => this.handleSave()
+        });
+        return true;
+    },
+
+    getSnapshot() {
+        return [this.start.value, this.end.value, !!this.start.validity?.badInput, !!this.end.validity?.badInput];
+    },
+
+    refresh(now = new Date()) {
+        const today = TaskDate.toKey(now);
+        const source = TaskSchedule.getSource(this.ref);
+        const period = TaskSchedule.getSkipPeriod(source);
+        // 標準カレンダーでは空欄のまま開く位置を指定できないため値は勝手に埋めない。
+        this.start.min = period?.startDate < today ? period.startDate : today;
+        this.end.min = this.start.value > today ? this.start.value : today;
+        const badInput = this.start.validity?.badInput || this.end.validity?.badInput;
+        const message = badInput ? '有効な日付を設定してください' :
+            TaskSchedule.validateSkipPeriod(this.start.value, this.end.value, source, now);
+        document.getElementById('skip-error').textContent = message;
+        document.getElementById('skip-reset').disabled = !this.start.value && !this.end.value && !badInput;
+        return message;
+    },
+
+    close() {
+        ModalManager.close('schedule-skip-modal');
+    },
+
+    handleSave(now = new Date()) {
+        if (this.refresh(now)) return;
+        // モーダルを開いたまま日付が跨いだ場合、旧期間で未展開分を先に処理する。
+        if (TodoStore.currentData.date !== now.toDateString()) {
+            App.updateView(now, { checkNotifications: false });
+            if (this.refresh(now)) return;
+        }
+        const ref = this.ref;
+        const result = TaskManager.saveSkipPeriod(ref, this.start.value, this.end.value, now);
+        if (result.error) {
+            document.getElementById('skip-error').textContent = result.error;
+            return;
+        }
+        this.close();
+        if (result.changed) {
+            App.updateView(now);
+            const conflicts = TaskSchedule.getSkipConflictIds(ref, now);
+            if (conflicts.size) App.showSkipConflict(ref, conflicts, now);
+        }
     }
 };
 

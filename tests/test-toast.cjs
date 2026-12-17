@@ -91,3 +91,12 @@ test('button toast body and cross dismiss without action; independent of normal 
     }
 });
 console.log(count+' toast test groups passed');
+test('multiple action buttons on one toast activate only selected callback once and both become disabled',()=>{
+    const h=setup();
+    const t=h.run('let selected=[];ToastManager.show({id:"multi",title:"競合",message:"予定",buttonActions:[{label:"設定へ",onActivate:()=>selected.push("settings")},{label:"日程へ",onActivate:()=>selected.push("future")}]})');
+    const [a,b]=t.children[2].children;
+    assert.equal(a.textContent,'設定へ');assert.equal(b.textContent,'日程へ');let stops=0;
+    b.onclick({stopPropagation(){stops++}});a.onclick({stopPropagation(){stops++}});t.onclick();
+    assert.equal(stops,2);assert.deepEqual(JSON.parse(h.run('JSON.stringify(selected)')),['future']);assert.equal(a.disabled,true);assert.equal(b.disabled,true);
+    h.advance(500);assert.equal(h.container.children.length,0);
+});

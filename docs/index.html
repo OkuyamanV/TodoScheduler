@@ -264,6 +264,35 @@
         </div>
     </div>
 
+    <!-- 予定スキップはテンプレート単位の期間設定 -->
+    <div id="schedule-skip-modal" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>予定のスキップ</h3>
+            </div>
+            <div class="modal-body">
+                <div class="skip-task-summary">
+                    <strong id="skip-task-name"></strong>
+                    <span id="skip-task-time"></span>
+                </div>
+                <div class="input-group">
+                    <label id="skip-period-label">スキップする日程</label>
+                    <div class="skip-period-fields" role="group" aria-labelledby="skip-period-label">
+                        <input type="date" id="skip-start-date" aria-label="開始日" aria-describedby="skip-error">
+                        <span class="skip-separator" aria-hidden="true">～</span>
+                        <input type="date" id="skip-end-date" aria-label="終了日" aria-describedby="skip-error">
+                        <button type="button" id="skip-reset" aria-label="スキップ日程をリセット" title="スキップ日程をリセット">↺</button>
+                    </div>
+                </div>
+                <div id="skip-error" role="alert"></div>
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="skip-cancel" class="secondary-btn">キャンセル</button>
+                <button type="button" id="skip-save" class="primary-btn">保存する</button>
+            </div>
+        </div>
+    </div>
+
     <div id="delete-modal" class="modal-overlay">
         <div class="modal-content" style="width: 398px;">
             <div class="modal-header">

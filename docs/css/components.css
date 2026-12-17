@@ -873,6 +873,22 @@
     border-radius: 4px;
 }
 
+/* スキップは危険や元の消失とは別の状態。元のタイプはツールチップで確認できる。 */
+.future-todo-row.schedule-skipped {
+    background: #e9ebee;
+    border-left-color: #87919c;
+}
+
+.future-todo-row.schedule-skipped .future-todo-type {
+    color: #505b66;
+}
+
+.skip-menu-mark {
+    color: #66717d;
+    font-size: 0.7em;
+    vertical-align: middle;
+}
+
 /* 元のスケジュールが適用されなくなった予約は、常時黄色で注意を促す。 */
 .future-todo-row.source-missing {
     background: var(--attention-background);

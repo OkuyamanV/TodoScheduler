@@ -127,8 +127,8 @@ test('daily and weekly menus use edit, weekday settings (weekly only), date over
         const buttonLabels=html=>Array.from(html.matchAll(/<button[^>]*>([^<]*)<\/button>/g),m=>m[1]);
         const daily=get('daily-list-container').innerHTML.match(/id="menu-daily-daily-menu">([\s\S]*?)<\/div>/)[1];
         const weekly=columns[1].innerHTML.match(/id="menu-weekly-menu">([\s\S]*?)<\/div>/)[1];
-        assert.deepEqual(buttonLabels(daily),['編集','特定日を変更','削除']);
-        assert.deepEqual(buttonLabels(weekly),['編集','曜日設定','特定日を変更','削除']);
+        assert.deepEqual(buttonLabels(daily),['編集','特定日を変更','予定をスキップ','削除']);
+        assert.deepEqual(buttonLabels(weekly),['編集','曜日設定','特定日を変更','予定をスキップ','削除']);
         assert.match(daily,/App.openDateOverride\(null, 'daily-menu'\)/);
         assert.match(weekly,/App.openDateOverride\(1, 'weekly-menu'\)/);
         const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
@@ -177,4 +177,21 @@ test('future highlight updates without rebuilding rows, returns first in rendere
         run('TodoRenderer.scrollToFutureRow(TodoRenderer.applyFutureHighlights(new Set(["b"])))');assert.equal(scroll.behavior,'smooth');
         assert.equal(run('TodoRenderer.applyFutureHighlights(new Set())'),null);assert.ok(rows.every(row=>!row.classList.contains('todo-highlighted')));
     } finally {context.document.querySelectorAll=originalAll;}
+});
+
+test('skip menu marker is shown only when configured and uses explicit source and date label',()=>{
+    run('const skipMenuTask=make("skip-menu",null);');
+    const plain=run('TodoRenderer.renderSkipMenuButton(skipMenuTask,null)');
+    assert.match(plain,/App.openScheduleSkip\(null, 'skip-menu'\)/);assert.doesNotMatch(plain,/skip-menu-mark/);
+    const active=run('TodoRenderer.renderSkipMenuButton({...skipMenuTask,skipPeriod:{startDate:"2026-12-05",endDate:"2026-12-06"}},6)');
+    assert.match(active,/App.openScheduleSkip\(6, 'skip-menu'\)/);assert.match(active,/skip-menu-mark/);assert.match(active,/予定をスキップ（設定中）/);
+});
+test('skipped future row shows neutral state and original type in title, distinct from missing source',()=>{
+    run(`const skipUiNow=new Date(2026,11,5,12);
+    TodoStore.dailyData=[{id:"skip-ui",skipPeriod:{startDate:"2026-12-05",endDate:"2026-12-06"}}];TodoStore.dailyActiveDays=[6,0];
+    const skippedUi=make("skipped-ui","2026-12-05",{fromDailyId:"skip-ui",isScheduleDetached:true,taskType:"duration"});
+    TodoRenderer.renderFuture([skippedUi],"start",skipUiNow,new Set(["skipped-ui"]));`);
+    const html=get('future-list').innerHTML;assert.match(html,/future-todo-row schedule-skipped todo-highlighted/);assert.match(html,/スキップ期間中（時間経過）/);assert.match(html,/>スキップ<\/div>/);assert.doesNotMatch(html,/source-missing/);assert.match(html,/App.editFutureTodo/);
+    run('TodoStore.dailyData=[];TodoRenderer.renderFuture([{...skippedUi,scheduledDate:"2026-12-06"}],"start",skipUiNow)');
+    assert.match(get('future-list').innerHTML,/source-missing/);assert.doesNotMatch(get('future-list').innerHTML,/schedule-skipped/);
 });

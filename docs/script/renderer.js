@@ -221,13 +221,15 @@ const TodoRenderer = {
                     <button class="delete-btn" onclick="App.deleteFutureTodo('${t.id}')">削除</button>
                 </div>` : '';
             const missing = TaskSchedule.isMissingFutureSource(t, now);
-            const classes = 'future-todo-row' + (missing ? ' source-missing' : '') +
-                (highlightedIds.has(t.id) ? ' todo-highlighted' : '');
-            const missingLabel = missing ? ' title="元のスケジュールが適用されていません" aria-label="' +
-                type + '（元のスケジュールが適用されていません）"' : '';
+            const skipped = TaskSchedule.isSkipSuppressed(t);
+            const classes = 'future-todo-row' + (skipped ? ' schedule-skipped' : '') +
+                (missing ? ' source-missing' : '') + (highlightedIds.has(t.id) ? ' todo-highlighted' : '');
+            const status = [skipped ? 'スキップ期間中（' + type + '）' : '',
+                missing ? '元のスケジュールが適用されていません' : ''].filter(Boolean).join('・');
+            const statusLabel = status ? ' title="' + status + '" aria-label="' + status + '"' : '';
             return `
                 <div class="${classes}" data-todo-id="${this.escapeName(t.id)}">
-                    <div class="future-todo-type"${missingLabel}>${type}</div>
+                    <div class="future-todo-type"${statusLabel}>${skipped ? 'スキップ' : type}</div>
                     <div class="todo-name" title="${name}">${name}</div>
                     <div class="future-todo-when">
                         <span class="future-todo-date">${date}</span>
@@ -254,6 +256,14 @@ const TodoRenderer = {
         if (!row) return;
         const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
         row.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' });
+    },
+
+    renderSkipMenuButton(todo, dayIdx) {
+        const period = TaskSchedule.getSkipPeriod(todo);
+        const marker = period ? ' <span class="skip-menu-mark" aria-hidden="true">●</span>' : '';
+        const label = period ? ' aria-label="予定をスキップ（設定中）" title="' +
+            period.startDate + ' ～ ' + period.endDate + '"' : '';
+        return `<button${label} onclick="App.openScheduleSkip(${dayIdx}, '${todo.id}')">予定をスキップ${marker}</button>`;
     },
 
     // --------------------------------------------------------
@@ -283,6 +293,7 @@ const TodoRenderer = {
                             <button onclick="App.editTodo(${idx}, '${t.id}')">編集</button>
                             <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
                             <button onclick="App.openDateOverride(${idx}, '${t.id}')">特定日を変更</button>
+                            ${this.renderSkipMenuButton(t, idx)}
                             <button class="delete-btn" onclick="App.deleteTodo(${idx}, '${t.id}')">削除</button>
                         </div>
                     </div>
@@ -336,6 +347,7 @@ const TodoRenderer = {
                     <div class="dropdown" id="menu-daily-${t.id}">
                         <button onclick="App.editDailyTodo('${t.id}')">編集</button>
                         <button onclick="App.openDateOverride(null, '${t.id}')">特定日を変更</button>
+                        ${this.renderSkipMenuButton(t, null)}
                         <button class="delete-btn" onclick="App.deleteDailyTodo('${t.id}')">削除</button>
                     </div>
                 </div>

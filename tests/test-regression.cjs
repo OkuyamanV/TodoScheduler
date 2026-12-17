@@ -1734,3 +1734,223 @@ test('starting or deleting affected reservation removes it from the pending revi
     h2.run('const ModalManager={whenAllClosed:cb=>cb()};TaskManager.deleteDailyTodo("routine")');reviewButton(h2).onclick({stopPropagation(){}});assert.equal(h2.run('App.highlightedFutureIds.size'),1);
     h2.advance('2026-12-05T15:00:00+09:00');h2.run('App.updateView()');assert.equal(h2.run('App.highlightedFutureIds.size'),0);
 });
+
+const skipRef={sourceKey:'fromDailyId',sourceId:'routine',dayIdx:null};
+const skipTemplate=(startDate,endDate,props={})=>({...template,...props,skipPeriod:{startDate,endDate}});
+const setSkip=(h,start,end,ref=skipRef)=>JSON.parse(h.run('JSON.stringify(TaskManager.saveSkipPeriod('+JSON.stringify(ref)+','+JSON.stringify(start)+','+JSON.stringify(end)+'))'));
+test('skip period inclusive local date, single day, invalid legacy and leap year',()=>{
+    const h=setup();
+    for(const [s,e,d,expected] of [[today,next,today,true],[today,next,next,true],[today,next,past,false],[today,today,today,true],[today,today,next,false],['2028-02-29','2028-02-29','2028-02-29',true],['2026-02-29',next,today,false],[next,today,today,false],[today,next,'invalid',false]]){
+        assert.equal(h.run('TaskSchedule.isSkippedOnDate({skipPeriod:'+JSON.stringify({startDate:s,endDate:e})+'},'+JSON.stringify(d)+')'),expected);
+    }
+    assert.equal(h.run('TaskSchedule.isSkippedOnDate({},TaskDate.toKey())'),false);
+});
+test('skip save validates pair, order, past and missing source; reset and persistence by exact ID',()=>{
+    const h=setup({dailyTodo:[template,{...template,id:'other'}]});
+    const original=h.entries.dailyTodo;
+    for(const [s,e,ref] of [[today,'',skipRef],['',next,skipRef],[next,today,skipRef],[past,next,skipRef],[today,'bad',skipRef],[today,next,{...skipRef,sourceId:'missing'}]]){
+        assert.ok(setSkip(h,s,e,ref).error);assert.equal(h.entries.dailyTodo,original);
+    }
+    assert.equal(setSkip(h,today,today).changed,true);
+    assert.equal(setSkip(h,today,today).changed,false);
+    assert.deepEqual(JSON.parse(h.entries.dailyTodo)[0].skipPeriod,{startDate:today,endDate:today});
+    assert.equal(JSON.parse(h.entries.dailyTodo)[1].skipPeriod,undefined);
+    assert.equal(setSkip(h,'','').changed,true);
+    assert.equal(JSON.parse(h.entries.dailyTodo)[0].skipPeriod,undefined);
+});
+test('ongoing skip can keep past start, extend its end or reset, but cannot invent past dates',()=>{
+    const h=setup({dailyTodo:[skipTemplate(past,next)]});
+    assert.equal(setSkip(h,past,'2026-12-07').changed,true);
+    assert.ok(setSkip(h,'2026-12-03',next).error);
+    assert.ok(setSkip(h,past,past).error);
+    assert.equal(setSkip(h,'','').changed,true);
+});
+test('template editing keeps skip period; real Todo and other weekday copies do not inherit it',()=>{
+    const h=realDayCopy(setup({dailyTodo:[skipTemplate(next,'2026-12-09')],weeklyTodo:week(6,[skipTemplate(next,'2026-12-09',{id:'weekly'})])}));
+    assert.ok(h.records().every(t=>t.skipPeriod===undefined));
+    h.run('App.currentContext={todoId:"routine",isDaily:true};TaskManager.handleSave()');
+    assert.equal(h.run('TodoStore.dailyData[0].skipPeriod.startDate'),next);
+    chooseDays(h,6,'weekly',[6,4]);
+    assert.equal(h.run('TodoStore.data[6][0].skipPeriod.startDate'),next);
+    assert.equal(h.run('TodoStore.data[4][0].skipPeriod'),undefined);
+});
+
+test('skip current daily and weekly removes only synced instances, preserves completion, older carry and other IDs',()=>{
+    for(const daily of [true,false]){
+        const key=daily?'fromDailyId':'fromWeeklyId';const ref=daily?skipRef:{sourceKey:key,sourceId:'routine',dayIdx:6};
+        const h=setup({[daily?'dailyTodo':'weeklyTodo']:daily?[template]:week(6,[template]),currentTodoList:dataOf([
+            rec('synced',today,{[key]:'routine'}),
+            rec('older',past,{[key]:'routine'}),
+            rec('completed',today,{[key]:'routine',isCompleted:true}),
+            rec('standalone',today,{isAdhoc:true})
+        ]),notifyConfig:{startNotify:true,endNotify:true}});
+        h.run('App.tick()');assert.ok(h.nodes.some(n=>n.id==='toast-synced'));
+        assert.equal(setSkip(h,today,today,ref).changed,true);h.run('App.updateView()');
+        assert.deepEqual(h.records().map(t=>t.id),['older','completed','standalone']);
+        assert.ok(!h.nodes.some(n=>n.id==='toast-synced'));
+        assert.equal(h.run('TodoNotifier.notifiedStartIds.has("synced")'),false);
+        h.run('App.updateView();App.tick()');assert.ok(!h.records().some(t=>t.id==='synced'));
+        setSkip(h,'','',ref);h.run('App.updateView()');
+        assert.deepEqual(h.records().map(t=>t.id),['older','completed','standalone']);
+    }
+});
+test('single-day skip is reversible before and during normal start; unskip regenerates once and does not reissue on tick',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,today)]});
+    assert.equal(h.records().length,0);
+    setSkip(h,'','');h.run('App.updateView();App.tick();App.updateView()');
+    assert.equal(h.records().length,1);assert.equal(h.records()[0].scheduledDate,today);
+    assert.equal(h.sounds.filter(x=>x[0]==='notify').length,1);
+    setSkip(h,today,today);h.run('App.updateView();App.tick()');assert.equal(h.records().length,0);
+    assert.equal(h.nodes.length,0);
+});
+test('daily and weekly periods resume at next eligible day; independent exact weekly IDs',()=>{
+    const w=week(6,[skipTemplate(today,'2026-12-12',{id:'w'})]);w[0]=[{...template,id:'sun'}];
+    const h=setup({dailyTodo:[skipTemplate(today,next)],weeklyTodo:w,notifyConfig:{startNotify:false,endNotify:false}});
+    assert.equal(h.records().length,0);
+    h.advance('2026-12-06T12:00:00+09:00');h.run('App.updateView()');assert.deepEqual(h.records().map(t=>t.fromWeeklyId),['sun']);
+    h.advance('2026-12-07T12:00:00+09:00');h.run('App.updateView()');assert.equal(h.records().filter(t=>t.fromDailyId).length,1);assert.equal(h.run('TodoStore.dailyData[0].skipPeriod'),undefined);
+    h.advance('2026-12-12T12:00:00+09:00');h.run('App.updateView()');assert.ok(!h.records().some(t=>t.fromWeeklyId==='w'));
+    h.advance('2026-12-19T12:00:00+09:00');h.run('App.updateView();App.updateView()');assert.equal(h.records().filter(t=>t.fromWeeklyId==='w').length,1);assert.equal(h.run('TodoStore.data[6][0].skipPeriod'),undefined);
+});
+test('missed day expansion sees expired skip interval before cleanup, across reload and both task config modes',()=>{
+    for(const skipMissed of [false,true]){
+        const w=week(4,[skipTemplate('2026-12-02','2026-12-03',{id:'w'})]);w[5]=[{...template,id:'fri'}];
+        const saved={dailyTodo:[skipTemplate('2026-12-02','2026-12-03')],weeklyTodo:w,taskConfig:config(6,skipMissed),currentTodoList:{date:'Tue Dec 01 2026',todos:[],lastTaskExpansionAt:new Date('2026-12-01T07:00:00+09:00').getTime()}};
+        const h=setup(saved);const dates=h.records().filter(t=>t.fromDailyId).map(t=>t.scheduledDate);
+        assert.deepEqual(dates,skipMissed?[today]:['2026-12-01','2026-12-04',today]);
+        assert.ok(!h.records().some(t=>t.fromWeeklyId==='w'));
+        assert.equal(h.run('TodoStore.dailyData[0].skipPeriod'),undefined);assert.equal(h.run('TodoStore.data[4][0].skipPeriod'),undefined);
+        assert.deepEqual(setup(snapshot(h)).records(),h.records());
+        assert.ok(!h.sounds.length);
+    }
+});
+test('checkpoint write failure does not remove expired period or resurrect dates when retry succeeds',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,next)],taskConfig:config(6,false)});
+    h.advance('2026-12-07T12:00:00+09:00');h.failSave(true);
+    assert.throws(()=>h.run('App.updateView()'),/simulated write failure/);
+    assert.ok(h.run('TodoStore.dailyData[0].skipPeriod'));assert.ok(JSON.parse(h.entries.dailyTodo)[0].skipPeriod);
+    h.failSave(false);h.run('App.updateView()');
+    assert.deepEqual(h.records().map(t=>t.scheduledDate),['2026-12-07']);assert.equal(h.run('TodoStore.dailyData[0].skipPeriod'),undefined);
+});
+test('skip reservations stay visible for review on due day after start, no notifications or auto-completion; expire without carry',()=>{
+    const reservations=[
+        reviewFixture('override',today,{start:'09:00',end:'10:00',taskType:'duration',isCarryOver:false}),
+        reviewFixture('postponed',today,{start:'08:00',end:'13:00',isDateOverride:false,isCarryOver:true}),
+        reviewFixture('tomorrow',next,{start:'08:00',end:'13:00',isCarryOver:true}),
+        rec('old',past,{fromDailyId:'routine',isCarryOver:true}),
+        rec('done',today,{fromDailyId:'routine',isCompleted:true}),
+        rec('single',today,{isAdhoc:true})
+    ];
+    const h=setup({dailyTodo:[skipTemplate(today,next)],currentTodoList:dataOf(reservations),notifyConfig:{startNotify:true,endNotify:true}});
+    assert.deepEqual(h.futureVisible().map(t=>t.id),['override','postponed','tomorrow']);
+    assert.deepEqual(h.visible().map(t=>t.id),['old','single']);
+    h.run('App.tick()');assert.ok(!h.records().find(t=>t.id==='override').isCompleted);
+    assert.ok(!h.nodes.some(n=>n.id.includes('override')||n.id.includes('postponed')));
+    h.run('TaskManager.completeTodo("override")');assert.ok(!h.records().find(t=>t.id==='override').isCompleted);
+    h.advance('2026-12-06T12:00:00+09:00');h.run('App.updateView()');
+    assert.ok(!h.records().some(t=>['override','postponed'].includes(t.id)));
+    assert.deepEqual(h.futureVisible().map(t=>t.id),['tomorrow']);
+    h.advance('2026-12-07T12:00:00+09:00');h.run('App.updateView()');
+    assert.ok(!h.records().some(t=>t.id==='tomorrow'));
+    assert.ok(h.records().some(t=>t.id==='old'));assert.ok(h.records().some(t=>t.scheduledDate==='2026-12-07'&&t.fromDailyId==='routine'));
+});
+test('skip override with carry after missed day is consumed; other carry remains; no retroactive notifications',()=>{
+    const h=setup({dailyTodo:[skipTemplate('2026-12-02','2026-12-03')],taskConfig:config(6,false),currentTodoList:{date:'Tue Dec 01 2026',lastTaskExpansionAt:new Date('2026-12-01T12:00:00+09:00').getTime(),todos:[
+        reviewFixture('skipped-override','2026-12-02',{isCarryOver:true}),
+        reviewFixture('kept-override','2026-12-04',{isCarryOver:true}),
+        rec('preexisting','2026-11-30',{fromDailyId:'routine',isCarryOver:true})
+    ]}});
+    assert.ok(!h.records().some(t=>t.id==='skipped-override'||t.scheduledDate==='2026-12-03'));
+    assert.ok(h.records().some(t=>t.id==='kept-override'));assert.ok(h.records().some(t=>t.id==='preexisting'));assert.equal(h.sounds.length,0);
+});
+test('unskip restores same modified ID and time before start or during run; no ordinary duplicate',()=>{
+    for(const start of ['11:00','15:00']){
+        const h=setup({dailyTodo:[skipTemplate(today,today)],currentTodoList:dataOf([reviewFixture('override',today,{start,end:'16:00'})])});
+        assert.equal(h.futureVisible()[0].id,'override');setSkip(h,'','');h.run('App.updateView()');
+        assert.deepEqual(h.records().map(t=>t.id),['override']);assert.equal(h.records()[0].start,start);
+        if(start==='11:00'){assert.equal(h.visible()[0].id,'override');assert.ok(h.nodes.some(n=>n.id==='toast-override'));}
+        else assert.equal(h.futureVisible()[0].id,'override');
+    }
+});
+test('skip setting on completed source prevents destructive revert during skip and preserves completed record',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,today)],currentTodoList:dataOf([rec('done',today,{fromDailyId:'routine',isCompleted:true})])});
+    const before=h.records();h.run('App.currentContext={todoId:"done",isRevert:true};TaskManager.handleSave()');
+    assert.deepEqual(h.records(),before);assert.match(h.get('todo-error-msg').textContent,/スキップ中/);
+});
+
+const conflictToast=h=>h.nodes.find(n=>n.id.startsWith('toast-skip-conflict-'));
+function notifyConflict(h,start,end,ref=skipRef){
+    const result=setSkip(h,start,end,ref);
+    h.run('App.updateView()');
+    if(result.changed)h.run('App.showSkipConflict('+JSON.stringify(ref)+',TaskSchedule.getSkipConflictIds('+JSON.stringify(ref)+'))');
+    return result;
+}
+test('new skip covering changed dates aggregates only exact source and date; both navigation choices available without notifications',()=>{
+    const h=setup({dailyTodo:[{...template,start:'15:00'}, {...template,id:'other',start:'15:00'}],currentTodoList:dataOf([
+        reviewFixture('a',today),reviewFixture('b',next),reviewFixture('outside','2026-12-07'),
+        reviewFixture('unrelated',next,{fromDailyId:'other'}),rec('single',next,{isAdhoc:true})
+    ]),notifyConfig:{showToast:false,startNotify:false,endNotify:false}});
+    notifyConflict(h,today,next);const toast=conflictToast(h);assert.ok(toast);assert.match(toast.children[1].textContent,/2件/);
+    assert.deepEqual(toast.children[2].children.map(b=>b.textContent),['スキップ設定へ','変更した日程へ']);
+    assert.equal(h.sounds.length,0);assert.equal(h.run('TodoNotifier.blinkInterval'),null);
+    h.run('const ModalManager={whenAllClosed:cb=>cb()};App.updateView()');assert.equal(conflictToast(h),toast);
+    toast.children[2].children[1].onclick({stopPropagation(){}});assert.deepEqual(h.highlights.at(-1).sort(),['a','b']);assert.equal(h.scrolls.length,1);
+    h.run('App.updateView()');assert.deepEqual(h.highlights.at(-1).sort(),['a','b']);assert.equal(h.run('App.skipConflictNotices.size'),0);
+    h.emit('click',{isTrusted:true});assert.equal(h.run('App.highlightedFutureIds.size'),0);
+});
+test('direct date override save under skip emits conflict with saved reservation, settings action opens exact ref',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,next)],notifyConfig:{showToast:false,startNotify:false,endNotify:false}});
+    h.get('input-future-date').value=next;
+    h.run('let opened;const ModalManager={whenAllClosed:cb=>cb()};App.openScheduleSkip=(day,id)=>opened=[day,id];App.currentContext={dateOverride:'+JSON.stringify(skipRef)+'};TaskManager.handleSave()');
+    assert.equal(h.records().length,1);assert.equal(h.records()[0].isDateOverride,true);assert.equal(h.records()[0].scheduledDate,next);assert.match(conflictToast(h).children[1].textContent,/1件/);
+    conflictToast(h).children[2].children[0].onclick({stopPropagation(){}});
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(opened)')),[null,'routine']);assert.equal(h.scrolls.length,0);
+});
+test('skip conflict revalidates after restoring settings or deleting changed dates; no stale navigation',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',today),reviewFixture('b',next)]),notifyConfig:{startNotify:false,endNotify:false}});
+    notifyConflict(h,today,next);h.run('TaskManager.deleteFutureTodo("a")');assert.match(conflictToast(h).children[1].textContent,/1件/);
+    h.run('let afterClose;const ModalManager={whenAllClosed:cb=>afterClose=cb};App.openScheduleSkip=()=>{throw Error("stale settings navigation")}');
+    conflictToast(h).children[2].children[0].onclick({stopPropagation(){}});
+    setSkip(h,'','');h.run('App.updateView();afterClose()');assert.equal(h.scrolls.length,0);assert.equal(h.run('App.skipConflictNotices.size'),0);
+});
+test('dismissing or reloading conflict does not re-notify; deleting the source removes skip status while preserving reservation',()=>{
+    const h=setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',next)]),notifyConfig:{startNotify:false,endNotify:false}});
+    notifyConflict(h,next,next);const t=conflictToast(h);t.onclick();h.run('App.updateView()');assert.equal(h.run('App.skipConflictNotices.size'),0);assert.equal(conflictToast(h),t);
+    const r=setup(snapshot(h));assert.equal(conflictToast(r),undefined);assert.equal(r.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),true);
+    r.run('TaskManager.deleteDailyTodo("routine")');assert.ok(r.records().some(t=>t.id==='a'));assert.equal(r.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),false);assert.ok(reviewToast(r));
+});
+test('canceling a skipped date override while still in period cannot generate original until unskip',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,today)],currentTodoList:dataOf([reviewFixture('a',today,{start:'08:00',end:'13:00'})]),notifyConfig:{startNotify:false,endNotify:false}});
+    h.run('TaskManager.deleteFutureTodo("a");App.updateView()');assert.equal(h.records().length,0);
+    setSkip(h,'','');h.run('App.updateView()');assert.equal(h.records().length,1);assert.equal(h.records()[0].isDateOverride,false);
+});
+test('restoring the exact same-day weekly ID preserves that weekday own skip period, not the copy source period',()=>{
+    const w=bothWeeks();w[6][0].skipPeriod={startDate:today,endDate:'2026-12-12'};
+    w[5][0].skipPeriod={startDate:next,endDate:'2026-12-15'};
+    const h=realDayCopy(setup({weeklyTodo:w,currentTodoList:dataOf([rec('done',today,{fromWeeklyId:'sat',isCompleted:true})]),notifyConfig:{startNotify:false,endNotify:false}}));
+    chooseDays(h,5,'fri',[5]);assert.deepEqual(weeklyIds(h,6),[]);
+    chooseDays(h,5,'fri',[5,6]);assert.deepEqual(weeklyIds(h,6),['sat']);
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(TodoStore.data[6][0].skipPeriod)')),{startDate:today,endDate:'2026-12-12'});
+    assert.deepEqual(h.records().map(t=>t.id),['done']);
+});
+test('actual skip modal save connects to update and conflict toast, reset restores the same reservation',()=>{
+    const h=realDayCopy(setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',next)]),notifyConfig:{startNotify:false,endNotify:false}}));
+    h.run('ModalManager.isOpen=()=>false;ModalManager.open=()=>true;ScheduleSkipModal.open('+JSON.stringify(skipRef)+')');
+    h.get('skip-start-date').value=next;h.get('skip-end-date').value=next;h.get('skip-save').onclick();
+    assert.ok(conflictToast(h));assert.equal(h.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),true);
+    h.run('ScheduleSkipModal.open('+JSON.stringify(skipRef)+')');h.get('skip-reset').onclick();h.get('skip-save').onclick();
+    assert.equal(conflictToast(h),undefined);assert.ok(h.records().some(t=>t.id==='a'));assert.equal(h.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),false);
+});
+test('skip while active keeps completed and deleted records; a newly saved duration reservation is only auto-completed after unskip under existing rules',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,today)],currentTodoList:dataOf([
+        reviewFixture('duration',today,{start:'09:00',end:'10:00',taskType:'duration',isCarryOver:false}),
+        rec('done',today,{fromDailyId:'routine',isCompleted:true}),
+        rec('deleted',today,{fromDailyId:'routine',isDeleted:true})
+    ]),notifyConfig:{startNotify:true,endNotify:true}});
+    h.run('App.updateView()');assert.equal(h.records()[0].isCompleted,undefined);assert.equal(h.sounds.length,0);
+    setSkip(h,'','');h.run('App.updateView()');
+    assert.equal(h.records()[0].isCompleted,true);
+    assert.equal(h.records().find(t=>t.id==='done').isCompleted,true);
+    assert.equal(h.records().find(t=>t.id==='deleted').isDeleted,true);
+    assert.ok(h.nodes.some(n=>n.id==='toast-end-duration'));
+});
