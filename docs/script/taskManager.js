@@ -303,6 +303,29 @@ const TaskManager = {
         App.updateView(now);
     },
 
+    // 元テンプレートの期間だけを保存する。空欄2つは解除。
+    saveSkipPeriod(ref, startDate, endDate, now = new Date()) {
+        const source = TaskSchedule.getSource(ref);
+        const error = TaskSchedule.validateSkipPeriod(startDate, endDate, source, now);
+        if (error) return { error };
+        const previous = TaskSchedule.getSkipPeriod(source);
+        const period = startDate ? { startDate, endDate } : null;
+        if ((previous?.startDate || '') === startDate && (previous?.endDate || '') === endDate) {
+            return { changed: false, period };
+        }
+        const updated = { ...source };
+        if (period) updated.skipPeriod = period;
+        else delete updated.skipPeriod;
+        if (ref.sourceKey === 'fromDailyId') {
+            TodoStore.saveDaily(TodoStore.dailyData.map(t => t.id === source.id ? updated : t));
+        } else {
+            const day = ref.dayIdx;
+            TodoStore.saveWeekly({ ...TodoStore.data,
+                [day]: TodoStore.data[day].map(t => t.id === source.id ? updated : t) });
+        }
+        return { changed: true, period };
+    },
+
     // 特定日の実体Todoのみを変更する。テンプレートは変更しない。
     // 保存時にも元の適用曜日・完了状態を確認し、削除記録は明示的な保存でのみ置換する。
     saveDateOverride(ref, scheduledDate, settings, now = new Date()) {

@@ -28,6 +28,7 @@
    - fromDailyId    : String  // 日間スケジュールから生成された場合、その元データのID（単発・週間の場合は null）
    - isScheduleDetached : Boolean // 展開元IDは保持するが、スケジュールとの同期は行わない
    - isDateOverride : Boolean // 「特定日を変更」で指定した個別の予定（旧データは false 相当）
+   - skipPeriod     : {startDate, endDate} // テンプレートのみ。両端を含む、未設定は省略
    ============================ */
 
 /* ============================
@@ -156,6 +157,49 @@ const TaskSchedule = {
             if (days.includes(date.getDay())) return TaskDate.toKey(date);
         }
         return '';
+    },
+
+    // 旧データの未定義・不正値は未設定として扱う。日付比較はローカル暦のキーで行う。
+    getSkipPeriod(schedule) {
+        const period = schedule?.skipPeriod;
+        return period && TaskDate.isValidKey(period.startDate) && TaskDate.isValidKey(period.endDate) &&
+            period.startDate <= period.endDate ? period : null;
+    },
+
+    isSkippedOnDate(schedule, scheduledDate) {
+        const period = this.getSkipPeriod(schedule);
+        return !!period && TaskDate.isValidKey(scheduledDate) &&
+            period.startDate <= scheduledDate && scheduledDate <= period.endDate;
+    },
+
+    validateSkipPeriod(startDate, endDate, source, now = new Date()) {
+        if (!source) return '元のスケジュールが見つかりません';
+        if (startDate === '' && endDate === '') return '';
+        if (!TaskDate.isValidKey(startDate) || !TaskDate.isValidKey(endDate)) {
+            return '開始日と終了日の両方を設定してください';
+        }
+        if (endDate < startDate) return '終了日は開始日以降に設定してください';
+        const today = TaskDate.toKey(now);
+        // 継続中の期間の開始日だけは、過去の保存値をそのまま維持できる。
+        if (endDate < today || (startDate < today && startDate !== this.getSkipPeriod(source)?.startDate)) {
+            return '今日以降の日付を設定してください';
+        }
+        return '';
+    },
+
+    // 予定の出自から元テンプレートを取得する。日間の曜日OFFでも元のIDは変わらない。
+    getLinkedSource(todo) {
+        if (!todo || !TaskDate.isValidKey(todo.scheduledDate)) return null;
+        const dayIdx = new Date(todo.scheduledDate + 'T00:00:00').getDay();
+        return todo.fromDailyId
+            ? this.getSource({ sourceKey: 'fromDailyId', sourceId: todo.fromDailyId, dayIdx: null })
+            : this.getSource({ sourceKey: 'fromWeeklyId', sourceId: todo.fromWeeklyId, dayIdx });
+    },
+
+    // 実体の設定を消さず、未完了の出自付きTodoだけを抑制する。
+    isSkipSuppressed(todo) {
+        return !!todo && !todo.isCompleted && !todo.isFullCompleted && !todo.isDeleted &&
+            !todo.isAdhoc && this.isSkippedOnDate(this.getLinkedSource(todo), todo.scheduledDate);
     },
 
     // 指定された予定日に元のスケジュールが現在も適用されるかを確認する。
@@ -352,7 +396,10 @@ const TaskFactory = {
             fromWeeklyId: params.fromWeeklyId || null,
             fromDailyId: params.fromDailyId || null,
             isScheduleDetached: !!params.isScheduleDetached,
-            isDateOverride: !!params.isDateOverride
+            isDateOverride: !!params.isDateOverride,
+            // 期間は元テンプレートの設定。展開した実体や新規の別曜日にはコピーしない。
+            ...(!params.scheduledDate && TaskSchedule.getSkipPeriod(params)
+                ? { skipPeriod: { ...TaskSchedule.getSkipPeriod(params) } } : {})
         };
     }
 };
@@ -438,8 +485,8 @@ const TodoStore = {
 
     // 週間スケジュールの保存
     saveWeekly(newData) {
+        localStorage.setItem('weeklyTodo', JSON.stringify(newData));
         this.data = newData;
-        localStorage.setItem('weeklyTodo', JSON.stringify(this.data));
     },
 
     // 現在のTodo（今日やるタスクと日付）の保存
@@ -489,8 +536,8 @@ const TodoStore = {
 
     // 日間スケジュール（ルーチンタスク自体）の保存
     saveDaily(newDailyData) {
+        localStorage.setItem('dailyTodo', JSON.stringify(newDailyData));
         this.dailyData = newDailyData;
-        localStorage.setItem('dailyTodo', JSON.stringify(this.dailyData));
     },
 
     // 日間スケジュールの適用曜日の保存

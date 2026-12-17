@@ -1734,3 +1734,43 @@ test('starting or deleting affected reservation removes it from the pending revi
     h2.run('const ModalManager={whenAllClosed:cb=>cb()};TaskManager.deleteDailyTodo("routine")');reviewButton(h2).onclick({stopPropagation(){}});assert.equal(h2.run('App.highlightedFutureIds.size'),1);
     h2.advance('2026-12-05T15:00:00+09:00');h2.run('App.updateView()');assert.equal(h2.run('App.highlightedFutureIds.size'),0);
 });
+
+const skipRef={sourceKey:'fromDailyId',sourceId:'routine',dayIdx:null};
+const skipTemplate=(startDate,endDate,props={})=>({...template,...props,skipPeriod:{startDate,endDate}});
+const setSkip=(h,start,end,ref=skipRef)=>JSON.parse(h.run('JSON.stringify(TaskManager.saveSkipPeriod('+JSON.stringify(ref)+','+JSON.stringify(start)+','+JSON.stringify(end)+'))'));
+test('skip period inclusive local date, single day, invalid legacy and leap year',()=>{
+    const h=setup();
+    for(const [s,e,d,expected] of [[today,next,today,true],[today,next,next,true],[today,next,past,false],[today,today,today,true],[today,today,next,false],['2028-02-29','2028-02-29','2028-02-29',true],['2026-02-29',next,today,false],[next,today,today,false],[today,next,'invalid',false]]){
+        assert.equal(h.run('TaskSchedule.isSkippedOnDate({skipPeriod:'+JSON.stringify({startDate:s,endDate:e})+'},'+JSON.stringify(d)+')'),expected);
+    }
+    assert.equal(h.run('TaskSchedule.isSkippedOnDate({},TaskDate.toKey())'),false);
+});
+test('skip save validates pair, order, past and missing source; reset and persistence by exact ID',()=>{
+    const h=setup({dailyTodo:[template,{...template,id:'other'}]});
+    const original=h.entries.dailyTodo;
+    for(const [s,e,ref] of [[today,'',skipRef],['',next,skipRef],[next,today,skipRef],[past,next,skipRef],[today,'bad',skipRef],[today,next,{...skipRef,sourceId:'missing'}]]){
+        assert.ok(setSkip(h,s,e,ref).error);assert.equal(h.entries.dailyTodo,original);
+    }
+    assert.equal(setSkip(h,today,today).changed,true);
+    assert.equal(setSkip(h,today,today).changed,false);
+    assert.deepEqual(JSON.parse(h.entries.dailyTodo)[0].skipPeriod,{startDate:today,endDate:today});
+    assert.equal(JSON.parse(h.entries.dailyTodo)[1].skipPeriod,undefined);
+    assert.equal(setSkip(h,'','').changed,true);
+    assert.equal(JSON.parse(h.entries.dailyTodo)[0].skipPeriod,undefined);
+});
+test('ongoing skip can keep past start, extend its end or reset, but cannot invent past dates',()=>{
+    const h=setup({dailyTodo:[skipTemplate(past,next)]});
+    assert.equal(setSkip(h,past,'2026-12-07').changed,true);
+    assert.ok(setSkip(h,'2026-12-03',next).error);
+    assert.ok(setSkip(h,past,past).error);
+    assert.equal(setSkip(h,'','').changed,true);
+});
+test('template editing keeps skip period; real Todo and other weekday copies do not inherit it',()=>{
+    const h=realDayCopy(setup({dailyTodo:[skipTemplate(next,'2026-12-09')],weeklyTodo:week(6,[skipTemplate(next,'2026-12-09',{id:'weekly'})])}));
+    assert.ok(h.records().every(t=>t.skipPeriod===undefined));
+    h.run('App.currentContext={todoId:"routine",isDaily:true};TaskManager.handleSave()');
+    assert.equal(h.run('TodoStore.dailyData[0].skipPeriod.startDate'),next);
+    chooseDays(h,6,'weekly',[6,4]);
+    assert.equal(h.run('TodoStore.data[6][0].skipPeriod.startDate'),next);
+    assert.equal(h.run('TodoStore.data[4][0].skipPeriod'),undefined);
+});

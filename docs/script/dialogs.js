@@ -97,7 +97,9 @@ const DayCopyModal = {
                         if (restoredId) historyChanged = true;
                     }
                     const newId = restoredId || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
-                    TodoStore.data[i].push({ ...baseTodo, id: newId });
+                    // 新しい曜日のスキップ設定は個別。コピー元の期間を引き継がない。
+                    const { skipPeriod, ...copy } = baseTodo;
+                    TodoStore.data[i].push({ ...copy, id: newId });
                 }
             } else {
                 // 【選択されていない（チェックが外された）場合】
