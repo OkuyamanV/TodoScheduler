@@ -21,7 +21,7 @@ TodoScheduler/
 │   ├── images/           # アプリアイコン
 │   ├── sounds/           # WAV 音源
 │   └── manifest.webmanifest
-├── tests/                # Node.js 回帰テスト、任意のブラウザテスト
+├── tests/                # Node.js 回帰テスト、Playwright ブラウザテスト
 ├── development/          # 開発者向け設計資料
 ├── .github/workflows/    # GitHub Actions
 ├── package.json          # テスト用 npm スクリプト
@@ -38,7 +38,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | ファイル | 主なオブジェクト | 責務・入口 |
 | --- | --- | --- |
 | [main.js](../docs/script/main.js) | `App` | 起動、入力イベントの配線、編集コンテキスト、定期チェック、日替わり、スケジュール展開、ビュー更新 |
-| [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定の正規化 |
+| [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定・個別通知の正規化 |
 | [taskManager.js](../docs/script/taskManager.js) | `TaskManager` | 保存・編集・削除・完了・復活、特定日の変更、スキップ期間保存、一括編集・元スケジュールとの同期 |
 | [renderer.js](../docs/script/renderer.js) | `TodoRenderer` | 現在・未来・日間・週間の描画、並べ替え、表示状態、必要時のスクロール |
 | [todoModal.js](../docs/script/todoModal.js) | `TodoModal` | Todo 入力フォーム、時刻ホイール、入力の連動、編集セッションの比較用データ |
@@ -48,7 +48,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [notifier.js](../docs/script/notifier.js) | `TodoNotifier` | 通知条件・履歴・未確認状態・タブ点滅、通知要求と表示の委譲 |
 | [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅、カード操作・独立アクションボタン・消去アニメーション |
 | [audioWarningToast.js](../docs/script/audioWarningToast.js) | `AudioWarningToast` | 再生制限の状態を購読し、システム警告を表示・解除 |
-| [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundDefinitions`、`SoundSettings` | 音源 ID・表示名・相対 URL、設定初期値と旧 ID の移行 |
+| [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundDefinitions`、`SoundSettings`、`NotificationSettings` | 音源 ID・表示名・相対 URL、設定初期値と旧 ID の移行、通知方法・音源の独立継承と実際の通知判定 |
 | [soundManager.js](../docs/script/soundManager.js) | `SoundManager` | Web Audio 状態、WAV 読み込み、再生キュー・期限・割り込み |
 | [effectManager.js](../docs/script/effectManager.js) | `EffectManager` | 完了・完全完了のパーティクル演出、フレーム時間と画面幅に応じた制御 |
 
@@ -65,7 +65,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | `dailyActiveDays` | 日間ルーチンを展開する曜日の配列（初期は全曜日） |
 | `currentTodoList` | `date`（旧来の Date.toDateString() 形式）、`todos`、`lastTaskExpansionAt`（Unix ms または null）、`weeklyDayCopyHistory` |
 | `taskConfig` | 未起動日をスキップするか、遡る最大日数 |
-| `notifyConfig` | トースト、開始・終了通知、4 種の再生音、マスター音量、完了・完全完了の音とエフェクト |
+| `notifyConfig` | トースト、開始・終了通知（マスターON/OFF・アプリ内・サウンドを独立）、4 種の再生音、マスター音量、完了・完全完了の音とエフェクト |
 | `settingsSectionStates` | 設定セクション別の開閉状態（設定値の保存・キャンセルとは独立） |
 
 データの生成・補間は `TaskFactory.create()` と `TodoStore.migrateScheduledDates()`、設定初期化は `TaskConfig` と `SoundSettings` を参照。
@@ -81,7 +81,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | `scheduledDate` | 実体 Todo の予定日（端末のローカル暦の YYYY-MM-DD、未来日も可）。テンプレートは null |
 | `start`、`end`、`hasTime` | HH:MM、終了時刻指定の有無。開始のみの場合、内部の終了値は 23:59 |
 | `taskType`、`isCarryOver` | 時間経過（duration）・チェック（check）、翌日持ち越し |
-| `notifyOverride` | default / all / start / end / none |
+| `notifyOverride` | `{useDefault,start,end}`。各時点は `{inheritMethods,methods:{inApp,sound} または null,sound: "default" または音源ID}` |
 | `isCompleted`、`isFullCompleted`、`isDeleted` | 通常完了・完全完了・削除の各フラグ |
 | `completedTime`、`endNotified` | 完了時刻（HH:MM、未完了時 null）、終了通知済み |
 | `fromDailyId`、`fromWeeklyId`、`isAdhoc` | 日間・週間の出自 ID、単発 Todo の区別 |
@@ -102,7 +102,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 
 ## 4. 起動・定期処理・日替わり
 
-`App.init()` → 各 Manager とモーダルを初期化 → イベント登録 → 旧データの予定日補間 → `updateView(now, { checkNotifications: false })` → 約 1 秒後に初回 tick、その後 10 秒間隔で確認する。WAV 読み込み完了を待って起動・通知判定を止めない。
+`App.init()` → 各 Manager とモーダルを初期化 → イベント登録 → 旧データの予定日・通知設定の補間 → `updateView(now, { checkNotifications: false })` → 約 1 秒後に初回 tick、その後 10 秒間隔で確認する。WAV 読み込み完了を待って起動・通知判定を止めない。
 
 `tick()` は分または日付が変化したとき `updateView()`、同じ分なら `TodoNotifier.check()` を呼ぶ。編集や設定の保存からも `updateView()` を呼び、通知判定をすぐ行う。
 
@@ -170,9 +170,13 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 
 ## 6. 通知とトースト
 
-`TodoNotifier.check()` → `send()` → サウンド要求（SoundManager）＋必要に応じて表示（ToastManager）＋未確認状態の更新。
+`TodoNotifier.check()` → `NotificationSettings.resolve()` → `send()` → 選択された方法のみを発行（SoundManager / ToastManager・未確認状態）。
 
-通知状態は3種類を分けて管理する。
+通知設定は開始・終了ごとに独立。全体の `startNotify/endNotify` がOFFなら継承時の両手段はOFF。ONでも両手段未選択なら発行しない。個別指定は全体マスターを無視し、通知方法と通知音の継承を個別に切り替えられる。通知方法を初めて独立させるときは全体設定の有効な手段をコピーし、継承に戻しても個別値を保持する。終了時間なしの入力では終了設定を隠すが値は保持する。
+
+旧データの通知音 none はサウンドOFFへ、旧個別設定 all/start/end/none は各時点の通知方法へ移行する（強制通知時も旧 none は尊重する）。default は動的な全体設定参照を維持。起動時に日間/週間/実体Todo/曜日復元履歴を正規化し、ID・予定日・完了/削除状態を変更しない。個別設定変更を週間一括適用する場合は従来同様、個別通知設定を1設定としてコピーし、他の項目のみ編集する場合は各曜日の個別設定を維持する。
+
+通知状態は3種類を分けて管理する。サウンドのみでも発行履歴を記録するが未確認・トースト・タブ点滅は発生させない。
 
 | 状態 | 保持先 | 役割 |
 | --- | --- | --- |
@@ -183,7 +187,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 `ToastManager` の entries は画面表示の状態に過ぎない。閉じても開始通知が再発行されないようにし、不要になった通知の明示的なリセットとは区別する。
 
 - トーストの設定の初期値は 600px 以下なら OFF、それ以外 ON。一度決まった設定は保存され、幅変更で勝手に切り替わらない。
-- OFF 時も通知判定・サウンド・タブ点滅は行う。次の実際の操作（ポインター押下・キー・ホイール）で既存の未確認状態を解除する。ON に戻しても過去の通知を再表示しない。
+- トースト表示OFF時も通知判定・設定されたサウンド・アプリ内通知のタブ点滅は行う。次の実際の操作（ポインター押下・キー・ホイール）で既存の未確認状態を解除する。ON に戻しても過去の通知を再表示しない。
 - `clearTodoNotifications(ids)` は撤去・編集などで不要になった実体 ID の開始/終了通知・未確認状態・開始履歴を一括整理する。元テンプレート ID だけではなく除去された実体 ID を用いる。終了通知フラグはタスク側で扱う。
 - 日替わり時は当日以外の通知を整理する。通常完了は開始・終了通知を消し、完全完了は残っている終了通知も消す。
 - 通常通知のグループは `todo-notification`。再生制限警告の `system-warning` は通常通知の表示設定・日替わり処理・点滅から独立させる。
@@ -196,7 +200,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 ### 音源と設定
 
 `SoundDefinitions` の ID（piano1〜4、game1〜4）に対し、`docs/sounds/` に同名 WAV を置く。UI の選択肢・ロード対象は定義から生成する。
-開始・終了・通常完了・完全完了の既定は game1 / game2 / game3 / game4、マスター音量は 50%（内部 0〜1）。旧 ID の移行は `SoundSettings.legacyIds` を維持する。通知音には none があり、完了音の停止は各トグルで行う。
+開始・終了・通常完了・完全完了の既定は game1 / game2 / game3 / game4、マスター音量は 50%（内部 0〜1）。旧 ID の移行は `SoundSettings.legacyIds` を維持する。開始・終了の通知音に none は置かず、サウンドのチェックで無効化する。旧 none はサウンドOFFと有効な既定音源に移行する。完了音の停止は従来の各トグルで行う。
 
 ### 非同期読み込みと再生
 
@@ -245,6 +249,6 @@ GitHub Actions は PR、main への push、手動実行で起動する。整備�
 | 通知・トースト・警告 | `tests/test-toast.cjs` |
 
 テスト用の DOM・LocalStorage・時刻・Web Audio のモックは、実機の視認性・音質・自動再生などを保証するものではない。
-Playwright の実ブラウザテストは `npm run test:browser`（別途 Playwright/Chromium が必要）。週間一括編集のほか、通知音量のタッチ・縦スクロール・マウス・キーボード操作も対象にする。通常テストと分離している。実行状況は [テストガイド](../tests/README.md) を参照。
+Playwright の実ブラウザテストは `npm run test:browser`（別途 Playwright/Chromium が必要）。週間一括編集のほか、通知音量のタッチ・縦スクロール・マウス・キーボード操作も対象にする。通常テストと分離しており、GitHub Actions の browser ジョブで Chromium と依存ライブラリを準備して自動実行する。実行状況は [テストガイド](../tests/README.md) を参照。
 
 ソースの実装・資料・テストに食い違いを見つけた場合、仕様変更と既存不具合を区別して確認してから修正する。

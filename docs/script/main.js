@@ -44,6 +44,7 @@ const App = {
 
         // 日替わり処理より前に旧バージョンのタスクの予定日を補間する
         TodoStore.migrateScheduledDates();
+        TodoStore.migrateNotificationSettings();
 
         // 最初の画面描画を実行し、メインループ（タイマー）をスタート
         // 起動時の過去の時間経過タスクの扱いと初回チェックのタイミングは維持する。

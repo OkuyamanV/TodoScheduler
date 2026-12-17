@@ -101,6 +101,7 @@ const DayCopyModal = {
                     const { skipPeriod, ...copy } = baseTodo;
                     const restoredPeriod = TaskSchedule.getSkipPeriod(restored);
                     TodoStore.data[i].push({ ...copy, id: newId,
+                        notifyOverride: NotificationSettings.normalize(copy.notifyOverride, TodoStore.notifyConfig),
                         ...(restoredPeriod ? { skipPeriod: { ...restoredPeriod } } : {}) });
                 }
             } else {

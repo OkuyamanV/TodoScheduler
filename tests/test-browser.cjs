@@ -1,4 +1,5 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert/strict');
+const legacyNotification=mode=>({useDefault:mode==='default',...Object.fromEntries(['start','end'].map(event=>[event,{inheritMethods:mode==='default',methods:mode==='default'?null:{inApp:mode==='all'||mode===event,sound:mode==='all'||mode===event},sound:'default'}]))});
 const site=path.join(__dirname,'../docs');
 const server=http.createServer((req,res)=>{
  const p=path.join(site,new URL(req.url,'http://localhost').pathname.replace(/^\//,'')||'index.html');
@@ -8,12 +9,20 @@ const server=http.createServer((req,res)=>{
 });
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ // 音声自動再生制限そのものは専用のモックテストで検証。UI操作の回帰テストでは警告を出さない。
+ const browser=await chromium.launch({headless:true,args:['--autoplay-policy=no-user-gesture-required'],...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
  const weekdays=[0,1,2,3,4,5,6];
  const base={id:'mon',name:'筋トレ',start:'00:00',end:'23:58',taskType:'check',hasTime:true,isCarryOver:true,notifyOverride:'start'};
  const seed=Object.fromEntries(weekdays.map(i=>[i,[]]));
  seed[1]=[base];seed[3]=[{...base,id:'wed',notifyOverride:'none',isCarryOver:false}];seed[5]=[{...base,id:'fri'}];seed[4]=[{...base,id:'other',name:'別Todo'}];
  const pageErrors=[];
+ const failures=[];
+ // 1ケースの失敗で残りのケースを中断せず、最終的には必ず失敗終了する。
+ async function runCase(name,fn){
+  try{await fn()}
+  catch(error){failures.push(name);console.error('FAIL '+name,error)}
+  finally{for(const context of browser.contexts())await context.close()}
+ }
  const url='http://127.0.0.1:'+server.address().port;
  async function open(width){
   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo'});
@@ -31,13 +40,15 @@ const server=http.createServer((req,res)=>{
  const storage=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('weeklyTodo')));
  const draft=page=>page.locator('#input-todo-name').inputValue();
  const save=page=>page.locator('#modal-save').click();
+ // 出現アニメーション中の一時的な translateX を、確定位置のはみ出しと混同しない。
+ const waitForToastEntry=toast=>toast.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
  const openConfirm=async(page,name='変更後')=>{
   await page.locator('#input-todo-name').fill(name);
   await save(page);
   assert.equal(await top(page),'weekly-edit-modal');
  };
  try{
-  for(const width of [320,390,1024]){
+  for(const width of [320,390,1024])await runCase('weekly edit '+width+'px',async()=>{
    const {page,ctx}=await open(width);
    const before=await storage(page);
    await openConfirm(page);
@@ -72,16 +83,16 @@ const server=http.createServer((req,res)=>{
    assert.equal(await top(page),null);
    const after=await storage(page);
    assert.equal(after[1][0].id,'mon');assert.equal(after[1][0].name,'変更後');
-   assert.equal(after[3][0].id,'wed');assert.equal(after[3][0].name,'変更後');assert.equal(after[3][0].notifyOverride,'none');assert.equal(after[3][0].isCarryOver,false);
+   assert.equal(after[3][0].id,'wed');assert.equal(after[3][0].name,'変更後');assert.deepEqual(after[3][0].notifyOverride, legacyNotification('none'));assert.equal(after[3][0].isCarryOver,false);
    assert.deepEqual(after[5],before[5]);
-   assert.equal(after[4].length,2);assert.deepEqual(after[4][0],before[4][0]);assert.equal(after[4][1].name,'変更後');assert.equal(after[4][1].notifyOverride,'start');assert.equal(after[4][1].isCarryOver,true);
+   assert.equal(after[4].length,2);assert.deepEqual(after[4][0],before[4][0]);assert.equal(after[4][1].name,'変更後');assert.deepEqual(after[4][1].notifyOverride, legacyNotification('start'));assert.equal(after[4][1].isCarryOver,true);
    assert.notEqual(after[4][1].id,'mon');
    assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('modal-scroll-locked')),false);
    await page.reload({waitUntil:'domcontentloaded'});assert.deepEqual(await storage(page),after);
    await ctx.close();
    console.log('PASS real browser '+width+'px: layout, locked source, cancel/Esc/backdrop, differential edit/new day/reload');
-  }
-  {
+  });
+  await runCase('source-only edit',async()=>{
    const {page,ctx}=await open(390);const before=await storage(page);
    await openConfirm(page,'単体編集');
    await page.locator('#weekly-edit-source-only').click();assert.equal(await top(page),null);
@@ -94,8 +105,8 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>App.editTodo(3,'wed'));await page.waitForTimeout(120);await save(page);assert.equal(await top(page),null);
    console.log('PASS source-only, no other match, unchanged save');
    await ctx.close();
-  }
-  {
+  });
+  await runCase('unsaved confirmation',async()=>{
    const {page,ctx}=await open(390);const before=await storage(page);
    await page.locator('#input-todo-name').fill('閉じる経由');
    await page.keyboard.press('Escape');assert.equal(await top(page),'save-confirm-modal');
@@ -106,8 +117,8 @@ const server=http.createServer((req,res)=>{
    const after=await storage(page);assert.equal(after[5][0].name,'閉じる経由');
    console.log('PASS save-confirm chain retains edit draft, then commits');
    await ctx.close();
-  }
-  for(const width of [320,390]){
+  });
+  for(const width of [320,390])await runCase('touch volume '+width+'px',async()=>{
    // 実際のタッチイベントで、ブラウザの縦スクロールと音量操作の競合を検証する。
    const ctx=await browser.newContext({viewport:{width,height:480},hasTouch:true,isMobile:true,reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();
@@ -165,8 +176,8 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('notifyConfig')).volume),.99);
    await ctx.close();
    console.log('PASS real touch browser '+width+'px: tap, horizontal drag, cancel, vertical scroll, mouse, keyboard and volume save');
-  }
-  {
+  });
+  await runCase('desktop volume',async()=>{
    const ctx=await browser.newContext({viewport:{width:1024,height:760},reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -184,9 +195,9 @@ const server=http.createServer((req,res)=>{
    assert.equal(await slider.inputValue(),'99');
    await ctx.close();
    console.log('PASS desktop browser: native slider and keyboard remain available');
-  }
+  });
   // 未来のTodo：ネイティブ日付入力、完全な追加・編集・削除経路、狭幅、日替わり。
-  for(const width of [320,390,1024]){
+  for(const width of [320,390,1024])await runCase('future Todo '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -358,9 +369,9 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#current-list .todo-item').filter({hasText:'未来から開始済み'}).count(),1);
    await ctx.close();
    console.log('PASS future Todo '+width+'px: add, validation, date-only dirty, sort/view independence, edit/delete/reload/rollover/layout');
-  }
+  });
   // 特定日の変更：日間・週間メニューからの登録、初期値、変更済み再選択、削除で通常に戻す。
-  for(const width of [320,390,768,1024]){
+  for(const width of [320,390,768,1024])await runCase('date override '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();
    page.on('pageerror',e=>pageErrors.push(String(e)));
@@ -428,9 +439,9 @@ const server=http.createServer((req,res)=>{
    assert.ok((await getTodos()).some(t=>t.fromDailyId==='daily-override'&&t.scheduledDate==='2026-12-16'&&t.start==='13:00'&&!t.isDateOverride));
    await ctx.close();
    console.log('PASS date override '+width+'px: menus, date validation, dirty date switch, future edit, reload, cancellation and normal expansion');
-  }
+  });
   // 元の適用を失った未来のTodo：常時注意色、確認トースト、複数行への位置案内。
-  for(const width of [320,390,1024]){
+  for(const width of [320,390,1024])await runCase('schedule review '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -451,9 +462,10 @@ const server=http.createServer((req,res)=>{
    await weekday.click();assert.equal(await marked.count(),2);assert.match(await toast.innerText(),/2件/);
    const before=await row('review-first').evaluate(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderLeftColor,height:el.offsetHeight}));
    assert.notEqual(before.background,normal);
+   await waitForToastEntry(toast);
    const bounds=await toast.boundingBox(),actionBounds=await button.boundingBox();
-   assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1);
-   assert.ok(actionBounds.x>=bounds.x&&actionBounds.x+actionBounds.width<=bounds.x+bounds.width+1);
+   assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+   assert.ok(actionBounds.x>=bounds.x&&actionBounds.x+actionBounds.width<=bounds.x+bounds.width+1,JSON.stringify({bounds,actionBounds}));
    await button.focus();await page.keyboard.press('Enter');assert.equal(await highlighted.count(),2);
    const after=await row('review-first').evaluate(el=>({height:el.offsetHeight,shadow:getComputedStyle(el).boxShadow,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom}));
    assert.equal(after.height,before.height);assert.notEqual(after.shadow,'none');assert.ok(after.top>=0&&after.bottom<=760,JSON.stringify(after));
@@ -473,9 +485,9 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>NotifySettingsModal.open());await button.click();assert.equal(await highlighted.count(),0);assert.equal(await top(page),'notify-settings-modal');
    await page.evaluate(()=>ModalManager.close('notify-settings-modal'));assert.equal(await highlighted.count(),3);
    await ctx.close();console.log('PASS schedule review '+width+'px: attention colors, buttons, keyboard, viewport scroll, highlight lifetime, reload and deletion');
-  }
+  });
   // スキップの実UI。狭幅、未保存確認、期間競合の2導線、解除と日替わり。
-  for(const width of [320,390,768,1024]){
+  for(const width of [320,390,768,1024])await runCase('schedule skip '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -513,8 +525,9 @@ const server=http.createServer((req,res)=>{
    await start.fill('2026-12-16');await end.fill('2026-12-17');await saveSkip.click();
    assert.equal(await skipped.count(),2);assert.match(await skipped.first().locator('.future-todo-type').innerText(),/スキップ/);
    assert.match(await toast.innerText(),/2件/);
+   await waitForToastEntry(toast);
    for(const button of await toast.locator('.toast-action').all()){
-     const rect=await button.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1);
+     const rect=await button.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1,JSON.stringify(rect));
    }
    await toast.getByRole('button',{name:'変更した日程へ'}).click();assert.equal(await highlighted.count(),2);
    await page.evaluate(()=>App.updateView());assert.equal(await highlighted.count(),2);
@@ -532,7 +545,91 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>TodoStore.dailyData[0].skipPeriod),undefined);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>['skip-first','skip-second'].includes(t.id))),false);
    await ctx.close();console.log('PASS schedule skip '+width+'px: modal, dates, reset, conflicts, navigation and rollover');
-  }
-  assert.deepEqual(pageErrors,[]);
+  });
+  for(const width of [320,390,1024])await runCase('notification settings '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo'});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{if(!localStorage.getItem('notifyConfig'))localStorage.setItem('notifyConfig',JSON.stringify({startNotify:true,startSound:'none',endNotify:false,endSound:'piano3'}))});
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const control=id=>page.locator('#'+id);
+   await control('notify-setup').click();await control('settings-section-notification-toggle').click();
+   assert.equal(await control('notify-start-in-app').isChecked(),true);
+   assert.equal(await control('notify-start-sound-enabled').isChecked(),false);
+   assert.equal(await control('notify-start-sound').isDisabled(),true);
+   assert.equal(await control('notify-end-details').isVisible(),false);
+   await control('notify-start-in-app').uncheck();
+   assert.equal(await control('notify-start-empty').isVisible(),true);
+   await control('notify-start-sound-enabled').check();
+   await control('notify-start-sound').selectOption('piano2');
+   assert.equal(await control('notify-start-empty').isVisible(),false);
+   await control('notify-save-btn').click();
+   await page.evaluate(()=>App.addFutureTodo());
+   await page.waitForTimeout(100);
+   await control('input-todo-name').fill('通知テスト');
+   await control('input-future-date').fill('2026-12-15');
+   await page.locator('label:has(#todo-notify-default)').click();
+   assert.equal(await control('todo-notify-start-sound-enabled').isChecked(),true);
+   assert.equal(await control('todo-notify-start-in-app').isChecked(),false);
+   assert.equal(await control('todo-notify-end-sound-enabled').isChecked(),false);
+   // 通知方法の継承はトグル、実際の通知手段はチェックボックスのまま。
+   for(const event of ['start','end']){
+     const inherit=control('todo-notify-'+event+'-inherit');
+     const row=page.locator('.notification-inherit-row').filter({has:inherit});
+     const toggle=row.locator('.toggle-slider');
+     const title=row.locator(':scope > span');
+     const inApp=control('todo-notify-'+event+'-in-app');
+     const sound=control('todo-notify-'+event+'-sound-enabled');
+     assert.equal(await inherit.getAttribute('role'),'switch');
+     assert.equal(await inherit.isChecked(),true);
+     assert.equal(await inApp.isDisabled(),true);
+     assert.equal(await sound.isDisabled(),true);
+     const [rowBox,titleBox,toggleBox]=await Promise.all([row.boundingBox(),title.boundingBox(),toggle.boundingBox()]);
+     assert.ok(rowBox&&titleBox&&toggleBox);
+     assert.ok(Math.abs(titleBox.y+titleBox.height/2-toggleBox.y-toggleBox.height/2)<=1,'notification method title and switch must stay on one line');
+     assert.ok(Math.abs((rowBox.x+rowBox.width)-(toggleBox.x+toggleBox.width))<=1,'notification switch must be right aligned');
+     assert.ok(toggleBox.x>=titleBox.x+titleBox.width&&toggleBox.x+toggleBox.width<=width+1);
+     assert.equal(toggleBox.width,42);
+     assert.equal(toggleBox.height,22);
+     await toggle.click();
+     assert.equal(await inherit.isChecked(),false);
+     assert.equal(await inApp.isDisabled(),false);
+     assert.equal(await sound.isDisabled(),false);
+     await inApp.check();
+     // テキストもクリック可能。継承に戻しても個別指定した値は保持する。
+     await row.getByText('デフォルト',{exact:true}).click();
+     assert.equal(await inherit.isChecked(),true);
+     assert.equal(await inApp.isChecked(),false);
+     assert.equal(await inApp.isDisabled(),true);
+     await inherit.focus();
+     await page.keyboard.press('Space');
+     assert.equal(await inherit.isChecked(),false);
+     assert.equal(await inApp.isChecked(),true);
+     assert.equal(await inApp.isDisabled(),false);
+     if(event==='end'){
+       await toggle.click();
+       assert.equal(await inherit.isChecked(),true);
+       assert.equal(await inApp.isDisabled(),true);
+     }
+   }
+   await control('todo-notify-start-sound').selectOption('game4');
+   await page.evaluate(()=>{window.previewed=[];SoundManager.playPreview=id=>window.previewed.push(id)});
+   await control('todo-preview-start').click();assert.deepEqual(await page.evaluate(()=>window.previewed),['game4']);
+   await control('input-has-time').selectOption('false');assert.equal(await control('todo-notify-end-group').isVisible(),false);
+   await control('input-has-time').selectOption('true');assert.equal(await control('todo-notify-end-group').isVisible(),true);
+   for(const id of ['todo-notify-start-in-app','todo-notify-start-sound','todo-preview-start','todo-notify-end-sound','todo-preview-end']){
+     const rect=await control(id).boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width+1,id+' overflow');
+   }
+   await control('modal-save').click();assert.equal(await top(page),null);
+   const task=await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト'));
+   assert.ok(task);assert.equal(task.notifyOverride.start.sound,'game4');assert.equal(task.notifyOverride.start.inheritMethods,false);assert.equal(task.notifyOverride.start.methods.inApp,true);assert.equal(task.notifyOverride.end.inheritMethods,true);
+   await page.reload({waitUntil:'domcontentloaded'});
+   assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
+   await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
+  });
+  assert.deepEqual(pageErrors,[], "unexpected browser page errors");
+  assert.deepEqual(failures,[], "failed browser cases");
  }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);server.close();process.exit(1)});

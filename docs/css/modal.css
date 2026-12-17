@@ -786,3 +786,84 @@ select {
         grid-template-areas: "start reset" "separator reset" "end reset";
     }
 }
+
+
+/* 通知方法はチェックボックス、詳細は必要なときのみ展開する。 */
+.notification-event {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+#todo-notify-details .notification-event {
+    padding-top: 12px;
+    border-top: 1px solid #dadce0;
+}
+.notification-event h4 {
+    margin: 0;
+    font-size: .95rem;
+}
+.notification-method-row, .notification-sound-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    font-size: .9rem;
+}
+/* デフォルト継承はモード切替のため、通知方法の選択とは別のスイッチにする。 */
+.notification-inherit-row {
+    justify-content: space-between;
+}
+.notification-method-row .notification-inherit-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-weight: normal;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.notification-method-options { padding-left: 8px; }
+.notification-method-row .notification-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-weight: normal;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.notification-checkbox input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    margin: 0;
+    accent-color: #1a73e8;
+}
+.notification-checkbox:has(input:disabled) {
+    color: #666;
+    cursor: default;
+}
+.notification-sound-row > label {
+    white-space: nowrap;
+    font-size: .9rem;
+    font-weight: normal;
+    margin: 0;
+}
+.notification-sound-row select {
+    flex: 1 1 90px;
+    width: auto;
+    min-width: 0;
+}
+.notification-sound-row select:disabled {
+    color: #666;
+    background: #f1f3f4;
+}
+.notification-preview {
+    padding: 10px 12px;
+    white-space: nowrap;
+    font-size: .85rem;
+    flex-shrink: 0;
+}
+.notification-note { margin: 0; font-size: .85rem; color: #5f6368; }
+.notification-warning { color: #b06000; }
+.toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid #1a73e8; outline-offset: 2px; }

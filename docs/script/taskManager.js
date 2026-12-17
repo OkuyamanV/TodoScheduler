@@ -88,7 +88,7 @@ const TaskManager = {
 
         const hasTime = document.getElementById('input-has-time').value === 'true';
         const taskType = document.getElementById('input-task-type').value;
-        const notifyOverride = document.getElementById('input-notify-override').value;
+        const notifyOverride = TodoModal.getNotificationSettings();
 
         // 時間の取得（時間指定なしの場合は内部的に "23:59" として扱う）
         const start = TodoModal.getTime('start');
@@ -348,7 +348,7 @@ const TaskManager = {
 
         const previous = existing && !existing.isDeleted ? existing : null;
         const reset = !previous || previous.start !== start || previous.end !== end ||
-            previous.hasTime !== hasTime || previous.notifyOverride !== settings.notifyOverride;
+            previous.hasTime !== hasTime || !NotificationSettings.equal(previous.notifyOverride, settings.notifyOverride, TodoStore.notifyConfig);
         const todo = TaskFactory.create({
             ...TaskSchedule.getTaskSettings(source),
             ...settings,

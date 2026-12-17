@@ -13,7 +13,7 @@
    - hasTime        : Boolean // 時間指定の有無（true: あり, false: なし）
    - taskType       : String  // タスクの種類（'duration': 期間, 'check': 単発チェック）
    - isCarryOver    : Boolean // 翌日への持ち越し設定（true: 持ち越す）
-   - notifyOverride : String  // 個別通知設定（'default': 全体設定に従う, 'none': 通知しない 等）
+   - notifyOverride : Object  // 個別通知設定（開始・終了の通知方法と音源の継承）
    
    [状態管理フラグ]
    - isCompleted    : Boolean // 通常完了フラグ（true: 完了済み）
@@ -316,13 +316,16 @@ const TaskSchedule = {
         const before = this.getTaskSettings(original);
         const after = this.getTaskSettings(edited);
         return Object.fromEntries(
-            Object.entries(after).filter(([key, value]) => before[key] !== value)
+            Object.entries(after).filter(([key, value]) => key === 'notifyOverride'
+                ? !NotificationSettings.equal(before[key], value, TodoStore.notifyConfig)
+                : before[key] !== value)
         );
     },
 
     // 変更後のタイプと時刻設定に従って、連動する項目を正規化する。
     applyTaskSettings(todo, changes) {
         const updated = { ...todo, ...changes };
+        updated.notifyOverride = NotificationSettings.normalize(updated.notifyOverride, TodoStore.notifyConfig);
         if (!updated.hasTime) {
             updated.end = "23:59";
             updated.taskType = 'check';
@@ -341,7 +344,7 @@ const TaskSchedule = {
             hasTime,
             taskType: todo.taskType || "duration",
             isCarryOver: !!todo.isCarryOver,
-            notifyOverride: todo.notifyOverride || "default"
+            notifyOverride: NotificationSettings.normalize(todo.notifyOverride, TodoStore.notifyConfig)
         };
     },
 
@@ -352,7 +355,7 @@ const TaskSchedule = {
         const right = this.getTaskSettings(b);
         return this.matchesWeeklyTodo(left, right) &&
             left.isCarryOver === right.isCarryOver &&
-            left.notifyOverride === right.notifyOverride;
+            NotificationSettings.equal(left.notifyOverride, right.notifyOverride, TodoStore.notifyConfig);
     },
 
     // 保存時点で当日に適用されている元スケジュールを、出自IDから取得する。
@@ -417,7 +420,7 @@ const TaskFactory = {
             hasTime: params.hasTime !== undefined ? params.hasTime : true,
             taskType: params.taskType || "duration",
             isCarryOver: !!params.isCarryOver,
-            notifyOverride: params.notifyOverride || "default",
+            notifyOverride: NotificationSettings.normalize(params.notifyOverride, TodoStore.notifyConfig),
 
             isCompleted: !!params.isCompleted,
             isFullCompleted: !!params.isFullCompleted,
@@ -565,6 +568,34 @@ const TodoStore = {
             if (normalizeTemplates(this.data[i])) weeklyChanged = true;
         }
         if (weeklyChanged) this.saveWeekly(this.data);
+    },
+
+    // 旧個別通知設定を全ての保存先で正規化する。予定日・ID・履歴は変更しない。
+    migrateNotificationSettings() {
+        const normalize = todo => {
+            const value = NotificationSettings.normalize(todo.notifyOverride, this.notifyConfig);
+            return JSON.stringify(todo.notifyOverride) === JSON.stringify(value)
+                ? todo : { ...todo, notifyOverride: value };
+        };
+        const migrateList = todos => {
+            const next = todos.map(normalize);
+            return next.some((todo, i) => todo !== todos[i]) ? next : todos;
+        };
+        const current = this.currentData;
+        const todos = migrateList(current.todos);
+        const history = Array.isArray(current.weeklyDayCopyHistory) ? current.weeklyDayCopyHistory : [];
+        const nextHistory = history.map(entry => {
+            if (!entry?.source) return entry;
+            const source = normalize(entry.source);
+            return source === entry.source ? entry : { ...entry, source };
+        });
+        if (todos !== current.todos || nextHistory.some((entry, i) => entry !== history[i])) {
+            this.saveCurrent({ ...current, todos, weeklyDayCopyHistory: nextHistory });
+        }
+        const daily = migrateList(this.dailyData);
+        if (daily !== this.dailyData) this.saveDaily(daily);
+        const weekly = Object.fromEntries(Object.entries(this.data).map(([day, list]) => [day, migrateList(list)]));
+        if (Object.keys(weekly).some(day => weekly[day] !== this.data[day])) this.saveWeekly(weekly);
     },
 
     // 日間スケジュール（ルーチンタスク自体）の保存

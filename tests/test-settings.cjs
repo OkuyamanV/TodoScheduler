@@ -179,3 +179,29 @@ test('unsaved toast toggle dirty; cancel restores previous value and has no runt
 test('save via confirmation applies toggle before update; reopen uses saved preference',()=>{let h=setup();h.get('notify-toast-toggle').checked=false;h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();assert.deepEqual(h.toastChanges,[[true,false]]);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,false);assert.equal(h.updates.length,1);h.run('NotifySettingsModal.open()');assert.equal(h.get('notify-toast-toggle').checked,false);assert.equal(h.dirty(),false);h.get('notify-toast-toggle').checked=true;h.get('notify-save-btn').click();assert.deepEqual(h.toastChanges,[[true,false],[false,true]])});
 test('toast switch is in notification section and has accessible label; existing switches intact',()=>{const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');const section=html.slice(html.indexOf('id="settings-section-notification-panel"'),html.indexOf('id="settings-section-taskCompletion-toggle"'));assert.match(section,/id="notify-toast-toggle" aria-labelledby="notify-toast-label"/);assert.match(section,/id="notify-toast-label">アプリ画面内に通知を表示/);assert.match(section,/id="notify-start-toggle"/);assert.match(section,/id="notify-end-toggle"/)});
 console.log(count+' settings test groups passed');
+
+test('legacy none migrates to sound disabled with valid retained sound option',()=>{
+ const h=setup(undefined,undefined,{notifyConfig:{startSound:'none',endSound:'piano3',startNotify:false}});
+ const saved=JSON.parse(h.entries.notifyConfig);
+ assert.equal(saved.startSoundEnabled,false);assert.equal(saved.startSound,'game1');assert.equal(saved.startInApp,true);
+ assert.equal(saved.endSound,'piano3');assert.equal(saved.endSoundEnabled,true);
+ assert.ok(!h.get('notify-start-sound').innerHTML.includes('value="none"'));
+ assert.equal(h.get('notify-start-details').classList.contains('hidden'),true);
+});
+test('each global event expands, warns for no methods and retains disabled values through save and reopen',()=>{
+ const h=setup();for(const event of ['start','end']){
+  const get=s=>h.get('notify-'+event+'-'+s), change=(s,v)=>{get(s).checked=v;get(s).dispatchEvent({type:'change'})};
+  assert.equal(get('details').classList.contains('hidden'),false);
+  get('sound').value='piano3';change('sound-enabled',false);assert.equal(get('sound').disabled,true);
+  assert.equal(h.get('btn-preview-'+event).disabled,true);
+  change('in-app',false);assert.equal(get('empty').classList.contains('hidden'),false);
+  change('toggle',false);assert.equal(get('details').classList.contains('hidden'),true);
+  change('toggle',true);assert.equal(get('sound').value,'piano3');assert.equal(get('sound-enabled').checked,false);
+ }
+ assert.equal(h.dirty(),true);h.get('notify-save-btn').click();h.run('NotifySettingsModal.open()');
+ for(const event of ['start','end']){
+  const saved=JSON.parse(h.entries.notifyConfig);
+  assert.equal(saved[event+'Sound'],'piano3');assert.equal(saved[event+'SoundEnabled'],false);assert.equal(saved[event+'InApp'],false);
+  assert.equal(h.get('notify-'+event+'-empty').classList.contains('hidden'),false);
+ }
+});

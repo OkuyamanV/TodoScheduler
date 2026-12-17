@@ -188,13 +188,61 @@
 
                 <div class="input-group" id="notify-override-group">
                     <label>個別通知設定</label>
-                    <select id="input-notify-override">
-                        <option value="default">デフォルト</option>
-                        <option value="all">全て通知</option>
-                        <option value="start">開始時のみ通知</option>
-                        <option value="end">終了時のみ通知</option>
-                        <option value="none">通知なし</option>
-                    </select>
+                    <div class="setting-switch-row">
+                        <span class="setting-item-label" id="todo-notify-default-label">デフォルト設定を使用</span>
+                        <label class="toggle-switch">
+                            <input type="checkbox" id="todo-notify-default" aria-labelledby="todo-notify-default-label">
+                            <span class="toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div id="todo-notify-details" class="hidden">
+                        <div id="todo-notify-start-group" class="notification-event">
+                            <h4>タスク開始時の通知</h4>
+                            <div class="notification-method-row notification-inherit-row">
+                                <span>通知方法</span>
+                                <label class="notification-inherit-control">
+                                    <span>デフォルト</span>
+                                    <span class="toggle-switch">
+                                        <input type="checkbox" role="switch" id="todo-notify-start-inherit" aria-label="開始時の通知方法をデフォルトにする">
+                                        <span class="toggle-slider"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="notification-method-row notification-method-options" role="group" aria-label="開始時の通知方法">
+                                <label class="notification-checkbox"><input type="checkbox" id="todo-notify-start-in-app"> アプリ内</label>
+                                <label class="notification-checkbox"><input type="checkbox" id="todo-notify-start-sound-enabled"> サウンド</label>
+                            </div>
+                            <p id="todo-notify-start-empty" class="notification-note hidden">通知なし</p>
+                            <div class="notification-sound-row">
+                                <label for="todo-notify-start-sound">通知音</label>
+                                <select id="todo-notify-start-sound" aria-label="開始時の通知音"></select>
+                                <button type="button" id="todo-preview-start" class="secondary-btn notification-preview" aria-label="開始時の通知音を試聴">▶ 試聴</button>
+                            </div>
+                        </div>
+                        <div id="todo-notify-end-group" class="notification-event">
+                            <h4>タスク終了時の通知</h4>
+                            <div class="notification-method-row notification-inherit-row">
+                                <span>通知方法</span>
+                                <label class="notification-inherit-control">
+                                    <span>デフォルト</span>
+                                    <span class="toggle-switch">
+                                        <input type="checkbox" role="switch" id="todo-notify-end-inherit" aria-label="終了時の通知方法をデフォルトにする">
+                                        <span class="toggle-slider"></span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="notification-method-row notification-method-options" role="group" aria-label="終了時の通知方法">
+                                <label class="notification-checkbox"><input type="checkbox" id="todo-notify-end-in-app"> アプリ内</label>
+                                <label class="notification-checkbox"><input type="checkbox" id="todo-notify-end-sound-enabled"> サウンド</label>
+                            </div>
+                            <p id="todo-notify-end-empty" class="notification-note hidden">通知なし</p>
+                            <div class="notification-sound-row">
+                                <label for="todo-notify-end-sound">通知音</label>
+                                <select id="todo-notify-end-sound" aria-label="終了時の通知音"></select>
+                                <button type="button" id="todo-preview-end" class="secondary-btn notification-preview" aria-label="終了時の通知音を試聴">▶ 試聴</button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="input-group hidden" id="carry-over-group">
@@ -436,13 +484,22 @@
                                     <div class="setting-switch-row">
                                         <span class="setting-item-label">タスク開始時の通知</span>
                                         <label class="toggle-switch">
-                                            <input type="checkbox" id="notify-start-toggle">
+                                            <input type="checkbox" id="notify-start-toggle" aria-label="タスク開始時の通知">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                                        <select id="notify-start-sound" style="flex: 1;"></select>
-                                        <button id="btn-preview-start" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                    <div id="notify-start-details" class="notification-event hidden">
+                                        <div class="notification-method-row" role="group" aria-label="開始時の通知方法">
+                                            <span>通知方法</span>
+                                            <label class="notification-checkbox"><input type="checkbox" id="notify-start-in-app"> アプリ内</label>
+                                            <label class="notification-checkbox"><input type="checkbox" id="notify-start-sound-enabled"> サウンド</label>
+                                        </div>
+                                        <p id="notify-start-empty" class="notification-note notification-warning hidden">通知方法が選択されていません</p>
+                                        <div class="notification-sound-row">
+                                            <label for="notify-start-sound">通知音</label>
+                                            <select id="notify-start-sound" aria-label="開始時の通知音"></select>
+                                            <button type="button" id="btn-preview-start" class="secondary-btn notification-preview">▶ 試聴</button>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -450,13 +507,22 @@
                                     <div class="setting-switch-row">
                                         <span class="setting-item-label">タスク終了時の通知</span>
                                         <label class="toggle-switch">
-                                            <input type="checkbox" id="notify-end-toggle">
+                                            <input type="checkbox" id="notify-end-toggle" aria-label="タスク終了時の通知">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                                        <select id="notify-end-sound" style="flex: 1;"></select>
-                                        <button id="btn-preview-end" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                    <div id="notify-end-details" class="notification-event hidden">
+                                        <div class="notification-method-row" role="group" aria-label="終了時の通知方法">
+                                            <span>通知方法</span>
+                                            <label class="notification-checkbox"><input type="checkbox" id="notify-end-in-app"> アプリ内</label>
+                                            <label class="notification-checkbox"><input type="checkbox" id="notify-end-sound-enabled"> サウンド</label>
+                                        </div>
+                                        <p id="notify-end-empty" class="notification-note notification-warning hidden">通知方法が選択されていません</p>
+                                        <div class="notification-sound-row">
+                                            <label for="notify-end-sound">通知音</label>
+                                            <select id="notify-end-sound" aria-label="終了時の通知音"></select>
+                                            <button type="button" id="btn-preview-end" class="secondary-btn notification-preview">▶ 試聴</button>
+                                        </div>
                                     </div>
                                 </div>
 
