@@ -89,17 +89,19 @@ const DayCopyModal = {
                 // 【選択されている場合】
                 // 既存のものがなく、かつ自分自身（コピー元）でなければ新しくコピーを追加する
                 if (!existingTodo && i !== dIdx) {
-                    let restoredId = null;
+                    let restored = null;
                     if (i === currentDay) {
                         // 同日に曜日を戻す場合、保存した元IDで展開済み判定を引き継ぐ。
                         // 通常の新規作成・他曜日のコピーではこの記録を利用しない。
-                        restoredId = TaskSchedule.takeWeeklyDayCopyId(history, baseTodo, todayKey);
-                        if (restoredId) historyChanged = true;
+                        restored = TaskSchedule.takeWeeklyDayCopySource(history, baseTodo, todayKey);
+                        if (restored) historyChanged = true;
                     }
-                    const newId = restoredId || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
+                    const newId = restored?.id || "id-" + Date.now() + Math.random().toString(36).substr(2, 5);
                     // 新しい曜日のスキップ設定は個別。コピー元の期間を引き継がない。
                     const { skipPeriod, ...copy } = baseTodo;
-                    TodoStore.data[i].push({ ...copy, id: newId });
+                    const restoredPeriod = TaskSchedule.getSkipPeriod(restored);
+                    TodoStore.data[i].push({ ...copy, id: newId,
+                        ...(restoredPeriod ? { skipPeriod: { ...restoredPeriod } } : {}) });
                 }
             } else {
                 // 【選択されていない（チェックが外された）場合】
@@ -276,7 +278,8 @@ const ScheduleSkipModal = {
             App.updateView(now, { checkNotifications: false });
             if (this.refresh(now)) return;
         }
-        const result = TaskManager.saveSkipPeriod(this.ref, this.start.value, this.end.value, now);
+        const ref = this.ref;
+        const result = TaskManager.saveSkipPeriod(ref, this.start.value, this.end.value, now);
         if (result.error) {
             document.getElementById('skip-error').textContent = result.error;
             return;
@@ -284,8 +287,8 @@ const ScheduleSkipModal = {
         this.close();
         if (result.changed) {
             App.updateView(now);
-            const conflicts = TaskSchedule.getSkipConflictIds(this.ref, now);
-            if (conflicts.size) App.showSkipConflict(this.ref, conflicts, now);
+            const conflicts = TaskSchedule.getSkipConflictIds(ref, now);
+            if (conflicts.size) App.showSkipConflict(ref, conflicts, now);
         }
     }
 };

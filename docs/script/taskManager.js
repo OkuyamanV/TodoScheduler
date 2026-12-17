@@ -416,9 +416,9 @@ const TaskManager = {
             } else {
                 // 選択時点では存在しなかった曜日。編集後の全設定から新しいTodoを作る。
                 // ただし、同日の曜日再設定で残した完了記録は通常の曜日設定と同様に保護する。
-                const restoredId = day === currentDay
-                    ? TaskSchedule.takeWeeklyDayCopyId(history, original, todayKey) : null;
-                const added = TaskFactory.create({ ...settings, id: restoredId || undefined });
+                const restored = day === currentDay
+                    ? TaskSchedule.takeWeeklyDayCopySource(history, original, todayKey) : null;
+                const added = TaskFactory.create({ ...settings, id: restored?.id, skipPeriod: restored?.skipPeriod });
                 data[day].push(added);
             }
         }

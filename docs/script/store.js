@@ -376,7 +376,7 @@ const TaskSchedule = {
     },
 
     // 曜日設定と一括編集からの再追加で、当日分の保護された展開元IDを引き継ぐ。
-    takeWeeklyDayCopyId(history, baseTodo, todayKey) {
+    takeWeeklyDayCopySource(history, baseTodo, todayKey) {
         const index = history.findIndex(entry =>
             this.matchesWeeklyTodo(entry.source, baseTodo) &&
             TodoStore.currentData.todos.some(todo =>
@@ -387,7 +387,7 @@ const TaskSchedule = {
             )
         );
         if (index === -1) return null;
-        return history.splice(index, 1)[0].source.id;
+        return history.splice(index, 1)[0].source;
     },
 
     // 曜日設定で取り外した当日分の週間テンプレートの記録だけ取得する。

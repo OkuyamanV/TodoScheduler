@@ -1924,3 +1924,33 @@ test('canceling a skipped date override while still in period cannot generate or
     h.run('TaskManager.deleteFutureTodo("a");App.updateView()');assert.equal(h.records().length,0);
     setSkip(h,'','');h.run('App.updateView()');assert.equal(h.records().length,1);assert.equal(h.records()[0].isDateOverride,false);
 });
+test('restoring the exact same-day weekly ID preserves that weekday own skip period, not the copy source period',()=>{
+    const w=bothWeeks();w[6][0].skipPeriod={startDate:today,endDate:'2026-12-12'};
+    w[5][0].skipPeriod={startDate:next,endDate:'2026-12-15'};
+    const h=realDayCopy(setup({weeklyTodo:w,currentTodoList:dataOf([rec('done',today,{fromWeeklyId:'sat',isCompleted:true})]),notifyConfig:{startNotify:false,endNotify:false}}));
+    chooseDays(h,5,'fri',[5]);assert.deepEqual(weeklyIds(h,6),[]);
+    chooseDays(h,5,'fri',[5,6]);assert.deepEqual(weeklyIds(h,6),['sat']);
+    assert.deepEqual(JSON.parse(h.run('JSON.stringify(TodoStore.data[6][0].skipPeriod)')),{startDate:today,endDate:'2026-12-12'});
+    assert.deepEqual(h.records().map(t=>t.id),['done']);
+});
+test('actual skip modal save connects to update and conflict toast, reset restores the same reservation',()=>{
+    const h=realDayCopy(setup({dailyTodo:[template],currentTodoList:dataOf([reviewFixture('a',next)]),notifyConfig:{startNotify:false,endNotify:false}}));
+    h.run('ModalManager.isOpen=()=>false;ModalManager.open=()=>true;ScheduleSkipModal.open('+JSON.stringify(skipRef)+')');
+    h.get('skip-start-date').value=next;h.get('skip-end-date').value=next;h.get('skip-save').onclick();
+    assert.ok(conflictToast(h));assert.equal(h.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),true);
+    h.run('ScheduleSkipModal.open('+JSON.stringify(skipRef)+')');h.get('skip-reset').onclick();h.get('skip-save').onclick();
+    assert.equal(conflictToast(h),undefined);assert.ok(h.records().some(t=>t.id==='a'));assert.equal(h.run('TaskSchedule.isSkipSuppressed(TodoStore.currentData.todos.find(t=>t.id==="a"))'),false);
+});
+test('skip while active keeps completed and deleted records; a newly saved duration reservation is only auto-completed after unskip under existing rules',()=>{
+    const h=setup({dailyTodo:[skipTemplate(today,today)],currentTodoList:dataOf([
+        reviewFixture('duration',today,{start:'09:00',end:'10:00',taskType:'duration',isCarryOver:false}),
+        rec('done',today,{fromDailyId:'routine',isCompleted:true}),
+        rec('deleted',today,{fromDailyId:'routine',isDeleted:true})
+    ]),notifyConfig:{startNotify:true,endNotify:true}});
+    h.run('App.updateView()');assert.equal(h.records()[0].isCompleted,undefined);assert.equal(h.sounds.length,0);
+    setSkip(h,'','');h.run('App.updateView()');
+    assert.equal(h.records()[0].isCompleted,true);
+    assert.equal(h.records().find(t=>t.id==='done').isCompleted,true);
+    assert.equal(h.records().find(t=>t.id==='deleted').isDeleted,true);
+    assert.ok(h.nodes.some(n=>n.id==='toast-end-duration'));
+});
