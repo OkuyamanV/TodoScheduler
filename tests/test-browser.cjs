@@ -629,6 +629,114 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
    await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
   });
+  for(const width of [320,390,1024])await runCase('data management '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',acceptDownloads:true});
+   const page=await ctx.newPage();
+   page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.evaluate(()=>{
+     TodoStore.saveNotifyConfig({...TodoStore.notifyConfig,startNotify:false,endNotify:false,volume:.23});
+     const make=props=>TaskFactory.create({name:'テスト',start:'08:00',end:'18:00',taskType:'check',...props});
+     TodoStore.saveDaily([make({id:'routine',name:'日間ルーチン'})]);
+     TodoStore.saveCurrent({...TodoStore.currentData,todos:[
+       make({id:'local',name:'現在のタスク',isAdhoc:true,scheduledDate:'2026-12-14'}),
+       make({id:'done',name:'完了タスク',isAdhoc:true,scheduledDate:'2026-12-14',isCompleted:true,completedTime:'09:00'}),
+       make({id:'future',name:'未来の予定',isAdhoc:true,scheduledDate:'2026-12-15'})
+     ]});
+     localStorage.setItem('unrelated','keep');App.updateView();
+   });
+   const control=id=>page.locator('#'+id);
+   const settingsOpen=async()=>{
+     await control('notify-setup').click();
+     if(await control('settings-section-dataManagement-toggle').getAttribute('aria-expanded')!=='true')await control('settings-section-dataManagement-toggle').click();
+   };
+   const toast=control('toast-data-management-result');
+   const dismissToast=async()=>{if(await toast.isVisible()){await toast.click();await toast.waitFor({state:'detached'})}};
+   const storage=()=>page.evaluate(()=>JSON.stringify(DataManagement.capture()));
+   await settingsOpen();
+   const btns=await page.locator('.data-management-buttons > button').evaluateAll(els=>els.map(el=>({x:el.getBoundingClientRect().x,w:el.getBoundingClientRect().width})));
+   assert.equal(btns.length,4);assert.ok(btns.every(b=>b.x>=0&&b.x+b.w<=width+1&&Math.abs(b.w-btns[0].w)<=1));
+   // 未保存の設定から操作を開始させず、説明を出す。
+   await control('settings-section-taskManagement-toggle').click();
+   await page.locator('label:has(#skip-missed-tasks-toggle)').click();
+   await control('data-export-open').click();
+   assert.equal(await top(page),'notify-settings-modal');assert.equal(await control('data-management-settings-note').isVisible(),true);
+   await control('notify-cancel').click();await settingsOpen();
+   assert.equal(await control('data-management-settings-note').isVisible(),false);
+   const before=await storage();
+   await control('data-export-open').click();
+   assert.equal(await top(page),'data-management-modal');
+   assert.equal(await control('data-management-all').isChecked(),true);
+   assert.equal(await page.locator('#data-management-options input:checked').count(),6);
+   await control('data-management-all').uncheck();assert.equal(await control('data-management-action').isDisabled(),true);
+   await control('data-management-option-future').check();
+   const downloadPromise=page.waitForEvent('download');
+   await control('data-management-action').click();
+   const download=await downloadPromise;
+   assert.match(download.suggestedFilename(),/^TodoScheduler_.*\.json$/);
+   const backup=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+   assert.deepEqual(Object.keys(backup.data),['future']);assert.equal(backup.data.future[0].id,'future');
+   assert.equal(await storage(),before);assert.equal(await top(page),'notify-settings-modal');
+   await dismissToast();
+   await control('data-import-open').click();assert.equal(await control('data-management-action').isDisabled(),true);
+   assert.equal(await page.locator('#data-management-options input:disabled').count(),6);
+   await control('data-management-file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('bad')});
+   await page.waitForFunction(()=>document.getElementById('data-management-file-message').textContent==='JSONファイルとして読み込めませんでした。');
+   assert.equal(await control('data-management-action').isDisabled(),true);assert.equal(await storage(),before);
+   backup.data.future[0].id='imported';backup.data.future[0].name='取り込んだ未来の予定';
+   await control('data-management-file').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
+   await page.waitForFunction(()=>document.getElementById('data-management-file-message').textContent==='読み込み可能なファイルです。');
+   assert.equal(await control('data-management-option-future').isChecked(),true);
+   assert.equal(await page.locator('#data-management-options input:disabled').count(),5);
+   for(const id of ['data-management-title','data-management-file','data-management-all','data-management-action']){
+     const b=await control(id).boundingBox();assert.ok(b&&b.x>=0&&b.x+b.width<=width+1,id+' overflow');
+   }
+   await control('data-management-action').click();
+   assert.equal(await top(page),'data-management-confirm-modal');assert.equal(await storage(),before);
+   assert.deepEqual(await control('data-management-confirm-items').locator('li').allTextContents(),['未来のTodo']);
+   await control('data-management-confirm-cancel').click();assert.equal(await top(page),'data-management-modal');
+   assert.equal(await control('data-management-option-future').isChecked(),true);
+   await control('data-management-action').click();await control('data-management-confirm-action').click();
+   assert.equal(await top(page),null);
+   assert.equal(await page.locator('#future-list').getByText('取り込んだ未来の予定').count(),1);
+   assert.equal(await page.locator('#current-list').getByText('現在のタスク').count(),1);
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>t.id==='done')),true);
+   assert.equal(await page.evaluate(()=>TodoStore.notifyConfig.volume),.23);
+   await dismissToast();await settingsOpen();await control('data-delete-open').click();
+   assert.equal(await page.locator('#data-management-options input:checked').count(),0);assert.equal(await page.locator('#data-management-options input').count(),5);
+   assert.equal(await control('data-management-action').isDisabled(),true);
+   await control('data-management-option-current').check();await control('data-management-action').click();
+   assert.equal(await top(page),'data-management-confirm-modal');
+   assert.equal(await control('data-management-confirm-title').textContent(),'データ削除の確認');
+   assert.equal(await control('data-management-confirm-title').evaluate(el=>getComputedStyle(el).color),
+       await page.locator('#delete-modal h3').evaluate(el=>getComputedStyle(el).color));
+   await page.keyboard.press('Escape');assert.equal(await top(page),'data-management-modal');
+   assert.equal(await control('data-management-option-current').isChecked(),true);
+   await control('data-management-action').click();await control('data-management-confirm-action').click();
+   assert.equal(await top(page),null);await page.evaluate(()=>App.updateView());
+   assert.equal(await page.locator('#current-list .todo-item').count(),0);
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>t.fromDailyId==='routine'&&t.isDeleted)),true);
+   assert.equal(await page.locator('#future-list').getByText('取り込んだ未来の予定').count(),1);
+   await dismissToast();await settingsOpen();await control('data-reset-open').click();
+   assert.equal(await control('data-management-confirm-title').textContent(),'データリセットの確認');
+   assert.equal(await control('data-management-confirm-title').evaluate(el=>getComputedStyle(el).color),
+       await page.locator('#delete-modal h3').evaluate(el=>getComputedStyle(el).color));
+   await control('data-management-confirm-cancel').click();assert.equal(await top(page),'notify-settings-modal');
+   await control('data-reset-open').click();
+   await control('data-management-confirm-action').click();
+   assert.equal(await top(page),null);
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),0);
+   assert.equal(await page.evaluate(()=>TodoStore.dailyData.length),0);
+   assert.equal(await page.evaluate(()=>TodoStore.notifyConfig.volume),.5);
+   assert.equal(await page.evaluate(()=>localStorage.getItem('unrelated')),'keep');
+   await page.reload({waitUntil:'domcontentloaded'});
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),0);
+   await control('notify-setup').click();
+   assert.equal(await control('settings-section-dataManagement-toggle').getAttribute('aria-expanded'),'false');
+   await ctx.close();console.log('PASS data management '+width+'px: buttons, export, file validation, partial import, confirmations, delete, reset and reload');
+  });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");
  }finally{await browser.close();server.close()}

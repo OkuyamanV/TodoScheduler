@@ -867,3 +867,65 @@ select {
 .notification-note { margin: 0; font-size: .85rem; color: #5f6368; }
 .notification-warning { color: #b06000; }
 .toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid #1a73e8; outline-offset: 2px; }
+
+/* データ管理：他の設定と同じ折り畳み・モーダル基盤で操作する。 */
+.data-management-buttons {
+    display: grid;
+    gap: 8px;
+}
+.data-management-buttons button {
+    width: 100%;
+    min-height: 42px;
+    box-sizing: border-box;
+}
+.data-danger { color: var(--danger-color); }
+.data-management-buttons .data-danger { border-color: var(--danger-color); }
+.data-management-buttons p.data-danger { border: none; }
+.data-danger-action { background: var(--danger-color); }
+.data-management-options {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 12px 0;
+}
+.data-management-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    cursor: pointer;
+}
+.data-management-option input {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--primary-color);
+}
+.data-management-option:has(input:disabled) { color: #777; cursor: default; }
+.data-management-all {
+    border-bottom: 1px solid #dadce0;
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+}
+.data-management-file {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 16px;
+}
+.data-management-file input { max-width: 100%; min-width: 0; }
+.data-management-message {
+    font-size: .85rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    margin: 8px 0 0;
+}
+#data-management-confirm-items {
+    background: #f1f3f4;
+    padding: 10px 10px 10px 30px;
+    border-radius: 6px;
+    margin: 12px 0;
+    line-height: 1.7;
+}
+#data-management-confirm-items:empty { display: none; }
+#data-management-action:disabled { opacity: .5; cursor: default; }
