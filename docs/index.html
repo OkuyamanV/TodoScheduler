@@ -617,11 +617,82 @@
                         </div>
                     </div>
                 </section>
+
+                <section class="settings-section">
+                    <h4 class="settings-section-heading">
+                        <button type="button" class="settings-section-toggle" data-section-id="dataManagement" id="settings-section-dataManagement-toggle" aria-expanded="false" aria-controls="settings-section-dataManagement-panel">
+                            <span class="settings-section-label">
+                                <span class="settings-section-title">データ管理</span>
+                                <span class="settings-section-description">バックアップ・復元・削除・初期化</span>
+                            </span>
+                            <svg class="settings-section-chevron" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                                <path d="M3.5 6 8 10.5 12.5 6"></path>
+                            </svg>
+                        </button>
+                    </h4>
+                    <div class="settings-section-panel" id="settings-section-dataManagement-panel" inert>
+                        <div class="settings-section-clip">
+                            <div class="settings-section-content data-management-buttons">
+                                <button type="button" id="data-export-open" class="secondary-btn" onclick="DataManagementModal.open('export')">エクスポート</button>
+                                <button type="button" id="data-import-open" class="secondary-btn" onclick="DataManagementModal.open('import')">インポート</button>
+                                <button type="button" id="data-delete-open" class="secondary-btn data-danger" onclick="DataManagementModal.open('delete')">データ削除</button>
+                                <button type="button" id="data-reset-open" class="secondary-btn data-danger" onclick="DataManagementModal.open('reset')">データリセット</button>
+                                <p id="data-management-settings-note" class="data-management-message data-danger hidden" role="status">未保存の設定があります。先に保存またはキャンセルしてください。</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
             </div>
 
             <div class="modal-actions">
                 <button id="notify-cancel" class="secondary-btn">キャンセル</button>
                 <button id="notify-save-btn" class="primary-btn">保存する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- エクスポート・インポート・データ削除の共通選択フォーム -->
+    <div id="data-management-modal" class="modal-overlay" aria-labelledby="data-management-title">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="data-management-title"></h3>
+            </div>
+            <div class="modal-body">
+                <div id="data-management-file-group" class="data-management-file hidden">
+                    <label for="data-management-file">バックアップファイル</label>
+                    <input type="file" id="data-management-file" accept=".json,application/json">
+                    <p id="data-management-file-message" class="data-management-message" role="status"></p>
+                </div>
+                <p id="data-management-prompt"></p>
+                <fieldset class="data-management-options" aria-labelledby="data-management-prompt">
+                    <label class="data-management-option data-management-all"><input type="checkbox" id="data-management-all"> すべて選択</label>
+                    <div id="data-management-options"></div>
+                </fieldset>
+                <p id="data-management-note" class="data-management-message"></p>
+                <p id="data-management-error" class="data-danger data-management-message hidden" role="alert"></p>
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="data-management-cancel" class="secondary-btn">キャンセル</button>
+                <button type="button" id="data-management-action" class="primary-btn" disabled></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- データの上書き・削除・初期化の確認 -->
+    <div id="data-management-confirm-modal" class="modal-overlay" aria-labelledby="data-management-confirm-title">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3 id="data-management-confirm-title"></h3>
+            </div>
+            <div class="modal-body">
+                <p id="data-management-confirm-question"></p>
+                <ul id="data-management-confirm-items"></ul>
+                <p id="data-management-confirm-note" class="data-management-message"></p>
+                <p id="data-management-confirm-error" class="data-danger data-management-message hidden" role="alert"></p>
+            </div>
+            <div class="modal-actions">
+                <button type="button" id="data-management-confirm-cancel" class="secondary-btn">キャンセル</button>
+                <button type="button" id="data-management-confirm-action" class="primary-btn"></button>
             </div>
         </div>
     </div>
@@ -662,6 +733,8 @@
     <script src="script/todoModal.js"></script>
     <script src="script/dialogs.js"></script>
     <script src="script/settingsModal.js"></script>
+    <script src="script/dataManagement.js"></script>
+    <script src="script/dataManagementModal.js"></script>
 
     <script src="script/taskManager.js"></script>
     <script src="script/main.js"></script>

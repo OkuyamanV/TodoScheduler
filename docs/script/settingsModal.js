@@ -319,6 +319,7 @@ const NotifySettingsModal = {
     // --------------------------------------------------------
     open() {
         this.cancelVolumeGesture();
+        document.getElementById('data-management-settings-note')?.classList.toggle('hidden', true);
         // TodoStoreから現在の設定データを読み込む
         const config = TodoStore.notifyConfig;
 
