@@ -8,7 +8,7 @@ const DataManagement = {
         daily: '日間スケジュール設定', weekly: '週間スケジュール設定', settings: 'アプリ設定'
     }),
     todoKeys: ['current', 'completed', 'future'],
-    storageKeys: ['currentTodoList', 'dailyTodo', 'dailyActiveDays', 'weeklyTodo', 'taskConfig', 'notifyConfig', 'settingsSectionStates'],
+    storageKeys: TODO_STORAGE_KEYS,
 
     clone(value) { return JSON.parse(JSON.stringify(value)); },
     emptyWeek() { return Object.fromEntries(Array.from({ length: 7 }, (_, i) => [i, []])); },
@@ -39,10 +39,30 @@ const DataManagement = {
         TodoStore.taskConfig = state.settings.taskConfig;
         TodoStore.notifyConfig = state.settings.notifyConfig;
     },
+    initialTodoNames(width) {
+        // 文言専用の境界。描画・CSSのブレークポイントは変更しない。
+        if (width < 390) return [
+            '未来の予定を追加', '日間予定を設定', '週間予定を設定',
+            '︙で編集・削除', '完了済みを確認', '通知音を設定'
+        ];
+        if (width <= 600) return [
+            '未来の予定を追加', '日間スケジュールを設定', '週間スケジュールを設定',
+            '︙からTodoを編集・削除', '完了済みタスクを確認', '設定画面で通知音を設定'
+        ];
+        return [
+            '未来の予定を追加', '日間スケジュールを設定', '週間スケジュールを設定',
+            '︙からTodoを編集・削除', '現在のTodoを切り替えて完了済みタスクを確認', '設定画面で通知音を設定'
+        ];
+    },
     initialState(now) {
-        // 初期データセット追加時はここを初回起動と共用する。
+        // 初回起動とリセットで共用。生成後は通常の単発Todoとして扱う。
+        const scheduledDate = TaskDate.toKey(now);
+        const todos = this.initialTodoNames(window.innerWidth).map(name => TaskFactory.create({
+            name, scheduledDate, start: '00:00', end: '23:59', hasTime: false,
+            taskType: 'check', isCarryOver: true, isAdhoc: true, notifyOverride: 'none'
+        }));
         return {
-            currentData: { date: now.toDateString(), todos: [], lastTaskExpansionAt: now.getTime(), weeklyDayCopyHistory: [] },
+            currentData: { date: now.toDateString(), todos, lastTaskExpansionAt: now.getTime(), weeklyDayCopyHistory: [] },
             daily: [], activeDays: [0, 1, 2, 3, 4, 5, 6], weekly: this.emptyWeek(),
             settings: { taskConfig: TaskConfig.normalize(), notifyConfig: { ...SoundSettings.defaults }, sectionStates: {} }
         };
