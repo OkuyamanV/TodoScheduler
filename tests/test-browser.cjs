@@ -977,14 +977,15 @@ const server=http.createServer((req,res)=>{
    await fullPreview.click();await control('notify-save-btn').click();assert.equal(await top(page),null);assert.deepEqual(await particles(),[]);
    assert.equal((await readConfig()).completeEffectType,'confetti');assert.equal((await readConfig()).fullCompleteEffectType,'powa');
    await page.reload({waitUntil:'domcontentloaded'});
-   await page.locator('#current-list .complete-btn').click();
+   await page.locator('#current-list .check-btn').click({timeout:5000});
    assert.ok((await particles()).length>0);assert.ok((await particles()).every(p=>!p.preview&&p.type==='confetti'));
    await settingsOpen();assert.equal(await normal.inputValue(),'confetti');assert.equal(await full.inputValue(),'powa');
    await fullPreview.click();assert.ok((await particles()).some(p=>p.preview&&p.type==='powa'));assert.ok((await particles()).some(p=>!p.preview&&p.type==='confetti'));
    await page.keyboard.press('Escape');assert.equal(await top(page),null);
    assert.ok((await particles()).every(p=>!p.preview));assert.ok((await particles()).some(p=>p.type==='confetti'));
    await chooseHeader(page,'current-view-mode','completed');
-   await page.locator('#current-list .complete-btn').click();assert.equal(await top(page),'full-complete-modal');
+   await page.locator('#current-list .menu-dots').click({timeout:5000});
+   await page.locator('#menu-completed-effect-task .complete-btn').click({timeout:5000});assert.equal(await top(page),'full-complete-modal');
    await control('full-complete-confirm').click();
    assert.ok((await particles()).some(p=>!p.preview&&p.type==='powa'));
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='effect-task').isFullCompleted),true);
