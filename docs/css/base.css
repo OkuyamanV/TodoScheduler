@@ -50,7 +50,8 @@ header {
 }
 
 .logo {
-    font-size: 1.1rem;
+    font-size: 1.8rem;
+    letter-spacing: 1px;
     font-weight: bold;
     color: var(--primary-color);
     white-space: nowrap; /* ロゴの途中の改行を完全防止 */
@@ -131,33 +132,24 @@ h2 {
         flex-shrink: 0;
     }
 
-/* ★移行統合：「現在のTodo」の未完了/完了切り替えUIスタイル */
-#current-view-mode {
-    margin-left: auto;
-    margin-right: 15px;
-    padding: 6px 10px;
-    border-radius: 4px;
-    border: 1px solid #dadce0;
-    font-size: 0.9rem;
-    cursor: pointer;
-    color: #202124;
-    background-color: #fff;
-    font-family: inherit;
-    width: 100%;
-    max-width: 160px;
-    min-width: 95px;
-    flex: 1;
-    box-sizing: border-box;
+/* セクション見出し専用の共通選択UI。selectは値・選択肢の唯一の保持元。 */
+.header-choice {
+    flex-shrink: 0;
+    min-width: 0;
 }
 
-/* ネイティブselectの操作・選択状態は維持し、閉じている時の表示のみ固定する。 */
-.sort-control {
-    position: relative;
+.view-control {
+    margin-left: auto;
+    width: 160px;
+}
+
+.header-choice-trigger {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    justify-content: space-between;
+    gap: 6px;
     box-sizing: border-box;
+    width: 100%;
     padding: 6px 10px;
     border: 1px solid #dadce0;
     border-radius: 4px;
@@ -169,11 +161,15 @@ h2 {
     cursor: pointer;
 }
 
-.sort-control-display {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    pointer-events: none;
+.header-choice-trigger:focus-visible,
+.header-choice-menu button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
+}
+
+.header-choice select[hidden],
+.header-choice-menu[hidden] {
+    display: none;
 }
 
 .sort-icon {
@@ -181,19 +177,68 @@ h2 {
     line-height: 1;
 }
 
-.sort-select {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    cursor: pointer;
-    opacity: 0;
+.choice-chevron {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 auto;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: translateY(-2px) rotate(45deg);
 }
 
-.sort-control:focus-within {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 1px;
+.header-choice-menu {
+    position: fixed;
+    z-index: 900;
+    box-sizing: border-box;
+    width: max-content;
+    min-width: 126px;
+    max-width: calc(100vw - 16px);
+    overflow: auto;
+    padding: 3px;
+    border: 1px solid #dadce0;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
+}
+
+.header-choice-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: 3px;
+    color: #202124;
+    background: transparent;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: left;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.header-choice-menu button:hover,
+.header-choice-menu button:focus-visible {
+    background: #f1f3f4;
+}
+
+.header-choice-menu button[aria-checked="true"] {
+    color: var(--primary-color);
+    font-weight: bold;
+}
+
+.header-choice-check {
+    width: 1em;
+    flex: 0 0 auto;
+    text-align: center;
+    visibility: hidden;
+}
+
+.header-choice-menu button[aria-checked="true"] .header-choice-check {
+    visibility: visible;
 }
 
 /* ============================
@@ -242,11 +287,11 @@ h2 {
 
     .logo {
         min-width: 0;
-        max-width: calc(100vw - 150px);
+        flex: 0 1 auto;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: clamp(1.25rem, 7vw, 1.8rem) !important;
+        font-size: clamp(1.05rem, calc(10vw - 0.7rem), 1.8rem);
     }
 
     .header-controls {
@@ -291,14 +336,6 @@ h2 {
             font-size: clamp(1.35rem, 7vw, 1.8rem);
             line-height: 1.25;
         }
-
-    #current-view-mode {
-        width: 100% !important;
-        max-width: none !important;
-        min-width: 0 !important;
-        margin: 0 !important;
-        flex: none !important;
-    }
 
     .todo-action {
         justify-content: flex-start;
@@ -355,7 +392,7 @@ h2 {
        セクション名　[進行中のタスク ▼]　[⇅ 並び替え]
     */
     #section-current .section-header {
-        grid-template-columns: minmax(0, auto) minmax(118px, 1fr) auto !important;
+        grid-template-columns: minmax(0, 1fr) max-content auto !important;
         grid-template-areas:
             "title select controls" !important;
     }
@@ -368,64 +405,56 @@ h2 {
         white-space: nowrap !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
-        font-size: clamp(1.25rem, 5.6vw, 1.7rem) !important;
+        font-size: clamp(1.08rem, 4.8vw, 1.7rem) !important;
         line-height: 1.2 !important;
     }
 
-    /*
-       現在のTodo / 完了したTodo 切り替えSelect
-       余った中央エリアの中で右寄せする
-    */
-    #section-current #current-view-mode {
-        grid-area: select !important;
-        justify-self: end !important;
-        align-self: center !important;
-        width: min(100%, 150px) !important;
-        max-width: 150px !important;
-        min-width: 118px !important;
-        margin: 0 !important;
-        flex: none !important;
-        font-size: 0.82rem !important;
-        padding: 6px 8px !important;
-        box-sizing: border-box !important;
+    .section-header .view-control {
+        grid-area: select;
+        justify-self: end;
+        width: auto;
+        margin: 0;
     }
 
     .section-header .sort-control {
         grid-area: controls;
         justify-self: end;
         align-self: center;
-        font-size: 0.82rem;
-        padding: 6px 8px;
+    }
+
+    .header-choice-trigger {
+        font-size: clamp(0.74rem, calc(2vw + 0.29rem), 0.82rem);
+        padding: 5px 6px;
+        min-height: 32px;
     }
 }
 
-/* かなり狭い幅での保険 */
+/* 360px以下：各セクション共通で並び替えをアイコンだけにする。 */
 @media (max-width: 360px) {
-    .section-header {
-        gap: 0 6px !important;
+    .logo {
+        letter-spacing: 0.5px;
     }
 
-    #section-current .section-header {
-        grid-template-columns: minmax(0, auto) minmax(104px, 1fr) auto !important;
+    .section-header {
+        gap: 0 6px !important;
     }
 
     .section-header h2 {
         font-size: 1.08rem !important;
     }
 
-    #section-current #current-view-mode {
-        min-width: 104px !important;
-        max-width: 136px !important;
-        font-size: 0.74rem !important;
-        padding: 5px 5px !important;
-    }
-
-    .section-header .sort-control {
+    .header-choice-trigger {
         font-size: 0.74rem;
-        padding: 5px 4px;
+        padding: 5px 6px;
     }
 
-    .sort-control-display {
-        gap: 2px;
+    .sort-control .header-choice-trigger {
+        justify-content: center;
+        min-width: 32px;
+        min-height: 32px;
+    }
+
+    .sort-control .header-choice-label {
+        display: none;
     }
 }
