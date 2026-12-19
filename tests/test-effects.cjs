@@ -6,7 +6,7 @@ function setup(width=390,height=760){
     const makeNode=()=>({children:[],style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},
         appendChild(node){this.children.push(node);node.parent=this},
         remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)}});
-    const ctx=vm.createContext({document:{body,createElement:makeNode},window:{innerWidth:width,innerHeight:height},
+    const ctx=vm.createContext({document:{body,createElement:makeNode,createElementNS:(namespaceURI,tagName)=>({...makeNode(),namespaceURI,tagName})},window:{innerWidth:width,innerHeight:height},
         requestAnimationFrame:fn=>frames.push(fn)});
     const run=s=>vm.runInContext(s,ctx);
     for(const name of ['effectDefinitions.js','effectManager.js'])run(fs.readFileSync(path.join(__dirname,'../docs/script',name),'utf8'));
@@ -121,5 +121,78 @@ test('sparkle: preview replacement removes waiting particles without affecting n
     assert.equal(m.particles.filter(p=>p.preview).length,15);
     m.playPreview('confetti');assert.equal(m.particles.filter(p=>p.preview).length,40);
     m.stopPreview();assert.equal(m.particles.length,15);
+    assert.ok(regular.every(p=>m.particles.includes(p)&&m.container.children.includes(p.el)));
+});
+test('petal: responsive counts, SVG shape, colors, size, delayed starts and diagonal destinations',()=>{
+    const ns='http://www.w3.org/2000/svg';
+    for(const [width,count] of [[320,20],[390,20],[500,20],[1024,27],[1440,33],[2000,40]]){
+        const {manager:m,frames}=setup(width);m.play('petal');
+        assert.equal(m.particles.length,count);assert.equal(frames.length,1);
+        for(const [i,p] of m.particles.entries()){
+            assert.equal(p.type,'petal');assert.equal(p.preview,false);
+            assert.equal(p.el.namespaceURI,ns);assert.equal(p.el.tagName,'svg');assert.equal(p.el.children.length,1);
+            assert.equal(p.el.children[0].namespaceURI,ns);assert.equal(p.el.children[0].tagName,'path');
+            assert.match(p.el.children[0].attrs.d,/^M0 45 C.*0 -25 C.*Z$/);
+            assert.equal(p.el.children[0].attrs.fill,`rgb(${m.themeColorRGB})`);
+            const size=parseFloat(p.el.style.width),w=width-size,h=760-size;
+            assert.ok(size>=16&&size<=32);assert.equal(p.el.style.height,p.el.style.width);
+            assert.ok(p.startX>=w*.55&&p.startX<=w&&p.startY>=0&&p.startY<=h*.22);
+            assert.ok(p.endX>=w*.02&&p.endX<=w*.36+1e-8&&p.endY>=h*.78&&p.endY<=h);
+            assert.ok(p.endX<p.startX&&p.endY>p.startY);
+            assert.equal(p.x,p.startX);assert.equal(p.y,p.startY);assert.equal(p.el.style.opacity,0);
+            assert.ok(i<Math.ceil(count/5)?p.age>=-6&&p.age<=0:p.age>=-48&&p.age<=-6);
+            assert.ok(p.lifespan+p.fadeFrames>=180&&p.lifespan+p.fadeFrames<=252);
+            assert.equal(p.fadeFrames,30);
+            assert.ok(p.baseOpacity>=.75&&p.baseOpacity<=1);
+            assert.ok(Math.abs(p.rotationSpeed)>=.3&&Math.abs(p.rotationSpeed)<=.8);
+        }
+    }
+});
+test('petal: delayed particles stay at their origin, follow diagonal trajectory with sway and rotate/flip',()=>{
+    const {manager:m}=setup();m.play('petal');const p=m.particles[0];
+    const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
+    p.age=-10;m.update(4);assert.equal(p.age,-6);assert.equal(p.x,p.startX);assert.equal(p.y,p.startY);assert.equal(p.el.style.opacity,0);
+    p.age=4;m.update(0);close(p.el.style.opacity,p.baseOpacity/2);
+    const duration=p.lifespan+p.fadeFrames;
+    p.age=duration/2;p.phase=Math.PI/2-p.age*p.swaySpeed;m.update(0);
+    close(p.x,(p.startX+p.endX)/2+p.swayAmplitude);
+    close(p.y,(p.startY+p.endY)/2);assert.ok(p.x<p.startX&&p.y>p.startY);
+    p.phase=-Math.PI/2-p.age*p.swaySpeed;m.update(0);
+    close(p.x,(p.startX+p.endX)/2-p.swayAmplitude);
+    close(p.y,(p.startY+p.endY)/2);
+    p.phase=Math.PI/2-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ rotate\([^)]*\) scaleX\(1\)$/);
+    close(p.rotation,p.startRotation+p.age*p.rotationSpeed+15);
+    p.phase=-Math.PI/2-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ scaleX\(0\.25\)$/);
+    close(p.rotation,p.startRotation+p.age*p.rotationSpeed-15);
+    p.age=p.lifespan+p.fadeFrames/2;m.update(0);close(p.el.style.opacity,p.baseOpacity/2);
+    p.age=duration;m.update(0);close(p.x,p.endX);close(p.y,p.endY);close(p.el.style.opacity,0);
+    m.update(1);assert.ok(!m.particles.includes(p));assert.ok(!m.container.children.includes(p.el));
+});
+test('petal: analytical path is frame-rate independent and all particles are cleared within their lifetime',()=>{
+    let expected;
+    for(const fps of [30,60,120]){
+        const {manager:m,frames}=setup(2000);m.play('petal');
+        const p=m.particles[0];
+        Object.assign(p,{age:0,lifespan:222,startX:1500,startY:30,endX:180,endY:700,phase:0.5,
+          swayAmplitude:18,swaySpeed:.07,flutterSpeed:.06,startRotation:10,rotationSpeed:.5,baseOpacity:.9});
+        for(let i=0;i<fps;i++)m.update(60/fps);
+        const actual=[p.x,p.y,p.rotation,Number(p.el.style.opacity)];
+        if(expected)for(const [i,value] of actual.entries())assert.ok(Math.abs(value-expected[i])<1e-8);
+        else expected=actual;
+        p.age=-48; // 最長の出現待ち・表示時間を保証して検証。
+        const delta=1000/fps;
+        for(let t=0;t<=5100&&frames.length;t+=delta){assert.equal(frames.length,1);frames.shift()(t)}
+        assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);assert.equal(m.animating,false);assert.equal(frames.length,0);
+    }
+});
+test('petal: repeat preview and cancellation remove only preview particles including those waiting to appear',()=>{
+    const {manager:m}=setup();m.play('sparkle');m.play('petal');const regular=[...m.particles];
+    m.playPreview('petal');const first=m.particles.filter(p=>p.preview);
+    assert.equal(first.length,20);assert.ok(first.every(p=>p.type==='petal'));
+    for(const p of first)p.age=-24;
+    m.playPreview('petal');assert.ok(first.every(p=>!m.container.children.includes(p.el)));
+    assert.equal(m.particles.filter(p=>p.preview).length,20);
+    m.playPreview('sparkle');assert.equal(m.particles.filter(p=>p.preview).length,15);
+    m.stopPreview();assert.equal(m.particles.length,regular.length);
     assert.ok(regular.every(p=>m.particles.includes(p)&&m.container.children.includes(p.el)));
 });

@@ -1,6 +1,6 @@
 /* ============================
    EffectManager: 視覚エフェクト（パーティクル）エンジン
-   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」といった
+   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」「花びら」といった
          リッチなパーティクル（粒子）アニメーションを生成・制御する
    ============================ */
 const EffectManager = {
@@ -139,6 +139,22 @@ const EffectManager = {
                 currentOpacity *= (0.5 + 0.5 * pulse) * Math.min(1, p.age / 8); // 8フレームでフェードイン
             }
 
+            /* === ④「花びら」タイプ特有の動き === */
+            if (p.type === 'petal') {
+                // 右上から左下へ進む軌道に、端点を動かさないサイン波の横揺れを重ねる。
+                // 年齢から直接座標を求めることで、出現待ちやフレームレート差の影響を受けない。
+                const progress = this.clamp(p.age / (p.lifespan + p.fadeFrames), 0, 1);
+                const sway = Math.sin(p.age * p.swaySpeed + p.phase) * Math.sin(Math.PI * progress);
+                p.x = p.startX + (p.endX - p.startX) * progress + p.swayAmplitude * sway;
+                p.y = p.startY + (p.endY - p.startY) * progress;
+
+                // 揺れながら少しずつ回転し、花びらの面が裏返るように横幅を変える。
+                const flutter = Math.sin(p.age * p.flutterSpeed + p.phase);
+                p.rotation = p.startRotation + p.age * p.rotationSpeed + 15 * flutter;
+                scaleX = 0.25 + 0.75 * (0.5 + 0.5 * flutter);
+                currentOpacity *= Math.min(1, p.age / 8);
+            }
+
             // 寿命（lifespan）を過ぎたら徐々に透明にする。既存演出の30フレームを既定値とする。
             const fadeFrames = p.fadeFrames ?? 30;
             if (p.age > p.lifespan) {
@@ -158,6 +174,8 @@ const EffectManager = {
                 transformStr += ` rotate(${p.rotation}deg) skew(10deg, 10deg)`;
             } else if (p.type === 'sparkle') {
                 transformStr += ` scaleX(${scaleX})`;
+            } else if (p.type === 'petal') {
+                transformStr += ` rotate(${p.rotation}deg) scaleX(${scaleX})`;
             }
 
             p.el.style.transform = transformStr;
@@ -317,6 +335,65 @@ const EffectManager = {
                 baseOpacity: 1,
                 twinkleSpeed: (0.625 + Math.random() * 0.375) * 2 * Math.PI / 60, // 0.625〜1Hz
                 phase: Math.random() * 2 * Math.PI
+            });
+        }
+        this.startLoop();
+    },
+
+    // 桜の花びらが画面右上から左下へ舞い落ちるエフェクト
+    spawnPetals(preview = false) {
+        const count = this.getResponsiveEffectCount(40);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const svgNS = 'http://www.w3.org/2000/svg';
+
+        for (let i = 0; i < count; i++) {
+            const size = 16 + Math.random() * 16;
+            const availableWidth = Math.max(0, w - size);
+            const availableHeight = Math.max(0, h - size);
+            const startX = availableWidth * (0.55 + Math.random() * 0.45);
+            const startY = availableHeight * Math.random() * 0.22;
+            const endX = availableWidth * (0.02 + Math.random() * 0.34);
+            const endY = availableHeight * (0.78 + Math.random() * 0.22);
+            // 最初の約2割はすぐに出現し、残りが後から舞い込む。
+            const delay = i < Math.ceil(count / 5) ? Math.random() * 6 : 6 + Math.random() * 42;
+            const duration = 180 + Math.random() * 72; // 表示3〜4.2秒、出現待ちと合計で最大5秒
+            const fadeFrames = 30;
+            const startRotation = Math.random() * 80 - 40;
+
+            // 滑らかな曲線と先端の切れ込みを持つ、共通の桜の花びらの形。
+            const el = document.createElementNS(svgNS, 'svg');
+            el.setAttribute('viewBox', '-34 -38 68 84');
+            const shape = document.createElementNS(svgNS, 'path');
+            shape.setAttribute('d', 'M0 45 C-17 29 -36 6 -31 -14 C-28 -33 -12 -44 0 -25 C12 -44 28 -33 31 -14 C36 6 17 29 0 45Z');
+            shape.setAttribute('fill', `rgb(${this.themeColorRGB})`);
+            el.appendChild(shape);
+
+            Object.assign(el.style, {
+                position: 'absolute', top: '0', left: '0',
+                width: `${size}px`, height: `${size}px`,
+                transformOrigin: 'center center',
+                transform: `translate(${startX}px, ${startY}px) rotate(${startRotation}deg)`,
+                opacity: 0,
+                willChange: 'transform, opacity'
+            });
+            this.container.appendChild(el);
+
+            this.particles.push({
+                el, type: 'petal', preview,
+                x: startX, y: startY, vx: 0, vy: 0, gravity: 0,
+                startX, startY, endX, endY,
+                age: -delay,
+                lifespan: duration - fadeFrames,
+                fadeFrames,
+                baseOpacity: 0.75 + Math.random() * 0.25,
+                swayAmplitude: Math.min(w * 0.035, 22) * (0.5 + Math.random() * 0.5),
+                swaySpeed: (0.6 + Math.random() * 0.4) * 2 * Math.PI / 60,
+                flutterSpeed: (0.45 + Math.random() * 0.4) * 2 * Math.PI / 60,
+                phase: Math.random() * 2 * Math.PI,
+                startRotation,
+                rotation: startRotation,
+                rotationSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.5)
             });
         }
         this.startLoop();
