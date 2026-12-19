@@ -405,6 +405,27 @@ const TaskSchedule = {
     }
 };
 
+/* 表示のためだけに配列をコピーして並べ替える。保存データの順序は変更しない。 */
+const TaskSort = {
+    nameCollator: new Intl.Collator('ja', { numeric: true }),
+
+    sort(todos, mode, todayKey = null) {
+        const dateOf = todo => TaskDate.isValidKey(todo.scheduledDate) ? todo.scheduledDate : todayKey;
+        const compareDate = (a, b) => todayKey === null ? 0 : dateOf(a).localeCompare(dateOf(b));
+        if (mode === 'name') {
+            return [...todos].sort((a, b) =>
+                this.nameCollator.compare(a.name, b.name) ||
+                // 照合上同じ名前（かなの違い等）でも、完全一致を一つにまとめる。
+                (a.name === b.name ? 0 : a.name < b.name ? -1 : 1) ||
+                compareDate(a, b) || a.start.localeCompare(b.start)
+            );
+        }
+        const timeKey = mode === 'end' ? 'end' : 'start';
+        // 同日・同時刻の順序は従来通り入力順を維持する。
+        return [...todos].sort((a, b) => compareDate(a, b) || a[timeKey].localeCompare(b[timeKey]));
+    }
+};
+
 /* ============================
    TaskFactory: タスク生成の雛形関数
    目的: どこでタスクを作っても必ず同じプロパティを持つようにし、バグを防ぐ

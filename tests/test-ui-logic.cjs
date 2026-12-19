@@ -195,3 +195,38 @@ test('skipped future row shows neutral state and original type in title, distinc
     run('TodoStore.dailyData=[];TodoRenderer.renderFuture([{...skippedUi,scheduledDate:"2026-12-06"}],"start",skipUiNow)');
     assert.match(get('future-list').innerHTML,/source-missing/);assert.doesNotMatch(get('future-list').innerHTML,/schedule-skipped/);
 });
+
+test('name sort groups exact names across dates, then date and start; does not mutate source',()=>{
+ const result=JSON.parse(run(`JSON.stringify((()=>{
+    const source=[
+     make('b-late',today,{name:'夕会',start:'11:00',end:'12:00'}),
+     make('a-late',today,{name:'1on1',start:'12:00',end:'13:00'}),
+     make('a-old',past,{name:'1on1',start:'15:00',end:'16:00'}),
+     make('b-old',past,{name:'夕会',start:'10:00',end:'11:00'}),
+     make('a-early',today,{name:'1on1',start:'09:00',end:'14:00'})
+    ];
+    const sort=mode=>TaskSort.sort(source,mode,today).map(t=>t.id);
+    return {name:sort('name'),start:sort('start'),end:sort('end'),original:source.map(t=>t.id)};
+ })())`));
+ assert.deepEqual(result.name,['a-old','a-early','a-late','b-old','b-late']);
+ assert.deepEqual(result.start,['b-old','a-old','a-early','b-late','a-late']);
+ assert.deepEqual(result.end,['b-old','a-old','b-late','a-late','a-early']);
+ assert.deepEqual(result.original,['b-late','a-late','a-old','b-old','a-early']);
+});
+test('template name sort is Japanese-aware, numeric, and start-ordered within same name, without date priority',()=>{
+ const result=JSON.parse(run(`JSON.stringify(TaskSort.sort([
+  make('ka',null,{name:'かき'}),
+  make('n10',null,{name:'Todo10'}),
+  make('a-late',null,{name:'あさ',start:'11:00'}),
+  make('n2',null,{name:'Todo2'}),
+  make('a-early',null,{name:'あさ',start:'09:00'})
+ ],'name').map(t=>t.id))`));
+ assert.ok(result.indexOf('n2')<result.indexOf('n10'));
+ assert.deepEqual(result.slice(result.indexOf('a-early'),result.indexOf('a-early')+3),['a-early','a-late','ka']);
+});
+test('same dates/times preserve input order and equivalent but different spellings do not split identical names',()=>{
+ const result=JSON.parse(run(`JSON.stringify((()=>{
+  const source=[make('a',today,{name:'あ'}),make('other',today,{name:'ア'}),make('b',today,{name:'あ'})];
+  return {time:TaskSort.sort(source,'start',today).map(t=>t.id),name:TaskSort.sort(source,'name',today).map(t=>t.id)};
+ })())`));assert.deepEqual(result.time,['a','other','b']);assert.equal(result.name.indexOf('b'),result.name.indexOf('a')+1);
+});

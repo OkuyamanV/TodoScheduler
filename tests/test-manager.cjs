@@ -577,3 +577,14 @@ test('time draft resets on editing another task and new modal; start-only save r
     const saved=JSON.parse(h.run('JSON.stringify(TodoStore.dailyData[0])'));
     assert.equal(saved.end,'23:59');assert.equal(saved.taskType,'check');assert.equal(saved.isCarryOver,true);assert.equal(saved.hasTime,false);
 });
+test('date override date change resets hidden draft to new source settings',()=>{
+    const h=setup();
+    h.run('TodoStore.dailyData=[TaskFactory.create({id:"daily-draft",name:"予定",start:"09:00",end:"10:00",taskType:"duration"})];App.currentContext={dateOverride:{sourceKey:"fromDailyId",sourceId:"daily-draft",dayIdx:null}};TodoModal.open(null)');h.flush();
+    h.run('TodoModal.setTime("end","18:30")');formChange(h,'input-has-time','false');
+    const date=h.get('input-future-date');date.value='2026-12-08';date.dispatchEvent({type:'change'});
+    assert.equal(h.top(),'save-confirm-modal');h.get('save-confirm-discard').onclick();h.flush();
+    assert.equal(snapshot(h).scheduledDate,'2026-12-08');assert.equal(snapshot(h).end,'10:00');assert.equal(snapshot(h).taskType,'duration');
+    const afterDateChange=snapshot(h),dirtyAfterDateChange=h.dirty();
+    formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');h.flush();
+    assert.deepEqual(snapshot(h),afterDateChange);assert.equal(h.dirty(),dirtyAfterDateChange);
+});

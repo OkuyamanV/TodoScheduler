@@ -150,26 +150,50 @@ h2 {
     box-sizing: border-box;
 }
 
-.controls {
-    display: flex;
-    gap: 15px;
-    font-size: 0.9rem;
-    white-space: nowrap;
-    flex-shrink: 0;
-}
-
-/* 並び替えラジオボタンと文字の位置合わせ */
-.section-header .controls label {
+/* ネイティブselectの操作・選択状態は維持し、閉じている時の表示のみ固定する。 */
+.sort-control {
+    position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    border: 1px solid #dadce0;
+    border-radius: 4px;
+    background-color: #fff;
+    color: #202124;
+    font: inherit;
+    font-size: 0.9rem;
+    white-space: nowrap;
     cursor: pointer;
 }
 
-.section-header .controls input[type="radio"] {
+.sort-control-display {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    pointer-events: none;
+}
+
+.sort-icon {
+    font-size: 1.1em;
+    line-height: 1;
+}
+
+.sort-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     margin: 0;
-    flex-shrink: 0;
-    transform: translateY(1px);
+    cursor: pointer;
+    opacity: 0;
+}
+
+.sort-control:focus-within {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
 }
 
 /* ============================
@@ -276,22 +300,6 @@ h2 {
         flex: none !important;
     }
 
-    .controls {
-        width: 100%;
-        min-width: 0;
-        display: flex;
-        justify-content: flex-start;
-        gap: 16px;
-        flex-shrink: 1;
-        flex-wrap: wrap;
-        font-size: 0.9rem;
-        white-space: normal;
-    }
-
-        .controls label {
-            white-space: nowrap;
-        }
-
     .todo-action {
         justify-content: flex-start;
     }
@@ -324,101 +332,13 @@ h2 {
 }
 
 /* ============================
-   Visual Polish: 狭幅時のセクション見出しUI
-   ============================ */
-@media (max-width: 600px) {
-
-    /*
-       通常セクション：
-       見出し　　　　　　　開始順
-                            終了順
-    */
-    .section-header {
-        display: grid !important;
-        grid-template-columns: minmax(0, 1fr) auto !important;
-        grid-template-areas:
-            "title controls" !important;
-        align-items: center !important;
-        gap: 6px 10px !important;
-        width: 100% !important;
-    }
-
-    /*
-       現在のTodoだけ：
-       見出し　　　　　　　開始順
-                            終了順
-       [未完了のタスク ▼]
-    */
-    #section-current .section-header {
-        grid-template-areas:
-            "title controls"
-            "select select" !important;
-    }
-
-    .section-header h2 {
-        grid-area: title !important;
-        width: auto !important;
-        min-width: 0 !important;
-        white-space: nowrap !important;
-        overflow: hidden !important;
-        text-overflow: ellipsis !important;
-        font-size: clamp(1.15rem, 5vw, 1.55rem) !important;
-        line-height: 1.2 !important;
-    }
-
-    .section-header .controls {
-        grid-area: controls !important;
-        width: auto !important;
-        min-width: 64px !important;
-        display: grid !important;
-        grid-template-columns: 1fr !important;
-        gap: 3px !important;
-        justify-items: start !important;
-        align-self: center !important;
-        font-size: clamp(0.75rem, 2.8vw, 0.85rem) !important;
-        white-space: nowrap !important;
-    }
-
-        .section-header .controls label {
-            white-space: nowrap !important;
-            line-height: 1.15 !important;
-        }
-
-    #current-view-mode {
-        grid-area: select !important;
-        width: 100% !important;
-        max-width: none !important;
-        min-width: 0 !important;
-        margin: 0 !important;
-        flex: none !important;
-    }
-}
-
-/* かなり狭い幅で、見出しとラジオがぶつかりそうな場合の微調整 */
-@media (max-width: 360px) {
-    .section-header {
-        gap: 6px 8px !important;
-    }
-
-        .section-header h2 {
-            font-size: 1.08rem !important;
-        }
-
-        .section-header .controls {
-            font-size: 0.72rem !important;
-            min-width: 58px !important;
-        }
-}
-
-/* ============================
    Quick UX Polish: セクション見出しUI統一
    ============================ */
 @media (max-width: 600px) {
 
     /*
        共通：
-       セクション名　　　　　　　　　○開始順
-                                      ○終了順
+       セクション名　　　　　　[⇅ 並び替え]
     */
     .section-header {
         display: grid !important;
@@ -432,11 +352,10 @@ h2 {
 
     /*
        現在のTodoのみ：
-       セクション名　[進行中のタスク ▼]　○開始順
-                                         ○終了順
+       セクション名　[進行中のタスク ▼]　[⇅ 並び替え]
     */
     #section-current .section-header {
-        grid-template-columns: auto minmax(0, 1fr) auto !important;
+        grid-template-columns: minmax(0, auto) minmax(118px, 1fr) auto !important;
         grid-template-areas:
             "title select controls" !important;
     }
@@ -471,35 +390,13 @@ h2 {
         box-sizing: border-box !important;
     }
 
-    /*
-       開始順 / 終了順
-       全セクション共通で右側に縦並び
-    */
-    .section-header .controls {
-        grid-area: controls !important;
-        justify-self: end !important;
-        align-self: center !important;
-        width: auto !important;
-        min-width: 58px !important;
-        display: grid !important;
-        grid-template-columns: 1fr !important;
-        gap: 0 !important;
-        font-size: 0.82rem !important;
-        line-height: 1 !important;
-        white-space: nowrap !important;
+    .section-header .sort-control {
+        grid-area: controls;
+        justify-self: end;
+        align-self: center;
+        font-size: 0.82rem;
+        padding: 6px 8px;
     }
-
-        .section-header .controls label {
-            margin: 0 !important;
-            padding: 0 !important;
-            line-height: 1.05 !important;
-            white-space: nowrap !important;
-        }
-
-        .section-header .controls input[type="radio"] {
-            margin-top: 0 !important;
-            margin-bottom: 0 !important;
-        }
 }
 
 /* かなり狭い幅での保険 */
@@ -509,7 +406,7 @@ h2 {
     }
 
     #section-current .section-header {
-        grid-template-columns: auto minmax(0, 1fr) auto !important;
+        grid-template-columns: minmax(0, auto) minmax(104px, 1fr) auto !important;
     }
 
     .section-header h2 {
@@ -523,8 +420,12 @@ h2 {
         padding: 5px 5px !important;
     }
 
-    .section-header .controls {
-        min-width: 52px !important;
-        font-size: 0.74rem !important;
+    .section-header .sort-control {
+        font-size: 0.74rem;
+        padding: 5px 4px;
+    }
+
+    .sort-control-display {
+        gap: 2px;
     }
 }

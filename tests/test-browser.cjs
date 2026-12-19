@@ -271,8 +271,8 @@ const server=http.createServer((req,res)=>{
     whenScroll<=whenWidth+1&&typeScroll<=typeWidth+1),JSON.stringify(sizes));
    if(width===320)assert.ok(sizes[1].nameScroll>sizes[1].nameWidth);
    await page.locator('#current-view-mode').selectOption('completed');assert.equal(await rows.count(),2);
-   await page.locator('input[name="sort-future"][value="end"]').check();assert.equal(await rows.count(),2);
-   assert.equal(await page.locator('input[name="sort-current"][value="start"]').isChecked(),true);
+   await page.locator('#sort-future').selectOption('end');assert.equal(await rows.count(),2);
+   assert.equal(await page.locator('#sort-current').inputValue(),'start');
 
    // 編集、日付だけの未保存確認、キャンセル、削除確認。
    const firstRow=rows.filter({hasText:'開始のみの長いタスク名'});
@@ -771,6 +771,91 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>DataManagement.apply('delete',['current'],null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false})));
    await page.reload({waitUntil:'domcontentloaded'});assert.equal(await rows.count(),0);assert.deepEqual(await records(),[]);
    await ctx.close();console.log('PASS initial dataset '+width+'px: names, fit, silence, resize/reload and no reseed after deletion');
+  });
+  for(const width of [320,390,1024])await runCase('time draft and section sorting '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.locator('#future-list .add-btn').click();
+   const timeMode=page.locator('#input-has-time'),method=page.locator('#input-task-type'),carry=page.locator('#input-is-carry-over');
+   assert.deepEqual(await timeMode.locator('option').allTextContents(),['開始時間と終了時間','開始時間のみ']);
+   assert.deepEqual(await method.locator('option').allTextContents(),['終了時間に自動完了','チェックして完了']);
+   assert.equal(await page.locator('#task-type-group > label').textContent(),'完了方法');
+   const weights=await page.locator('#todo-modal .time-picker-block > label').evaluateAll(els=>els.map(el=>getComputedStyle(el).fontWeight));
+   assert.deepEqual(weights,['700','700']);
+   await page.waitForFunction(()=>!TodoModal.pendingTimes.end);
+   // 実際のホイール位置を変更する（setTimeの初期値をそのまま使わない）。
+   await page.evaluate(()=>{document.getElementById('end-hour').scrollTop=11*40;document.getElementById('end-min').scrollTop=30*40});
+   await page.waitForFunction(()=>TodoModal.getTime('end')==='11:30');
+   await method.selectOption('check');await carry.check();
+   await timeMode.selectOption('false');assert.equal(await method.isDisabled(),true);assert.equal(await carry.isChecked(),true);
+   await timeMode.selectOption('true');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
+   await page.waitForFunction(()=>!TodoModal.pendingTimes.end);assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'11:30');
+   await method.selectOption('duration');assert.equal(await carry.isChecked(),false);
+   await timeMode.selectOption('false');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
+   await timeMode.selectOption('true');assert.equal(await method.inputValue(),'duration');assert.equal(await carry.isChecked(),false);
+   await page.waitForFunction(()=>!TodoModal.pendingTimes.end);assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'11:30');
+   await page.locator('#modal-cancel').click();
+   await page.locator('#future-list .add-btn').click();assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'10:00');assert.equal(await method.inputValue(),'duration');
+   await page.locator('#modal-cancel').click();
+
+   await page.evaluate(()=>{
+     const create=(id,name,start,end,scheduledDate,extra={})=>TaskFactory.create({id,name,start,end,scheduledDate,taskType:'check',notifyOverride:'none',...extra});
+     const task=(id,name,start,end,date,extra)=>create(id,name,start,end,date,{isAdhoc:true,...extra});
+     TodoStore.saveCurrent({...TodoStore.currentData,todos:[
+       task('c-b','かき','08:00','11:00','2026-12-14'),task('c-a','あさ','09:00','10:00','2026-12-14'),
+       task('c-a-old','あさ','10:00','11:00','2026-12-13',{isCarryOver:true}),
+       task('done-b','かき','08:00','11:00','2026-12-14',{isCompleted:true,completedTime:'09:00'}),
+       task('done-a','あさ','09:00','10:00','2026-12-14',{isCompleted:true,completedTime:'10:00'}),
+       task('f-b-first','かき','08:00','11:00','2026-12-15'),
+       task('f-a-first','あさ','09:00','10:00','2026-12-15',{taskType:'duration'}),
+       task('f-a-second','あさ','08:00','09:00','2026-12-16')
+     ]});
+     TodoStore.saveDaily([create('d-b','かき','13:00','16:00',null),create('d-a','あさ','14:00','15:00',null,{taskType:'duration'})]);
+     const week=TodoStore.data;week[1]=[create('w-b','かき','13:00','16:00',null),create('w-a','あさ','14:00','15:00',null)];
+     TodoStore.saveWeekly(week);App.updateView();
+   });
+   const currentNames=()=>page.locator('#current-list .todo-name').allTextContents();
+   const futureNames=()=>page.locator('#future-list .todo-name').allTextContents();
+   const dailyNames=()=>page.locator('#daily-list-container .daily-todo-name').allTextContents();
+   const weekNames=()=>page.locator('#week-grid .day-column').nth(1).locator('.saved-todo b').allTextContents();
+   const ids=()=>page.evaluate(()=>({current:TodoStore.currentData.todos.map(t=>t.id),daily:TodoStore.dailyData.map(t=>t.id),week:TodoStore.data[1].map(t=>t.id)}));
+   const before=await ids();
+   assert.deepEqual(await currentNames(),['あさ','かき','あさ']);assert.deepEqual(await futureNames(),['かき','あさ','あさ']);
+   assert.deepEqual(await dailyNames(),['かき','あさ']);assert.deepEqual(await weekNames(),['かき','あさ']);
+   for(const key of ['current','future','daily','week']){
+     const control=page.locator('#sort-'+key);
+     assert.deepEqual(await control.locator('option').allTextContents(),['開始順','終了順','名前順']);
+     // 各コントロールがスクロール先でも操作領域を持つ。
+     await control.scrollIntoViewIfNeeded();
+     assert.equal(await control.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el}),true);
+     await control.selectOption('end');
+     await control.selectOption('name');
+   }
+   assert.deepEqual(await currentNames(),['あさ','あさ','かき']);
+   assert.deepEqual(await futureNames(),['あさ','あさ','かき']);
+   assert.deepEqual(await page.locator('#future-list .future-todo-date').allTextContents(),['2026/12/15','2026/12/16','2026/12/15']);
+   assert.deepEqual(await dailyNames(),['あさ','かき']);assert.deepEqual(await weekNames(),['あさ','かき']);
+   assert.ok((await page.locator('#future-list .future-todo-type').allTextContents()).includes('自動完了'));
+   assert.ok((await page.locator('#daily-list-container .daily-todo-type').allTextContents()).includes('自動完了'));
+   await page.locator('#current-view-mode').selectOption('completed');assert.deepEqual(await currentNames(),['あさ','かき']);
+   await page.locator('#sort-current').selectOption('start');assert.deepEqual(await currentNames(),['かき','あさ']);
+   assert.equal(await page.locator('#sort-future').inputValue(),'name');
+   assert.equal(await page.locator('#sort-week').inputValue(),'name');assert.equal(await page.locator('#sort-daily').inputValue(),'name');
+   assert.deepEqual(await ids(),before);
+   // 320pxを含め、見出し・表示切替・並び替えの占有範囲が重ならない。
+   const headers=await page.locator('.section-header').evaluateAll(els=>els.map(el=>{
+     const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}};
+     const header=rect(el),children=[...el.children].map(rect);
+     return {header,children};
+   }));
+   assert.ok(headers.every(({header,children})=>header.left>=0&&header.right<=width+1&&children.every((r,i)=>r.width>0&&r.left>=header.left-1&&r.right<=header.right+1&&(i===0||r.left>=children[i-1].right-1))),JSON.stringify(headers));
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#sort-future').inputValue(),'start');
+   assert.deepEqual(await ids(),before);
+   await ctx.close();console.log('PASS time draft and section sorting '+width+'px: form labels, wheel/carry restoration, name order, independent selectors, layout and persistence');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

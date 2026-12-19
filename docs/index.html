@@ -68,10 +68,14 @@
                         <option value="incomplete">進行中のタスク</option>
                         <option value="completed">完了済みのタスク</option>
                     </select>
-                    <div class="controls">
-                        <label><input type="radio" name="sort-current" value="start" checked> 開始順</label>
-                        <label><input type="radio" name="sort-current" value="end"> 終了順</label>
-                    </div>
+                    <label class="controls sort-control">
+                        <span class="sort-control-display" aria-hidden="true"><span class="sort-icon">⇅</span>並び替え</span>
+                        <select id="sort-current" class="sort-select" aria-label="現在・完了したTodoの並び替え">
+                            <option value="start">開始順</option>
+                            <option value="end">終了順</option>
+                            <option value="name">名前順</option>
+                        </select>
+                    </label>
                 </div>
                 <div id="current-list"></div>
             </div>
@@ -81,10 +85,14 @@
             <div class="current-section">
                 <div class="section-header">
                     <h2>未来のTodo</h2>
-                    <div class="controls">
-                        <label><input type="radio" name="sort-future" value="start" checked> 開始順</label>
-                        <label><input type="radio" name="sort-future" value="end"> 終了順</label>
-                    </div>
+                    <label class="controls sort-control">
+                        <span class="sort-control-display" aria-hidden="true"><span class="sort-icon">⇅</span>並び替え</span>
+                        <select id="sort-future" class="sort-select" aria-label="未来のTodoの並び替え">
+                            <option value="start">開始順</option>
+                            <option value="end">終了順</option>
+                            <option value="name">名前順</option>
+                        </select>
+                    </label>
                 </div>
                 <div id="future-list"></div>
             </div>
@@ -94,10 +102,14 @@
             <div class="current-section">
                 <div class="section-header">
                     <h2>日間スケジュール設定</h2>
-                    <div class="controls">
-                        <label><input type="radio" name="sort-daily" value="start" checked> 開始順</label>
-                        <label><input type="radio" name="sort-daily" value="end"> 終了順</label>
-                    </div>
+                    <label class="controls sort-control">
+                        <span class="sort-control-display" aria-hidden="true"><span class="sort-icon">⇅</span>並び替え</span>
+                        <select id="sort-daily" class="sort-select" aria-label="日間スケジュール設定の並び替え">
+                            <option value="start">開始順</option>
+                            <option value="end">終了順</option>
+                            <option value="name">名前順</option>
+                        </select>
+                    </label>
                 </div>
 
                 <div style="display: flex; gap: 6px; margin-bottom: 15px;" id="daily-header-days">
@@ -118,10 +130,14 @@
             <div class="schedule-section">
                 <div class="section-header">
                     <h2>週間スケジュール設定</h2>
-                    <div class="controls">
-                        <label><input type="radio" name="sort-week" value="start" checked> 開始順</label>
-                        <label><input type="radio" name="sort-week" value="end"> 終了順</label>
-                    </div>
+                    <label class="controls sort-control">
+                        <span class="sort-control-display" aria-hidden="true"><span class="sort-icon">⇅</span>並び替え</span>
+                        <select id="sort-week" class="sort-select" aria-label="週間スケジュール設定の並び替え">
+                            <option value="start">開始順</option>
+                            <option value="end">終了順</option>
+                            <option value="name">名前順</option>
+                        </select>
+                    </label>
                 </div>
                 <div class="week-grid" id="week-grid"></div>
             </div>
