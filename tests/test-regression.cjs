@@ -2408,3 +2408,22 @@ test('effect settings: malformed effect IDs and legacy flags in backup are rejec
         assert.deepEqual(h.entries,before);
     }
 });
+test('sparkle settings: saved ID round-trips through backup, manual and batch completion play, automatic completion does not',()=>{
+    const source=setup({notifyConfig:{completeEffectType:'sparkle',fullCompleteEffectType:'sparkle',
+      completeSound:false,fullCompleteSound:false,startNotify:false,endNotify:false}});
+    const backup=exportData(source,['settings']);
+    for(const key of ['completeEffectType','fullCompleteEffectType'])assert.equal(backup.data.settings.notifyConfig[key],'sparkle');
+    const h=setup({currentTodoList:dataOf([rec('a'),rec('b'),rec('timed',today,{taskType:'duration',end:'12:01'})])});
+    loadBackup(h,backup,['settings']);
+    assert.deepEqual(exportData(h,['settings']).data.settings,backup.data.settings);
+    assert.ok(!h.records().find(t=>t.id==='timed').isCompleted);
+    h.advance('2026-12-05T12:01:00+09:00');h.run('App.tick()');
+    assert.equal(h.records().find(t=>t.id==='timed').isCompleted,true);
+    assert.deepEqual(h.effects,[]);
+    h.run('TaskManager.completeTodo("a");TaskManager.confirmFullComplete("a");TaskManager.completeTodo("b");TaskManager.confirmAllFullComplete()');
+    assert.deepEqual(h.effects,['sparkle','sparkle','sparkle','sparkle']);
+    assert.deepEqual(h.sounds,[]);assert.ok(h.records().every(t=>t.isFullCompleted));
+    const after=setup({notifyConfig:JSON.parse(h.entries.notifyConfig)});
+    assert.equal(after.run('TodoStore.notifyConfig.completeEffectType'),'sparkle');
+    assert.equal(after.run('TodoStore.notifyConfig.fullCompleteEffectType'),'sparkle');
+});

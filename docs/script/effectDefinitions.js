@@ -2,7 +2,8 @@
 const EffectDefinitions = Object.freeze({
     none: Object.freeze({ name: 'なし', spawn: null }),
     powa: Object.freeze({ name: 'ふわふわ', spawn: (manager, preview) => manager.spawnFuwa(preview) }),
-    confetti: Object.freeze({ name: '紙吹雪', spawn: (manager, preview) => manager.spawnConfetti(preview) })
+    confetti: Object.freeze({ name: '紙吹雪', spawn: (manager, preview) => manager.spawnConfetti(preview) }),
+    sparkle: Object.freeze({ name: 'きらきら', spawn: (manager, preview) => manager.spawnSparkle(preview) })
 });
 
 const EffectSettings = {

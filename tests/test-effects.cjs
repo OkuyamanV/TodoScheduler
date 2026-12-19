@@ -59,3 +59,65 @@ test('effect engine: frame loop stops with zero particles and restarts without d
     assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);
     assert.equal(m.animating,false);assert.equal(frames.length,0);
 });
+test('sparkle: responsive counts, random positions, size, delay, lifetime and phase stay within bounds',()=>{
+    for(const [width,count] of [[320,15],[390,15],[500,15],[1024,20],[1440,24],[2000,30]]){
+        const {manager:m,frames}=setup(width);m.play('sparkle');
+        assert.equal(m.particles.length,count);assert.equal(m.container.children.length,count);assert.equal(frames.length,1);
+        for(const p of m.particles){
+            const size=parseFloat(p.el.style.width);
+            assert.ok(size>=8&&size<=24);assert.equal(p.el.style.height,p.el.style.width);
+            assert.ok(p.x>=0&&p.x+size<=width&&p.y>=0&&p.y+size<=760);
+            assert.ok(p.age>=-36&&p.age<=0);
+            assert.ok(p.lifespan+p.fadeFrames>=36&&p.lifespan+p.fadeFrames<=72);
+            assert.equal(p.fadeFrames,12);
+            assert.ok(p.twinkleSpeed>=1.25*2*Math.PI/60&&p.twinkleSpeed<=2*2*Math.PI/60);
+            assert.ok(p.phase>=0&&p.phase<2*Math.PI);
+            assert.equal(p.el.style.opacity,0);assert.match(p.el.style.clipPath,/^polygon\(/);
+            assert.equal(p.el.style.background,`rgba(${m.themeColorRGB}, 1)`);
+            assert.equal(p.type,'sparkle');assert.equal(p.preview,false);
+        }
+    }
+});
+test('sparkle: delayed appearance, synchronized horizontal pulse and opacity, stable vertical size, fade',()=>{
+    const {manager:m}=setup();m.play('sparkle');
+    const p=m.particles[0],{x,y}=p;
+    const scaleX=()=>Number(p.el.style.transform.match(/scaleX\(([^)]+)\)/)[1]);
+    const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`);
+    p.age=-6;m.update(2);assert.equal(p.age,-4);assert.equal(p.el.style.opacity,0);
+    p.age=2;p.phase=Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
+    close(scaleX(),1);close(p.el.style.opacity,.5); // フェードイン途中
+    p.age=10;p.phase=-Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
+    close(scaleX(),.15);close(p.el.style.opacity,.5);
+    p.phase=-p.age*p.twinkleSpeed;m.update(0);
+    close(scaleX(),.575);close(p.el.style.opacity,.75);
+    p.phase=Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
+    close(scaleX(),1);close(p.el.style.opacity,1);
+    assert.equal(p.x,x);assert.equal(p.y,y);
+    assert.equal(p.el.style.transform,`translate(${x}px, ${y}px) scaleX(1)`);
+    p.age=p.lifespan+p.fadeFrames/2;p.phase=Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
+    close(p.el.style.opacity,.5);
+    m.update(p.fadeFrames);assert.ok(!m.particles.includes(p));assert.ok(!m.container.children.includes(p.el));
+});
+test('sparkle: frame loop removes every delayed particle and stops within lifetime plus delay',()=>{
+    for(const fps of [30,60,120]){
+        const {manager:m,frames}=setup(2000);m.play('sparkle');
+        const delta=1000/fps;
+        for(let t=0;t<=1900&&frames.length;t+=delta){
+            assert.equal(frames.length,1);frames.shift()(t);
+        }
+        assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);
+        assert.equal(m.animating,false);assert.equal(m.lastTimestamp,null);assert.equal(frames.length,0);
+    }
+});
+test('sparkle: preview replacement removes waiting particles without affecting normal effects',()=>{
+    const {manager:m}=setup();m.play('sparkle');
+    const regular=[...m.particles];
+    m.playPreview('sparkle');const first=m.particles.filter(p=>p.preview);
+    assert.equal(first.length,15);
+    for(const p of first)p.age=-30;
+    m.playPreview('sparkle');assert.ok(first.every(p=>!m.container.children.includes(p.el)));
+    assert.equal(m.particles.filter(p=>p.preview).length,15);
+    m.playPreview('confetti');assert.equal(m.particles.filter(p=>p.preview).length,40);
+    m.stopPreview();assert.equal(m.particles.length,15);
+    assert.ok(regular.every(p=>m.particles.includes(p)&&m.container.children.includes(p.el)));
+});

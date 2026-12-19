@@ -1,6 +1,6 @@
 /* ============================
    EffectManager: 視覚エフェクト（パーティクル）エンジン
-   目的: タスク完了時の「ポワポワ」や、完全完了時の「紙吹雪」といった
+   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」といった
          リッチなパーティクル（粒子）アニメーションを生成・制御する
    ============================ */
 const EffectManager = {
@@ -103,9 +103,13 @@ const EffectManager = {
             p.vy += p.gravity * frameScale;
             p.age += frameScale; // 粒子の年齢も60FPS基準で進める
 
-            let currentOpacity = p.baseOpacity;
+            // 出現待ちの粒子は透明なままにしておく。
+            if (p.age < 0) continue;
 
-            /* === ①「ポワポワ」タイプ特有の動き === */
+            let currentOpacity = p.baseOpacity;
+            let scaleX = 1;
+
+            /* === ①「ふわふわ」タイプ特有の動き === */
             if (p.type === 'powa') {
                 // サイン波（Math.sin）を使って、年齢に応じてホタルのようにフワフワと明滅させる
                 const twinkle = 0.4 + 0.6 * Math.sin(p.age * p.twinkleSpeed);
@@ -127,13 +131,22 @@ const EffectManager = {
                 p.rotationSpeed *= dragRate;
             }
 
-            // 寿命（lifespan）を過ぎたら、30フレーム相当で徐々に透明にしていく
+            /* === ③「きらきら」タイプ特有の動き === */
+            if (p.type === 'sparkle') {
+                // 横方向だけ伸縮させ、同じサイン波で透明度も変えて輝きを演出する。
+                const pulse = 0.5 + 0.5 * Math.sin(p.age * p.twinkleSpeed + p.phase);
+                scaleX = 0.15 + 0.85 * pulse;
+                currentOpacity *= (0.5 + 0.5 * pulse) * Math.min(1, p.age / 4);
+            }
+
+            // 寿命（lifespan）を過ぎたら徐々に透明にする。既存演出の30フレームを既定値とする。
+            const fadeFrames = p.fadeFrames ?? 30;
             if (p.age > p.lifespan) {
-                currentOpacity *= Math.max(0, 1 - (p.age - p.lifespan) / 30);
+                currentOpacity *= Math.max(0, 1 - (p.age - p.lifespan) / fadeFrames);
             }
 
             // 完全に消え去った、または画面の下端（innerHeight）よりも下に落ちた粒子はDOMから削除する
-            if (p.age > p.lifespan + 30 || p.y > window.innerHeight + 50) {
+            if (p.age > p.lifespan + fadeFrames || p.y > window.innerHeight + 50) {
                 p.el.remove();
                 this.particles.splice(i, 1);
                 continue;
@@ -143,6 +156,8 @@ const EffectManager = {
             let transformStr = `translate(${p.x}px, ${p.y}px)`;
             if (p.type === 'confetti') {
                 transformStr += ` rotate(${p.rotation}deg) skew(10deg, 10deg)`;
+            } else if (p.type === 'sparkle') {
+                transformStr += ` scaleX(${scaleX})`;
             }
 
             p.el.style.transform = transformStr;
@@ -261,6 +276,47 @@ const EffectManager = {
                 baseOpacity: baseOp,
                 rotation: Math.random() * 360, 
                 rotationSpeed: (Math.random() - 0.5) * 8 // クルクル回る速度
+            });
+        }
+        this.startLoop();
+    },
+
+    // 画面内のランダムな位置で四芒星が輝く「きらきら」エフェクト
+    spawnSparkle(preview = false) {
+        const count = this.getResponsiveEffectCount(30);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+
+        for (let i = 0; i < count; i++) {
+            const el = document.createElement('div');
+            const size = 8 + Math.random() * 16;
+            const x = Math.random() * Math.max(0, w - size);
+            const y = Math.random() * Math.max(0, h - size);
+            const delay = Math.random() * 36; // 出現まで0〜0.6秒（60FPS基準）
+            const duration = 36 + Math.random() * 36; // フェード込みで0.6〜1.2秒
+            const fadeFrames = 12;
+
+            Object.assign(el.style, {
+                position: 'absolute', top: '0', left: '0',
+                width: `${size}px`, height: `${size}px`,
+                background: `rgba(${this.themeColorRGB}, 1)`,
+                clipPath: 'polygon(50% 0%, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0% 50%, 42% 42%)',
+                transformOrigin: 'center center',
+                transform: `translate(${x}px, ${y}px) scaleX(0.15)`,
+                opacity: 0,
+                willChange: 'transform, opacity'
+            });
+            this.container.appendChild(el);
+
+            this.particles.push({
+                el, type: 'sparkle', preview,
+                x, y, vx: 0, vy: 0, gravity: 0,
+                age: -delay,
+                lifespan: duration - fadeFrames,
+                fadeFrames,
+                baseOpacity: 1,
+                twinkleSpeed: (1.25 + Math.random() * 0.75) * 2 * Math.PI / 60,
+                phase: Math.random() * 2 * Math.PI
             });
         }
         this.startLoop();
