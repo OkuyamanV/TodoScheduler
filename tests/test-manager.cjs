@@ -536,3 +536,44 @@ test('individual sound preview follows saved default even with global notificati
  assert.equal(h.get('todo-notify-end-group').classList.contains('hidden'),false);
  assert.deepEqual(snapshot(h).notifyOverride,before);
 });
+
+// 時間設定・完了方法の一時退避は、保存対象のスナップショットや別のTodoに漏らさない。
+test('time mode toggle restores actual scrolled end and previous auto completion method',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    h.get('end-hour').scrollTop=11*40;h.get('end-min').scrollTop=30*40;
+    assert.equal(snapshot(h).end,'11:30');
+    formChange(h,'input-has-time','false');
+    assert.equal(snapshot(h).end,'23:59');assert.equal(snapshot(h).taskType,'check');
+    assert.equal(h.get('input-task-type').disabled,true);
+    h.get('input-is-carry-over').checked=true;
+    formChange(h,'input-has-time','true');
+    assert.equal(snapshot(h).end,'11:30');assert.equal(snapshot(h).taskType,'duration');
+    assert.equal(snapshot(h).isCarryOver,false);assert.equal(h.get('input-task-type').disabled,false);
+    h.flush();assert.equal(snapshot(h).end,'11:30');
+    formChange(h,'input-task-type','check');assert.equal(snapshot(h).isCarryOver,true);
+});
+test('rapid mode toggles preserve pending end time and check carry-over, including dirty detection',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    assert.equal(h.dirty(),false);
+    h.run('TodoModal.setTime("end","10:00")');
+    formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');
+    assert.equal(snapshot(h).end,'10:00');assert.equal(h.dirty(),false);
+    h.flush();assert.equal(h.dirty(),false);
+    formChange(h,'input-task-type','check');h.get('input-is-carry-over').checked=true;
+    formChange(h,'input-task-type','duration');assert.equal(snapshot(h).isCarryOver,false);
+    formChange(h,'input-task-type','check');assert.equal(snapshot(h).isCarryOver,true);
+    formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');h.flush();
+    assert.equal(snapshot(h).taskType,'check');assert.equal(snapshot(h).isCarryOver,true);
+});
+test('time draft resets on editing another task and new modal; start-only save remains normalized',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    h.run('TodoModal.setTime("end","17:50")');formChange(h,'input-has-time','false');h.get('input-is-carry-over').checked=true;
+    h.close('todo-modal');h.run('TodoModal.open(1,"seed")');h.flush();
+    assert.equal(snapshot(h).end,'09:00');assert.equal(snapshot(h).taskType,'check');assert.equal(snapshot(h).isCarryOver,false);
+    formChange(h,'input-has-time','false');h.close('todo-modal');
+    h.run('TodoModal.open(null)');h.flush();assert.equal(snapshot(h).end,'10:00');assert.equal(snapshot(h).taskType,'duration');assert.equal(snapshot(h).isCarryOver,false);
+    h.form.value='開始のみ';formChange(h,'input-has-time','false');h.get('input-is-carry-over').checked=true;
+    h.run('App.currentContext={isDaily:true,todoId:null};TaskManager.handleSave()');
+    const saved=JSON.parse(h.run('JSON.stringify(TodoStore.dailyData[0])'));
+    assert.equal(saved.end,'23:59');assert.equal(saved.taskType,'check');assert.equal(saved.isCarryOver,true);assert.equal(saved.hasTime,false);
+});
