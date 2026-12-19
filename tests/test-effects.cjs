@@ -67,10 +67,10 @@ test('sparkle: responsive counts, random positions, size, delay, lifetime and ph
             const size=parseFloat(p.el.style.width);
             assert.ok(size>=16&&size<=48);assert.equal(p.el.style.height,p.el.style.width);
             assert.ok(p.x>=0&&p.x+size<=width&&p.y>=0&&p.y+size<=760);
-            assert.ok(p.age>=-36&&p.age<=0);
-            assert.ok(p.lifespan+p.fadeFrames>=36&&p.lifespan+p.fadeFrames<=72);
-            assert.equal(p.fadeFrames,12);
-            assert.ok(p.twinkleSpeed>=1.25*2*Math.PI/60&&p.twinkleSpeed<=2*2*Math.PI/60);
+            assert.ok(p.age>=-72&&p.age<=0);
+            assert.ok(p.lifespan+p.fadeFrames>=72&&p.lifespan+p.fadeFrames<=144);
+            assert.equal(p.fadeFrames,24);
+            assert.ok(p.twinkleSpeed>=0.625*2*Math.PI/60&&p.twinkleSpeed<=2*Math.PI/60);
             assert.ok(p.phase>=0&&p.phase<2*Math.PI);
             assert.equal(p.el.style.opacity,0);assert.match(p.el.style.clipPath,/^polygon\(/);
             assert.equal(p.el.style.background,`rgba(${m.themeColorRGB}, 1)`);
@@ -84,7 +84,7 @@ test('sparkle: delayed appearance, synchronized horizontal pulse and opacity, st
     const scaleX=()=>Number(p.el.style.transform.match(/scaleX\(([^)]+)\)/)[1]);
     const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,`${actual} != ${expected}`);
     p.age=-6;m.update(2);assert.equal(p.age,-4);assert.equal(p.el.style.opacity,0);
-    p.age=2;p.phase=Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
+    p.age=4;p.phase=Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
     close(scaleX(),1);close(p.el.style.opacity,.5); // フェードイン途中
     p.age=10;p.phase=-Math.PI/2-p.age*p.twinkleSpeed;m.update(0);
     close(scaleX(),.15);close(p.el.style.opacity,.5);
@@ -101,8 +101,10 @@ test('sparkle: delayed appearance, synchronized horizontal pulse and opacity, st
 test('sparkle: frame loop removes every delayed particle and stops within lifetime plus delay',()=>{
     for(const fps of [30,60,120]){
         const {manager:m,frames}=setup(2000);m.play('sparkle');
+        // 最大の出現待ち＋表示時間でも、3.6秒付近でループを停止する。
+        const p=m.particles[0];p.age=-72;p.lifespan=120;
         const delta=1000/fps;
-        for(let t=0;t<=1900&&frames.length;t+=delta){
+        for(let t=0;t<=3700&&frames.length;t+=delta){
             assert.equal(frames.length,1);frames.shift()(t);
         }
         assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);

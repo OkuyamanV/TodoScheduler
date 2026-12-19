@@ -136,7 +136,7 @@ const EffectManager = {
                 // 横方向だけ伸縮させ、同じサイン波で透明度も変えて輝きを演出する。
                 const pulse = 0.5 + 0.5 * Math.sin(p.age * p.twinkleSpeed + p.phase);
                 scaleX = 0.15 + 0.85 * pulse;
-                currentOpacity *= (0.5 + 0.5 * pulse) * Math.min(1, p.age / 4);
+                currentOpacity *= (0.5 + 0.5 * pulse) * Math.min(1, p.age / 8); // 8フレームでフェードイン
             }
 
             // 寿命（lifespan）を過ぎたら徐々に透明にする。既存演出の30フレームを既定値とする。
@@ -292,9 +292,9 @@ const EffectManager = {
             const size = 16 + Math.random() * 32;
             const x = Math.random() * Math.max(0, w - size);
             const y = Math.random() * Math.max(0, h - size);
-            const delay = Math.random() * 36; // 出現まで0〜0.6秒（60FPS基準）
-            const duration = 36 + Math.random() * 36; // フェード込みで0.6〜1.2秒
-            const fadeFrames = 12;
+            const delay = Math.random() * 72; // 出現まで0〜1.2秒（60FPS基準）
+            const duration = 72 + Math.random() * 72; // フェード込みで1.2〜2.4秒
+            const fadeFrames = 24; // 0.4秒
 
             Object.assign(el.style, {
                 position: 'absolute', top: '0', left: '0',
@@ -315,7 +315,7 @@ const EffectManager = {
                 lifespan: duration - fadeFrames,
                 fadeFrames,
                 baseOpacity: 1,
-                twinkleSpeed: (1.25 + Math.random() * 0.75) * 2 * Math.PI / 60,
+                twinkleSpeed: (0.625 + Math.random() * 0.375) * 2 * Math.PI / 60, // 0.625〜1Hz
                 phase: Math.random() * 2 * Math.PI
             });
         }
