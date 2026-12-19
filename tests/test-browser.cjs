@@ -44,7 +44,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#'+id+'-trigger').click();
   const menu=page.locator('#header-choice-menu');
   assert.equal(await menu.isVisible(),true);
-  await menu.locator('[data-value="'+value+'"]').click();
+  await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
   assert.equal(await page.locator('#'+id).inputValue(),value);
   assert.equal(await menu.isHidden(),true);
  };
@@ -888,6 +888,8 @@ const server=http.createServer((req,res)=>{
    };
    await checkLayout();
    await view.click();await checkMenu();
+   await page.evaluate(()=>document.dispatchEvent(new Event('scroll')));
+   assert.equal(await menu.isVisible(),true); // 位置変更済みの遅延scroll通知では閉じない。
    assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-value'),'incomplete');
    assert.equal(await menu.locator('[aria-checked="true"] .header-choice-check').isVisible(),true);
    await menu.locator('[data-value="completed"]').click();

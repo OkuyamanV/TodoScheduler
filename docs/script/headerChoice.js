@@ -4,6 +4,7 @@ const HeaderChoice = {
     controls: [],
     menu: null,
     active: null,
+    anchorRect: null,
 
     init() {
         const selects = document.querySelectorAll('.header-choice select');
@@ -66,7 +67,13 @@ const HeaderChoice = {
         document.addEventListener('focusin', closeOutside);
         // スクロール・画面回転時は古い位置のメニューを残さない。メニュー内のスクロールは許容。
         window.addEventListener('scroll', event => {
-            if (this.active && (!(event.target instanceof Node) || !this.menu.contains(event.target))) this.close(true);
+            if (!this.active || (event.target instanceof Node && this.menu.contains(event.target))) return;
+            // トリガーまで移動した直後は、既に反映済みのscrollイベントが遅れて届くことがある。
+            // 開いた時点から実際にトリガーが移動した場合だけ閉じる。
+            const rect = this.active.trigger.getBoundingClientRect();
+            if (this.anchorRect && ['top', 'left', 'right', 'bottom'].some(key => Math.abs(rect[key] - this.anchorRect[key]) > 0.5)) {
+                this.close(true);
+            }
         }, true);
         window.addEventListener('resize', () => this.close(true));
     },
@@ -122,6 +129,7 @@ const HeaderChoice = {
     position() {
         const gap = 4, margin = 8;
         const anchor = this.active.trigger.getBoundingClientRect();
+        this.anchorRect = anchor;
         const width = document.documentElement.clientWidth;
         const height = window.innerHeight;
         this.menu.style.maxHeight = '';
@@ -149,6 +157,7 @@ const HeaderChoice = {
         const control = this.active;
         if (!control) return;
         this.active = null;
+        this.anchorRect = null;
         this.menu.hidden = true;
         control.trigger.setAttribute('aria-expanded', 'false');
         if (restoreFocus) control.trigger.focus({ preventScroll: true });
