@@ -26,6 +26,13 @@ const App = {
     // 1. 初期化処理 (Initialization)
     // --------------------------------------------------------
     init() {
+        const now = new Date();
+        // 既存の保存データがない環境でのみ、リセットと同じ初期状態を保存する。
+        if (TodoStore.isFirstLaunch) {
+            DataManagement.apply('reset', [], null, now);
+            TodoStore.isFirstLaunch = false;
+        }
+
         // 各種機能（エフェクトエンジン、各モーダル）の初期化
         SoundManager.init(); // 音源ロードは非同期。タスク処理は待たない。
         AudioWarningToast.init();
@@ -39,7 +46,6 @@ const App = {
         this.bindEvents();
 
         // アプリ起動時の「現在時刻」を記録
-        const now = new Date();
         this.lastUpdatedMinute = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
 
         // 日替わり処理より前に旧バージョンのタスクの予定日を補間する

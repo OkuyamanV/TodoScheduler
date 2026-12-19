@@ -162,11 +162,17 @@ const DataManagementModal = {
         action.disabled = true;
         const now = new Date();
         let before;
+        const viewMode = document.getElementById('current-view-mode');
+        const previousViewMode = viewMode.value;
         try {
             const previousMissingFutureIds = TaskSchedule.getMissingFutureIds(now);
-            before = DataManagement.apply(mode, keys, this.backup, now, () =>
-                App.updateView(now, { checkNotifications: false, previousMissingFutureIds }));
+            before = DataManagement.apply(mode, keys, this.backup, now, () => {
+                // リセットした初期Todoをすぐ確認できるように通常表示へ戻す。
+                if (mode === 'reset') viewMode.value = 'incomplete';
+                App.updateView(now, { checkNotifications: false, previousMissingFutureIds });
+            });
         } catch (error) {
+            viewMode.value = previousViewMode;
             this.setError(error.message || 'データを保存できませんでした。', true);
             action.disabled = false;
             return;

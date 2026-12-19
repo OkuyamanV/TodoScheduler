@@ -6,7 +6,9 @@ const template={id:'routine',name:'routine',start:'08:00',end:'13:00',hasTime:tr
 const rec=(id,date=today,props={})=>({...template,id,scheduledDate:date,...props});
 const dataOf=(todos,date='Sat Dec 05 2026')=>({date,todos});
 const week=(day,todos)=>Object.fromEntries(Array.from({length:7},(_,i)=>[i,i===day?todos:[]]));
-function setup(saved={},date='2026-12-05T12:00:00+09:00'){
+function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024}={}){
+ // 既存の空データを前提にしたテストと、初回起動テストを区別する。
+ if(!fresh && !Object.keys(saved).length) saved={notifyConfig:{}};
  let stamp=new Date(date).getTime(), timer=0, visible=[], futureVisible=[], failSave=false;
  class FakeDate extends Date{constructor(...a){super(...(a.length?a:[stamp]))}static now(){return stamp}}
  const entries=Object.fromEntries(Object.entries(saved).map(([k,v])=>[k,JSON.stringify(v)]));
@@ -17,7 +19,7 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00'){
  const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
  for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
  return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
@@ -2223,10 +2225,10 @@ test('data refresh failure: restore missing keys, prior bytes and in-memory stat
 });
 test('data reset: all managed data and state reset; unrelated storage preserved; no auto-expansion',()=>{
     const h=setup({...dataSeed(),unrelated:{keep:true}});h.run('DataManagement.apply("reset",[],null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false}))');
-    assert.deepEqual(h.records(),[]);assert.deepEqual(JSON.parse(h.entries.dailyTodo),[]);assert.deepEqual(JSON.parse(h.entries.weeklyTodo),week(6,[]));
+    assert.equal(h.records().length,6);assert.deepEqual(JSON.parse(h.entries.dailyTodo),[]);assert.deepEqual(JSON.parse(h.entries.weeklyTodo),week(6,[]));
     assert.deepEqual(JSON.parse(h.entries.dailyActiveDays),[0,1,2,3,4,5,6]);assert.deepEqual(JSON.parse(h.entries.taskConfig),config(1,true));
     assert.equal(h.run('TodoStore.notifyConfig.volume'),.5);assert.deepEqual(JSON.parse(h.entries.settingsSectionStates),{});
-    assert.deepEqual(JSON.parse(h.entries.unrelated),{keep:true});assert.equal(setup(snapshot(h)).records().length,0);
+    assert.deepEqual(JSON.parse(h.entries.unrelated),{keep:true});assert.deepEqual(setup(snapshot(h)).records(),h.records());
 });
 test('data import: incoming current with a mismatched local source retains settings as detached',()=>{
     const h=setup({dailyTodo:[{...template,name:'local template',start:'14:00',end:'16:00'}]});
@@ -2257,4 +2259,85 @@ test('data deletion across midnight keeps yesterday occurrence guard until misse
     h.advance('2026-12-06T12:00:00+09:00');
     deleteData(h,['current']);
     assert.ok(!h.records().some(t=>t.fromDailyId==='late'&&t.scheduledDate===today));
+});
+
+// 初回起動とデータリセットに共通の初期データセット。
+const compactInitialNames=['未来の予定を追加','日間予定を設定','週間予定を設定','︙で編集・削除','完了済みを確認','通知音を設定'];
+const mobileInitialNames=['未来の予定を追加','日間スケジュールを設定','週間スケジュールを設定','︙からTodoを編集・削除','完了済みタスクを確認','設定画面で通知音を設定'];
+const desktopInitialNames=mobileInitialNames.map((name,index)=>index===4?'現在のTodoを切り替えて完了済みタスクを確認':name);
+test('initial dataset: viewport boundaries, exactly six ordered current tasks and default empty schedules/settings',()=>{
+    for(const [width,names] of [[320,compactInitialNames],[389,compactInitialNames],[390,mobileInitialNames],[600,mobileInitialNames],[601,desktopInitialNames],[1024,desktopInitialNames]]){
+        const h=setup({},'2026-12-05T00:00:00+09:00',{fresh:true,width});
+        assert.deepEqual(h.records().map(t=>t.name),names);
+        assert.deepEqual(h.visible().map(t=>t.name),names);assert.deepEqual(h.futureVisible(),[]);
+        assert.equal(new Set(h.records().map(t=>t.id)).size,6);
+        for(const t of h.records()){
+            assert.equal(t.scheduledDate,today);assert.equal(t.start,'00:00');assert.equal(t.end,'23:59');
+            assert.equal(t.hasTime,false);assert.equal(t.taskType,'check');assert.equal(t.isCarryOver,true);
+            assert.equal(t.isAdhoc,true);assert.equal(t.fromDailyId,null);assert.equal(t.fromWeeklyId,null);
+            assert.equal(t.isScheduleDetached,false);assert.equal(t.isDateOverride,false);
+            assert.equal(t.isCompleted,false);assert.equal(t.isFullCompleted,false);assert.equal(t.isDeleted,false);
+            assert.deepEqual(t.notifyOverride,legacyNotification('none'));
+            assert.ok(t.name.length<=30);
+        }
+        assert.deepEqual(JSON.parse(h.entries.dailyTodo),[]);assert.deepEqual(JSON.parse(h.entries.weeklyTodo),week(6,[]));
+        assert.deepEqual(JSON.parse(h.entries.dailyActiveDays),[0,1,2,3,4,5,6]);assert.deepEqual(JSON.parse(h.entries.taskConfig),config(1,true));
+        assert.equal(h.run('TodoStore.notifyConfig.showToast'),width>600);
+        assert.equal(h.run('TodoStore.notifyConfig.volume'),.5);assert.deepEqual(JSON.parse(h.entries.settingsSectionStates),{});
+        assert.equal(h.run('TodoStore.currentData.lastTaskExpansionAt'),new Date('2026-12-05T00:00:00+09:00').getTime());
+        h.run('App.tick();App.updateView();App.tick()');
+        assert.deepEqual(h.sounds,[]);assert.deepEqual(h.nodes,[]);assert.equal(h.run('TodoNotifier.unreadNotificationIds.size'),0);
+        assert.deepEqual(h.records().map(t=>t.name),names);
+    }
+});
+test('initial dataset: no regeneration for existing empty data, settings-only or templates-only storage',()=>{
+    for(const existing of [
+        {currentTodoList:dataOf([])}, {weeklyTodo:week(0,[])}, {dailyTodo:[]}, {dailyActiveDays:[]},
+        {taskConfig:config(3,false)}, {notifyConfig:{volume:.23}}, {settingsSectionStates:{notification:true}}
+    ]){
+        const h=setup(existing,undefined,{fresh:true,width:320});
+        assert.deepEqual(h.records(),[]);
+        assert.equal(h.run('TodoStore.isFirstLaunch'),false);
+    }
+    const h=setup({currentTodoList:dataOf([rec('existing',today,{isAdhoc:true})])},undefined,{fresh:true,width:320});
+    assert.deepEqual(h.records().map(t=>t.id),['existing']);
+});
+test('initial dataset: unrelated storage does not block fresh start and is preserved',()=>{
+    const h=setup({unrelated:{keep:true}},undefined,{fresh:true,width:390});
+    assert.deepEqual(h.records().map(t=>t.name),mobileInitialNames);
+    assert.deepEqual(JSON.parse(h.entries.unrelated),{keep:true});
+});
+test('initial dataset: resize/reload retains names and IDs; reset regenerates using current width',()=>{
+    const h=setup({},undefined,{fresh:true,width:320});const initial=h.records();
+    h.run('window.innerWidth=1024;App.updateView()');assert.deepEqual(h.records(),initial);
+    const reloaded=setup(snapshot(h),undefined,{fresh:true,width:390});
+    assert.deepEqual(reloaded.records(),initial);
+    reloaded.advance('2026-12-06T12:00:00+09:00');
+    reloaded.run('DataManagement.apply("reset",[],null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false}))');
+    assert.deepEqual(reloaded.records().map(t=>t.name),mobileInitialNames);
+    assert.ok(reloaded.records().every(t=>t.scheduledDate===next));
+    assert.ok(reloaded.records().every(t=>!initial.some(i=>i.id===t.id)));
+    assert.deepEqual(setup(snapshot(reloaded),undefined,{fresh:true,width:1024}).records(),reloaded.records());
+});
+test('initial dataset: deletion or completion does not recreate tasks on reload or day change',()=>{
+    const h=setup({},undefined,{fresh:true,width:390});
+    const [first,second,...remaining]=h.records();
+    h.run('TodoStore.currentData.todos[0].isCompleted=true;TodoStore.currentData.todos[1].isDeleted=true;TodoStore.saveCurrent(TodoStore.currentData);App.updateView()');
+    const reloaded=setup(snapshot(h),'2026-12-07T12:00:00+09:00',{fresh:true,width:320});
+    assert.deepEqual(reloaded.records(),remaining);assert.ok(reloaded.records().every(t=>t.scheduledDate===today));
+    deleteData(reloaded,['current']);assert.deepEqual(reloaded.records(),[]);
+    const empty=setup(snapshot(reloaded),'2026-12-08T12:00:00+09:00',{fresh:true,width:1024});
+    assert.deepEqual(empty.records(),[]);assert.deepEqual(empty.visible(),[]);
+});
+test('initial dataset: exporting/importing tutorial or empty full backup does not adapt names to target width',()=>{
+    const h=setup({},undefined,{fresh:true,width:320});
+    const backup=exportData(h,Object.keys(h.run('DataManagement.labels')));
+    const target=setup({},undefined,{fresh:true,width:1024});
+    loadBackup(target,backup,Object.keys(backup.data));
+    assert.deepEqual(target.records(),h.records());
+    deleteData(h,['current']);
+    const emptyBackup=exportData(h,Object.keys(h.run('DataManagement.labels')));
+    loadBackup(target,emptyBackup,Object.keys(emptyBackup.data));
+    assert.deepEqual(target.records(),[]);
+    assert.deepEqual(setup(snapshot(target),undefined,{fresh:true,width:390}).records(),[]);
 });

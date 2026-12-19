@@ -203,6 +203,8 @@ const server=http.createServer((req,res)=>{
    page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   // 既存の空データを前提にするケース。初回起動は別の専用ケースで検証。
+   await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
    await page.goto(url,{waitUntil:'domcontentloaded'});
    const section=page.locator('#section-future'), rows=section.locator('.future-todo-row');
    const add=section.getByRole('button',{name:'+ 未来のTodoに追加'});
@@ -377,6 +379,8 @@ const server=http.createServer((req,res)=>{
    page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   // 案内用Todoのない既存環境で、特定日変更の生成データを検証する。
+   await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.evaluate(()=>{
     TodoStore.saveDaily([TaskFactory.create({id:'daily-override',name:'日間の長い予定名を表示するテスト',start:'13:00',end:'14:00',taskType:'check'})]);
@@ -719,7 +723,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#current-list .todo-item').count(),0);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>t.fromDailyId==='routine'&&t.isDeleted)),true);
    assert.equal(await page.locator('#future-list').getByText('取り込んだ未来の予定').count(),1);
-   await dismissToast();await settingsOpen();await control('data-reset-open').click();
+   await dismissToast();await control('current-view-mode').selectOption('completed');await settingsOpen();await control('data-reset-open').click();
    assert.equal(await control('data-management-confirm-title').textContent(),'データリセットの確認');
    assert.equal(await control('data-management-confirm-title').evaluate(el=>getComputedStyle(el).color),
        await page.locator('#delete-modal h3').evaluate(el=>getComputedStyle(el).color));
@@ -727,15 +731,46 @@ const server=http.createServer((req,res)=>{
    await control('data-reset-open').click();
    await control('data-management-confirm-action').click();
    assert.equal(await top(page),null);
-   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),0);
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),6);
+   assert.equal(await control('current-view-mode').inputValue(),'incomplete');
+   assert.equal(await page.locator('#current-list .todo-item').count(),6);
    assert.equal(await page.evaluate(()=>TodoStore.dailyData.length),0);
    assert.equal(await page.evaluate(()=>TodoStore.notifyConfig.volume),.5);
    assert.equal(await page.evaluate(()=>localStorage.getItem('unrelated')),'keep');
    await page.reload({waitUntil:'domcontentloaded'});
-   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),0);
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),6);
    await control('notify-setup').click();
    assert.equal(await control('settings-section-dataManagement-toggle').getAttribute('aria-expanded'),'false');
    await ctx.close();console.log('PASS data management '+width+'px: buttons, export, file validation, partial import, confirmations, delete, reset and reload');
+  });
+  // 初回起動のチュートリアル：画面幅別文言と実DOMの表示、通常のデータとしての保存。
+  for(const width of [320,390,1024])await runCase('initial dataset '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const rows=page.locator('#current-list .todo-item'),names=rows.locator('.todo-name');
+   const expected=width<390
+    ? ['未来の予定を追加','日間予定を設定','週間予定を設定','︙で編集・削除','完了済みを確認','通知音を設定']
+    : ['未来の予定を追加','日間スケジュールを設定','週間スケジュールを設定','︙からTodoを編集・削除',width<=600?'完了済みタスクを確認':'現在のTodoを切り替えて完了済みタスクを確認','設定画面で通知音を設定'];
+   const records=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('currentTodoList')).todos);
+   assert.deepEqual(await names.allTextContents(),expected);
+   assert.equal(await page.locator('#future-list .future-todo-row').count(),0);
+   assert.equal(await page.locator('#daily-list-container .daily-todo-row').count(),0);
+   assert.equal(await page.locator('#week-grid .saved-todo').count(),0);
+   await page.evaluate(()=>document.fonts.ready);
+   const clipped=await names.evaluateAll(els=>els.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>({name:el.textContent,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth})));
+   assert.deepEqual(clipped,[],'initial Todo names should fit the tested viewport');
+   const original=await records();assert.ok(original.every(t=>t.isCarryOver&&t.isAdhoc&&t.start==='00:00'&&!t.hasTime&&t.notifyOverride.useDefault===false));
+   await page.evaluate(()=>App.tick());
+   assert.equal(await page.evaluate(()=>TodoNotifier.unreadNotificationIds.size),0);
+   await page.setViewportSize({width:width===1024?320:1024,height:760});
+   await page.reload({waitUntil:'domcontentloaded'});assert.deepEqual(await records(),original);
+   // 一括削除後にブラウザを再起動してもチュートリアルを復活させない。
+   await page.evaluate(()=>DataManagement.apply('delete',['current'],null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false})));
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await rows.count(),0);assert.deepEqual(await records(),[]);
+   await ctx.close();console.log('PASS initial dataset '+width+'px: names, fit, silence, resize/reload and no reseed after deletion');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

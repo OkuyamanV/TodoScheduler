@@ -465,7 +465,16 @@ const TaskConfig = {
    TodoStore: アプリケーションのデータ管理（LocalStorageとの通信と状態保持）
    目的: 週間、日間、現在のTodoデータ、および設定情報の保存と読み込みを行う
    ============================ */
+// 管理対象のキーは初回起動判定とデータ管理で共用する。
+const TODO_STORAGE_KEYS = Object.freeze([
+    'currentTodoList', 'dailyTodo', 'dailyActiveDays', 'weeklyTodo',
+    'taskConfig', 'notifyConfig', 'settingsSectionStates'
+]);
+
 const TodoStore = {
+    // SoundSettings.load() が初期値を保存する前に判定する。
+    // 空の配列・設定だけが保存されている既存環境も初回起動にはしない。
+    isFirstLaunch: TODO_STORAGE_KEYS.every(key => localStorage.getItem(key) === null),
 
     // --------------------------------------------------------
     // 1. 週間スケジュール (Weekly Schedule)
