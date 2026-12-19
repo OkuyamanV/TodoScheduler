@@ -25,6 +25,22 @@ const NotifySettingsModal = {
         document.getElementById('complete-sound-type').innerHTML = completeHtml;
         document.getElementById('full-complete-sound-type').innerHTML = completeHtml;
 
+        // 完了・完全完了のエフェクト選択肢は共通定義から生成する。
+        const effectHtml = Object.entries(EffectDefinitions)
+            .map(([id, effect]) => `<option value="${id}">${effect.name}</option>`).join('');
+        for (const key of ['complete', 'full-complete']) {
+            const select = document.getElementById(`${key}-effect-type`);
+            const preview = document.getElementById(`btn-preview-${key}-effect`);
+            select.innerHTML = effectHtml;
+            select.addEventListener('change', () => {
+                EffectManager.stopPreview();
+                this.refreshEffectPreview(key);
+            });
+            preview.onclick = () => {
+                if (select.value !== 'none') EffectManager.playPreview(select.value);
+            };
+        }
+
         // ② 各「▶ プレビュー」ボタンが押された時の処理（SoundManagerを呼び出して試し聴きする）
         document.getElementById('btn-preview-start').onclick = () => {
             const val = document.getElementById('notify-start-sound').value;
@@ -306,6 +322,12 @@ const NotifySettingsModal = {
         this.refreshTaskSettings();
     },
 
+    refreshEffectPreview(key) {
+        const value = document.getElementById(`${key}-effect-type`).value;
+        document.getElementById(`btn-preview-${key}-effect`).disabled =
+            value === 'none' || !EffectSettings.isId(value);
+    },
+
     refreshTaskSettings() {
         const skip = document.getElementById('skip-missed-tasks-toggle').checked;
         document.getElementById('max-missed-task-days-group').classList.toggle('hidden', skip);
@@ -334,9 +356,11 @@ const NotifySettingsModal = {
         document.getElementById('notify-start-sound').value = config.startSound || SoundSettings.defaults.startSound;
         document.getElementById('notify-end-sound').value = config.endSound || SoundSettings.defaults.endSound;
 
-        // ※ エフェクト系のトグルは、未設定(undefined)の場合はデフォルトでON(true)にする
-        document.getElementById('complete-effect-toggle').checked = config.completeEffect !== undefined ? config.completeEffect : true;
-        document.getElementById('full-complete-effect-toggle').checked = config.fullCompleteEffect !== undefined ? config.fullCompleteEffect : true;
+        const effects = EffectSettings.normalize(config);
+        document.getElementById('complete-effect-type').value = effects.completeEffectType;
+        document.getElementById('full-complete-effect-type').value = effects.fullCompleteEffectType;
+        this.refreshEffectPreview('complete');
+        this.refreshEffectPreview('full-complete');
 
         document.getElementById('complete-sound-toggle').checked = !!config.completeSound;
         document.getElementById('complete-sound-type').value = config.completeSoundType || SoundSettings.defaults.completeSoundType;
@@ -363,7 +387,10 @@ const NotifySettingsModal = {
         this.refreshTaskSettings();
 
         // モーダルを表示
-        ModalManager.open('notify-settings-modal', { onClose: this.cancelVolumeGesture });
+        ModalManager.open('notify-settings-modal', { onClose: () => {
+            this.cancelVolumeGesture();
+            EffectManager.stopPreview();
+        } });
         ModalManager.captureSnapshot('notify-settings-modal', () => this.getSnapshot(), {
             title: '設定画面を閉じますか？',
             onSave: () => this.handleSave()
@@ -389,8 +416,8 @@ const NotifySettingsModal = {
             startSound: document.getElementById('notify-start-sound').value,
             endSound: document.getElementById('notify-end-sound').value,
             volume: parseInt(document.getElementById('notify-volume').value) / 100,
-            completeEffect: document.getElementById('complete-effect-toggle').checked,
-            fullCompleteEffect: document.getElementById('full-complete-effect-toggle').checked,
+            completeEffectType: document.getElementById('complete-effect-type').value,
+            fullCompleteEffectType: document.getElementById('full-complete-effect-type').value,
             completeSound: document.getElementById('complete-sound-toggle').checked,
             completeSoundType: document.getElementById('complete-sound-type').value,
             fullCompleteSound: document.getElementById('full-complete-sound-toggle').checked,

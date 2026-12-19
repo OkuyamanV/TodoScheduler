@@ -51,9 +51,10 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [notifier.js](../docs/script/notifier.js) | `TodoNotifier` | 通知条件・履歴・未確認状態・タブ点滅、通知要求と表示の委譲 |
 | [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅、カード操作・独立アクションボタン・消去アニメーション |
 | [audioWarningToast.js](../docs/script/audioWarningToast.js) | `AudioWarningToast` | 再生制限の状態を購読し、システム警告を表示・解除 |
+| [effectDefinitions.js](../docs/script/effectDefinitions.js) | `EffectDefinitions`、`EffectSettings` | エフェクトID・表示名・生成処理、既定値・旧ON/OFFからの移行、ID検証 |
 | [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundDefinitions`、`SoundSettings`、`NotificationSettings` | 音源 ID・表示名・相対 URL、設定初期値と旧 ID の移行、通知方法・音源の独立継承と実際の通知判定 |
 | [soundManager.js](../docs/script/soundManager.js) | `SoundManager` | Web Audio 状態、WAV 読み込み、再生キュー・期限・割り込み |
-| [effectManager.js](../docs/script/effectManager.js) | `EffectManager` | 完了・完全完了のパーティクル演出、フレーム時間と画面幅に応じた制御 |
+| [effectManager.js](../docs/script/effectManager.js) | `EffectManager` | エフェクトIDによる再生、試し再生の独立管理・片付け、パーティクル演出、フレーム時間と画面幅に応じた制御 |
 
 `App` は処理の窓口・調停役。フォームや描画側が個別に保存・通知・同期処理を複製せず、既存の担当モジュールを活用する。
 
@@ -237,7 +238,12 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 未解除の自動通知音は溜めない。初回操作による解除処理中のみ、完了と試聴は期限内で待機できる。再生可能になるまでは `AudioWarningToast` の黄色系の案内を維持する。最初から再生可能な環境では表示しない。
 AudioContext の状態と音源読み込み状態は別であり、制限解除が全音源読み込み完了を意味するわけではない。
 
-`EffectManager` は `TaskManager` の明示的な完了/完全完了操作から呼ばれる。エフェクト有効/無効はサウンドから独立し、一括完全完了では演出・音を一度だけ実行する。
+### 完了エフェクト
+
+- `EffectDefinitions` は `none`（なし）、`powa`（ふわふわ）、`confetti`（紙吹雪）を定義する。登録時に表示名と生成処理を対応づけ、設定画面の選択肢と `EffectManager.play(id)` が同じ定義を利用する。
+- `notifyConfig.completeEffectType`、`fullCompleteEffectType` は独立したエフェクトID。旧booleanの `completeEffect`、`fullCompleteEffect` はONなら対応する既存エフェクト（powa / confetti）、OFFならnoneへ移行する。旧フィールドは新規保存から除外する。読み込み時の不正値は既定値、インポート時は既知IDまたは旧booleanの検証を行う。既存のバックアップ形式version 1は新アプリで読み込める。
+- `EffectManager` は `TaskManager` の明示的な完了/完全完了操作から呼ばれる。エフェクト有効/無効はサウンドから独立し、一括完全完了では演出・音を一度だけ実行する。時間経過による自動完了や削除・未完了化では演出を再生しない。
+- 試し再生は保存前のフォーム値を使う。プレビュー粒子を識別し、再生し直す場合・選択変更・設定モーダル終了時はプレビュー粒子だけを除去する。通常の粒子・サウンド・Todoデータとは独立し、既存のアニメーションループを共用する。粒子がなくなればループを停止する。エフェクトとテーマカラーの連携は後続改修で扱う。
 
 ## 8. モーダル・設定・レスポンシブ UI
 

@@ -19,9 +19,9 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  const doc={title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,play:id=>{if(id!=='none')effects.push(id)}},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
- for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
+ for(const file of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
  return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
@@ -48,7 +48,7 @@ test('rollover clears old start/end toasts and both ID sets; new task notifies s
 test('cleanup preserves system and today toasts/IDs, keeps blinking',()=>{let h=setup({currentTodoList:dataOf([rec('new',next),rec('old')])});h.run('TodoNotifier.send("old","x","old","piano");TodoNotifier.send("end","x","end-old","chime");TodoNotifier.send("system","x","system","chime");TodoNotifier.send("new","x","new","piano");TodoNotifier.notifiedStartIds.add("new");TodoNotifier.notifiedStartIds.add("old")');h.advance('2026-12-06T12:00:00+09:00');h.run('App.updateView()');assert.deepEqual(h.nodes.map(n=>n.id),['toast-system','toast-new']);assert.equal(h.run('TodoNotifier.unreadNotificationIds.has("new")'),true);assert.equal(h.run('TodoNotifier.notifiedStartIds.has("new")'),true);assert.equal(h.run('TodoNotifier.notifiedStartIds.has("old")'),false);assert.notEqual(h.run('TodoNotifier.blinkInterval'),null)});
 test('when last notification expires, title and blink restored even for manual update',()=>{let h=setup({currentTodoList:dataOf([rec('old')])});h.run('App.tick();document.title="【！】新着Todo"');h.advance('2026-12-06T12:00:00+09:00');h.run('App.updateView()');assert.equal(h.nodes.length,0);assert.equal(h.run('TodoNotifier.blinkInterval'),null);assert.equal(h.doc.title,'TodoScheduler')});
 test('old toasts already animating out are also removed at rollover',()=>{let h=setup({currentTodoList:dataOf([rec('old')])});h.run('App.tick();TodoNotifier.dismiss("old")');assert.equal(h.nodes.length,1);h.advance('2026-12-06T12:00:00+09:00');h.run('App.updateView()');assert.equal(h.nodes.length,0);for(const c of h.callbacks.filter(c=>c.ms===500))c.fn();assert.equal(h.run('TodoNotifier.blinkInterval'),null)});
-test('manual completion and full-completion sound/effect both unchanged for carried task',()=>{let h=setup({currentTodoList:dataOf([rec('past',past)])});h.run('TaskManager.completeTodo("past");TaskManager.confirmFullComplete("past")');assert.deepEqual(h.sounds,[['complete','game3','complete'],['complete','game4','fullComplete']]);assert.deepEqual(h.effects,['complete','full']);assert.equal(h.records()[0].scheduledDate,past);assert.equal(h.records()[0].isFullCompleted,true)});
+test('manual completion and full-completion sound/effect both unchanged for carried task',()=>{let h=setup({currentTodoList:dataOf([rec('past',past)])});h.run('TaskManager.completeTodo("past");TaskManager.confirmFullComplete("past")');assert.deepEqual(h.sounds,[['complete','game3','complete'],['complete','game4','fullComplete']]);assert.deepEqual(h.effects,['powa','confetti']);assert.equal(h.records()[0].scheduledDate,past);assert.equal(h.records()[0].isFullCompleted,true)});
 
 // Step 5: missed-day expansion
 const config=(maxMissedTaskDays=3,skipMissedTasks=false)=>({skipMissedTasks,maxMissedTaskDays});
@@ -158,7 +158,7 @@ test('one eligible task: confirmation, cancel without modification, confirm with
  h.run('confirmCallback=null;TaskManager.confirmAllFullComplete();confirmCallback()');
  assert.equal(h.records().find(t=>t.id==='eligible').isFullCompleted,true);
  for(const t of h.records().filter(t=>t.id!=='eligible')) assert.deepEqual(t,baseline.find(x=>x.id===t.id));
- assert.deepEqual(h.effects,['full']);assert.deepEqual(h.sounds.slice(sounds),[['complete','game4','fullComplete']]);
+ assert.deepEqual(h.effects,['confetti']);assert.deepEqual(h.sounds.slice(sounds),[['complete','game4','fullComplete']]);
  for(const c of h.callbacks.filter(c=>c.ms===500))c.fn();
  assert.ok(!h.nodes.some(n=>n.id==='toast-end-eligible'));
  assert.ok(h.nodes.some(n=>n.id==='toast-end-uncompleted'));
@@ -199,7 +199,7 @@ test('duration source can manually complete early with actual finish time; later
  const base=h.sounds.length;
  h.run('App.completeTodo("timed")');
  assert.equal(h.records()[0].isCompleted,true);assert.equal(h.records()[0].completedTime,'12:00');
- assert.deepEqual(h.visible(),[]);assert.deepEqual(h.sounds.slice(base),[['complete','game3','complete']]);assert.deepEqual(h.effects,['complete']);
+ assert.deepEqual(h.visible(),[]);assert.deepEqual(h.sounds.slice(base),[['complete','game3','complete']]);assert.deepEqual(h.effects,['powa']);
  for(const c of h.callbacks.filter(c=>c.ms===500))c.fn();
  assert.ok(!h.nodes.some(n=>n.id==='toast-timed'));
  h.get('current-view-mode').value='completed';h.run('App.updateView()');assert.equal(h.visible()[0].id,'timed');
@@ -2340,4 +2340,71 @@ test('initial dataset: exporting/importing tutorial or empty full backup does no
     loadBackup(target,emptyBackup,Object.keys(emptyBackup.data));
     assert.deepEqual(target.records(),[]);
     assert.deepEqual(setup(snapshot(target),undefined,{fresh:true,width:390}).records(),[]);
+});
+
+// 完了エフェクトの選択・旧設定・バックアップ互換性。
+test('effect settings: migrate both legacy toggles independently and preserve unrelated settings',()=>{
+    for(const complete of [true,false])for(const full of [true,false]){
+        const h=setup({notifyConfig:{completeEffect:complete,fullCompleteEffect:full,volume:.27,completeSound:false}});
+        const saved=JSON.parse(h.entries.notifyConfig);
+        assert.equal(saved.completeEffectType,complete?'powa':'none');
+        assert.equal(saved.fullCompleteEffectType,full?'confetti':'none');
+        assert.equal(saved.volume,.27);assert.equal(saved.completeSound,false);
+        assert.ok(!Object.hasOwn(saved,'completeEffect')&&!Object.hasOwn(saved,'fullCompleteEffect'));
+        assert.deepEqual(JSON.parse(setup({notifyConfig:saved}).entries.notifyConfig),saved);
+    }
+});
+test('effect settings: valid new ID wins over legacy, malformed persisted values fall back safely',()=>{
+    for(const value of ['unknown','constructor','__proto__',true,null,{},[]]){
+        const h=setup({notifyConfig:{completeEffectType:value,fullCompleteEffectType:'none',completeEffect:false,fullCompleteEffect:true}});
+        const saved=JSON.parse(h.entries.notifyConfig);
+        assert.equal(saved.completeEffectType,'powa');assert.equal(saved.fullCompleteEffectType,'none');
+    }
+    const h=setup({notifyConfig:{completeEffectType:'confetti',fullCompleteEffectType:'powa',completeEffect:false}});
+    assert.equal(h.run('TodoStore.notifyConfig.completeEffectType'),'confetti');
+    assert.equal(h.run('TodoStore.notifyConfig.fullCompleteEffectType'),'powa');
+});
+test('effect settings: swapped effects play for manual completion and full completion; batch plays once',()=>{
+    const h=setup({notifyConfig:{completeEffectType:'confetti',fullCompleteEffectType:'powa',completeSound:false,fullCompleteSound:false,startNotify:false,endNotify:false},
+      currentTodoList:dataOf([rec('a'),rec('b'),rec('c',today,{isCompleted:true})])});
+    h.run('TaskManager.completeTodo("a");TaskManager.confirmFullComplete("a");TaskManager.completeTodo("b");TaskManager.confirmAllFullComplete()');
+    assert.deepEqual(h.effects,['confetti','powa','confetti','powa']);
+    assert.deepEqual(h.sounds,[]);assert.ok(h.records().every(t=>t.isFullCompleted));
+});
+test('effect settings: none suppresses effects independently of completion sounds',()=>{
+    const h=setup({notifyConfig:{completeEffectType:'none',fullCompleteEffectType:'none',startNotify:false,endNotify:false},
+      currentTodoList:dataOf([rec('a')])});
+    h.run('TaskManager.completeTodo("a");TaskManager.confirmFullComplete("a")');
+    assert.deepEqual(h.effects,[]);
+    assert.deepEqual(h.sounds,[['complete','game3','complete'],['complete','game4','fullComplete']]);
+    assert.equal(h.records()[0].isFullCompleted,true);
+});
+test('effect settings: old backup is accepted, canonical export round-trips, reset restores defaults',()=>{
+    const source=setup(dataSeed());
+    const backup=exportData(source,['settings']);
+    const config=backup.data.settings.notifyConfig;
+    delete config.completeEffectType;delete config.fullCompleteEffectType;
+    config.completeEffect=false;config.fullCompleteEffect=true;
+    const h=setup();loadBackup(h,backup,['settings']);
+    assert.equal(h.run('TodoStore.notifyConfig.completeEffectType'),'none');
+    assert.equal(h.run('TodoStore.notifyConfig.fullCompleteEffectType'),'confetti');
+    const canonical=exportData(h,['settings']);
+    assert.ok(!Object.hasOwn(canonical.data.settings.notifyConfig,'completeEffect'));
+    const target=setup();loadBackup(target,canonical,['settings']);
+    assert.deepEqual(exportData(target,['settings']).data.settings,canonical.data.settings);
+    target.run('DataManagement.apply("reset",[],null,new Date())');
+    assert.equal(target.run('TodoStore.notifyConfig.completeEffectType'),'powa');
+    assert.equal(target.run('TodoStore.notifyConfig.fullCompleteEffectType'),'confetti');
+});
+test('effect settings: malformed effect IDs and legacy flags in backup are rejected without modifying storage',()=>{
+    const h=setup(dataSeed()),backup=exportData(h,['settings']),before={...h.entries};
+    for(const mutate of [
+        c=>c.completeEffectType='unknown',c=>c.fullCompleteEffectType='__proto__',
+        c=>c.completeEffectType=true,c=>delete c.fullCompleteEffectType,
+        c=>{delete c.completeEffectType;c.completeEffect='true'}
+    ]){
+        const bad=structuredClone(backup);mutate(bad.data.settings.notifyConfig);
+        assert.throws(()=>loadBackup(h,bad,['settings']),/エフェクト設定/);
+        assert.deepEqual(h.entries,before);
+    }
 });

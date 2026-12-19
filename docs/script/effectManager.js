@@ -23,6 +23,7 @@ const EffectManager = {
         // エフェクト表示用の透明なレイヤーを画面最前面に作成する
         this.container = document.createElement('div');
         this.container.id = 'effect-overlay';
+        this.container.setAttribute('aria-hidden', 'true');
         
         // 画面全体を覆うが、クリック等は下の要素を透過させる（pointerEvents: 'none'）
         Object.assign(this.container.style, {
@@ -153,8 +154,28 @@ const EffectManager = {
     // 3. エフェクトの発動メソッド (Effect Triggers)
     // --------------------------------------------------------
 
-    // 通常完了時：画面下からフワフワと上昇する「ポワポワ」エフェクト
-    playComplete() {
+    // 定義されたエフェクトIDだけを再生する。なし・未知のIDは何も生成しない。
+    play(id, preview = false) {
+        if (!EffectSettings.isId(id) || !this.container) return;
+        EffectDefinitions[id].spawn?.(this, preview);
+    },
+
+    playPreview(id) {
+        this.stopPreview();
+        this.play(id, true);
+    },
+
+    // 試し再生の粒子だけを除去し、本来の完了演出には影響させない。
+    stopPreview() {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            if (!this.particles[i].preview) continue;
+            this.particles[i].el.remove();
+            this.particles.splice(i, 1);
+        }
+    },
+
+    // 画面下からフワフワと上昇する「ふわふわ」エフェクト
+    spawnFuwa(preview = false) {
         const count = this.getResponsiveEffectCount(25); // 粒の数
         const w = window.innerWidth;
         const h = window.innerHeight;
@@ -174,7 +195,7 @@ const EffectManager = {
             this.container.appendChild(el);
 
             this.particles.push({
-                el: el, type: 'powa',
+                el: el, type: 'powa', preview,
                 x: Math.random() * w, // 横幅のどこかランダムな位置から発生
                 y: h + 20,            // 画面の少し下からスタート
                 
@@ -191,8 +212,8 @@ const EffectManager = {
         this.startLoop();
     },
 
-    // 完全完了時：画面の左右下端から中央へ向かって放たれる「紙吹雪」エフェクト
-    playFullComplete() {
+    // 画面の左右下端から中央へ向かって放たれる「紙吹雪」エフェクト
+    spawnConfetti(preview = false) {
         const count = this.getResponsiveEffectCount(80); // 豪華にするため粒の数を多くする
         const w = window.innerWidth;
         const h = window.innerHeight;
@@ -223,7 +244,7 @@ const EffectManager = {
             const baseVy = (h / 70) * (Math.random() * 0.7 + 0.3);
 
             this.particles.push({
-                el: el, type: 'confetti',
+                el: el, type: 'confetti', preview,
                 x: isLeft ? -50 : w + 50, // 画面外の左右どちらかからスタート
                 y: startY, 
                 
