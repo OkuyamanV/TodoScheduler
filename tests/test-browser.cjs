@@ -379,6 +379,8 @@ const server=http.createServer((req,res)=>{
    page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   // 案内用Todoのない既存環境で、特定日変更の生成データを検証する。
+   await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.evaluate(()=>{
     TodoStore.saveDaily([TaskFactory.create({id:'daily-override',name:'日間の長い予定名を表示するテスト',start:'13:00',end:'14:00',taskType:'check'})]);
