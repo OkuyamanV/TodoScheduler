@@ -424,7 +424,8 @@ h2 {
 
     .header-choice-trigger {
         font-size: clamp(0.74rem, calc(2vw + 0.29rem), 0.82rem);
-        padding: 5px 6px;
+        gap: 4px;
+        padding: 5px 5px;
         min-height: 32px;
     }
 }
@@ -437,7 +438,6 @@ h2 {
 
     .header-choice-trigger {
         font-size: 0.74rem;
-        padding: 5px 6px;
     }
 }
 
