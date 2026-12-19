@@ -1428,7 +1428,7 @@ for(const [label,record,context] of saveRoutes){
         const h=fixture(),before=h.entries.currentTodoList;
         for(const end of ['11:59','12:00']){
             unifiedSave(h,context,'08:00',end);
-            assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/時間経過タイプの終了時間は現在時刻より後/);assert.deepEqual(h.sounds,[]);
+            assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/自動完了タイプの終了時間は現在時刻より後/);assert.deepEqual(h.sounds,[]);
         }
         unifiedSave(h,context,'08:00','11:59','check');
         assert.equal(h.records()[0].isCompleted,false);assert.equal(h.visible().length,1);assert.equal(h.get('todo-error-msg').style.display,'none');

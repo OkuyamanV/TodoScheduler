@@ -241,7 +241,7 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>{TodoModal.setTime('start','11:00');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    assert.equal((await todos()).length,0);
-   await checkHeader('時間経過タイプの終了時間は現在時刻より後に設定してください');
+   await checkHeader('自動完了タイプの終了時間は現在時刻より後に設定してください');
    await page.evaluate(()=>{TodoModal.setTime('start','12:01');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');
    await checkHeader('終了時間は開始時間よりも後に設定する必要があります');

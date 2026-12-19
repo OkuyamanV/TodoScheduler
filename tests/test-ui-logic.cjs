@@ -76,7 +76,7 @@ test('future rows sort by date first, then selected time, with start-only time a
    assert.deepEqual([...h.matchAll(/class="todo-name" title="([^"]+)"/g)].map(m=>m[1]),expected);
    assert.match(h,/<span class="future-todo-time">12:00<\/span>/);
    assert.match(h,/<span class="future-todo-time">09:00 ～ 10:00<\/span>/);
-   assert.match(h,/時間経過/);assert.match(h,/チェック/);assert.match(h,/未来のTodoに追加/);
+   assert.match(h,/自動完了/);assert.match(h,/チェック/);assert.match(h,/未来のTodoに追加/);
    assert.equal((h.match(/App.editFutureTodo/g)||[]).length,4);assert.equal((h.match(/App.deleteFutureTodo/g)||[]).length,4);
    assert.ok(!h.includes('completeTodo'));
  }
@@ -191,7 +191,7 @@ test('skipped future row shows neutral state and original type in title, distinc
     TodoStore.dailyData=[{id:"skip-ui",skipPeriod:{startDate:"2026-12-05",endDate:"2026-12-06"}}];TodoStore.dailyActiveDays=[6,0];
     const skippedUi=make("skipped-ui","2026-12-05",{fromDailyId:"skip-ui",isScheduleDetached:true,taskType:"duration"});
     TodoRenderer.renderFuture([skippedUi],"start",skipUiNow,new Set(["skipped-ui"]));`);
-    const html=get('future-list').innerHTML;assert.match(html,/future-todo-row schedule-skipped todo-highlighted/);assert.match(html,/スキップ期間中（時間経過）/);assert.match(html,/>スキップ<\/div>/);assert.doesNotMatch(html,/source-missing/);assert.match(html,/App.editFutureTodo/);
+    const html=get('future-list').innerHTML;assert.match(html,/future-todo-row schedule-skipped todo-highlighted/);assert.match(html,/スキップ期間中（自動完了）/);assert.match(html,/>スキップ<\/div>/);assert.doesNotMatch(html,/source-missing/);assert.match(html,/App.editFutureTodo/);
     run('TodoStore.dailyData=[];TodoRenderer.renderFuture([{...skippedUi,scheduledDate:"2026-12-06"}],"start",skipUiNow)');
     assert.match(get('future-list').innerHTML,/source-missing/);assert.doesNotMatch(get('future-list').innerHTML,/schedule-skipped/);
 });

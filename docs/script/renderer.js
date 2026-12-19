@@ -209,7 +209,7 @@ const TodoRenderer = {
         const sorted = this.sortByDate(todos, sortType, todayKey);
         list.innerHTML = sorted.map(t => {
             const name = this.escapeName(t.name);
-            const type = t.taskType === 'check' ? 'チェック' : '時間経過';
+            const type = t.taskType === 'check' ? 'チェック' : '自動完了';
             const date = t.scheduledDate.replace(/-/g, '/');
             const time = t.hasTime && t.end !== '23:59' ? `${t.start} ～ ${t.end}` : t.start;
             // 時計を巻き戻した場合などの展開済みデータも保護する。
@@ -332,7 +332,7 @@ const TodoRenderer = {
         sorted.forEach(t => {
             const endPart = (t.hasTime && t.end !== "23:59") ? t.end : '';
             const timeDisplay = `<span class="schedule-time-start">${t.start}</span><span class="schedule-time-sep">～</span><span class="schedule-time-end">${endPart}</span>`;
-            const typeDisplay = t.taskType === 'check' ? 'チェック' : '時間経過';
+            const typeDisplay = t.taskType === 'check' ? 'チェック' : '自動完了';
 
             const isLongName = Array.from(t.name).length >= 13;
             const rowClass = `daily-todo-row ${isLongName ? 'long-name' : 'short-name'}`;
