@@ -38,8 +38,9 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | ファイル | 主なオブジェクト | 責務・入口 |
 | --- | --- | --- |
 | [main.js](../docs/script/main.js) | `App` | 起動、入力イベントの配線、編集コンテキスト、定期チェック、日替わり、スケジュール展開、ビュー更新 |
-| [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定・個別通知の正規化 |
+| [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig`、`TaskSort` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定・個別通知の正規化、表示用の並び替え |
 | [taskManager.js](../docs/script/taskManager.js) | `TaskManager` | 保存・編集・削除・完了・復活、特定日の変更、スキップ期間保存、一括編集・元スケジュールとの同期 |
+| [headerChoice.js](../docs/script/headerChoice.js) | `HeaderChoice` | セクション見出しの共通選択メニュー、選択状態の反映、配置・フォーカス・キーボード操作 |
 | [renderer.js](../docs/script/renderer.js) | `TodoRenderer` | 現在・未来・日間・週間の描画、並べ替え、表示状態、必要時のスクロール |
 | [todoModal.js](../docs/script/todoModal.js) | `TodoModal` | Todo 入力フォーム、時刻ホイール、入力の連動、編集セッションの比較用データ |
 | [dialogs.js](../docs/script/dialogs.js) | `DayCopyModal`、`WeeklyEditModal`、`ScheduleSkipModal`、各確認モーダル | 出現曜日・一括編集の適用先、スキップ設定、削除・完全完了・未保存確認 |
@@ -55,6 +56,10 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [effectManager.js](../docs/script/effectManager.js) | `EffectManager` | 完了・完全完了のパーティクル演出、フレーム時間と画面幅に応じた制御 |
 
 `App` は処理の窓口・調停役。フォームや描画側が個別に保存・通知・同期処理を複製せず、既存の担当モジュールを活用する。
+
+- `TaskSort.sort()` は表示用にコピーした配列を並べ替える。実体Todoは開始/終了順で予定日を優先、名前順では日本語の照合順でTodo名を優先して同名を集め、同名内は予定日・開始時刻順。テンプレートは各配列内で日付判定なし。各セクションのselectの値を使い、保存配列やバックアップ形式は変更しない。
+- `HeaderChoice` は既存のselectを値・選択肢の保持元として利用し、共通のボタンとbody直下のメニューを描画する。選択時はselectのchangeイベントを経由し、プログラムによる値変更はrefreshで反映する。
+- `TodoModal.applyTimeMode()` と `applyCompletionMethod()` は終了ホイールを隠す直前に実際の終了時刻を退避し、期間指定時の完了方法とチェック時の持ち越し値をモーダルの編集中だけ保持する。新規、別Todoの編集、特定日の読み直しで初期化する。スナップショットと保存は表示中の設定に従う。
 
 ## 3. データ構造・保存
 

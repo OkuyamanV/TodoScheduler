@@ -40,6 +40,14 @@ const server=http.createServer((req,res)=>{
  const storage=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('weeklyTodo')));
  const draft=page=>page.locator('#input-todo-name').inputValue();
  const save=page=>page.locator('#modal-save').click();
+ const chooseHeader=async(page,id,value)=>{
+  await page.locator('#'+id+'-trigger').click();
+  const menu=page.locator('#header-choice-menu');
+  assert.equal(await menu.isVisible(),true);
+  await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
+  assert.equal(await page.locator('#'+id).inputValue(),value);
+  assert.equal(await menu.isHidden(),true);
+ };
  // 出現アニメーション中の一時的な translateX を、確定位置のはみ出しと混同しない。
  const waitForToastEntry=toast=>toast.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
  const openConfirm=async(page,name='変更後')=>{
@@ -241,7 +249,7 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>{TodoModal.setTime('start','11:00');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    assert.equal((await todos()).length,0);
-   await checkHeader('時間経過タイプの終了時間は現在時刻より後に設定してください');
+   await checkHeader('自動完了タイプの終了時間は現在時刻より後に設定してください');
    await page.evaluate(()=>{TodoModal.setTime('start','12:01');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');
    await checkHeader('終了時間は開始時間よりも後に設定する必要があります');
@@ -270,9 +278,9 @@ const server=http.createServer((req,res)=>{
     parts.every((p,i)=>p.left>=row.left&&p.right<=row.right&&(i===0||p.left>=parts[i-1].right-1))&&
     whenScroll<=whenWidth+1&&typeScroll<=typeWidth+1),JSON.stringify(sizes));
    if(width===320)assert.ok(sizes[1].nameScroll>sizes[1].nameWidth);
-   await page.locator('#current-view-mode').selectOption('completed');assert.equal(await rows.count(),2);
-   await page.locator('input[name="sort-future"][value="end"]').check();assert.equal(await rows.count(),2);
-   assert.equal(await page.locator('input[name="sort-current"][value="start"]').isChecked(),true);
+   await chooseHeader(page,'current-view-mode','completed');assert.equal(await rows.count(),2);
+   await chooseHeader(page,'sort-future','end');assert.equal(await rows.count(),2);
+   assert.equal(await page.locator('#sort-current').inputValue(),'start');
 
    // 編集、日付だけの未保存確認、キャンセル、削除確認。
    const firstRow=rows.filter({hasText:'開始のみの長いタスク名'});
@@ -349,14 +357,14 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
    await save(page);assert.equal(await reserved.count(),0);assert.equal(await current.count(),1);assert.equal((await todos()).find(t=>t.id===same.id).start,'09:05');
    await current.locator('.menu-dots').click();await current.getByRole('button',{name:'完了',exact:true}).click();
-   await page.locator('#current-view-mode').selectOption('completed');
+   await chooseHeader(page,'current-view-mode','completed');
    await current.locator('.menu-dots').click();await current.getByRole('button',{name:'未完了にする'}).click();
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
    await page.evaluate(()=>{TodoModal.setTime('start','11:30');TodoModal.setTime('end','12:30')});
    await save(page);assert.equal(await reserved.count(),1);assert.equal(await current.count(),0);
    const restored=(await todos()).find(t=>t.name==='今日の予約');
    assert.notEqual(restored.id,same.id);assert.equal(restored.isCompleted,false);
-   await page.locator('#current-view-mode').selectOption('incomplete');
+   await chooseHeader(page,'current-view-mode','incomplete');
    // 現在のTodoの追加は開始時刻の初期値を現在のまま維持し、変更して未来へ保存できる。
    await page.locator('#current-list .add-btn').click();assert.equal(await date.isVisible(),false);
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
@@ -723,7 +731,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#current-list .todo-item').count(),0);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>t.fromDailyId==='routine'&&t.isDeleted)),true);
    assert.equal(await page.locator('#future-list').getByText('取り込んだ未来の予定').count(),1);
-   await dismissToast();await control('current-view-mode').selectOption('completed');await settingsOpen();await control('data-reset-open').click();
+   await dismissToast();await chooseHeader(page,'current-view-mode','completed');await settingsOpen();await control('data-reset-open').click();
    assert.equal(await control('data-management-confirm-title').textContent(),'データリセットの確認');
    assert.equal(await control('data-management-confirm-title').evaluate(el=>getComputedStyle(el).color),
        await page.locator('#delete-modal h3').evaluate(el=>getComputedStyle(el).color));
@@ -733,6 +741,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await top(page),null);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.length),6);
    assert.equal(await control('current-view-mode').inputValue(),'incomplete');
+   assert.equal(await page.locator('#current-view-mode-trigger .header-choice-label').textContent(),'進行中のタスク');
    assert.equal(await page.locator('#current-list .todo-item').count(),6);
    assert.equal(await page.evaluate(()=>TodoStore.dailyData.length),0);
    assert.equal(await page.evaluate(()=>TodoStore.notifyConfig.volume),.5);
@@ -771,6 +780,155 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>DataManagement.apply('delete',['current'],null,new Date(),()=>App.updateView(new Date(),{checkNotifications:false})));
    await page.reload({waitUntil:'domcontentloaded'});assert.equal(await rows.count(),0);assert.deepEqual(await records(),[]);
    await ctx.close();console.log('PASS initial dataset '+width+'px: names, fit, silence, resize/reload and no reseed after deletion');
+  });
+  for(const width of [320,390,1024])await runCase('time draft and section sorting '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.locator('#future-list .add-btn').click();
+   const timeMode=page.locator('#input-has-time'),method=page.locator('#input-task-type'),carry=page.locator('#input-is-carry-over');
+   assert.deepEqual(await timeMode.locator('option').allTextContents(),['開始時間と終了時間','開始時間のみ']);
+   assert.deepEqual(await method.locator('option').allTextContents(),['終了時間に自動完了','チェックして完了']);
+   assert.equal(await page.locator('#task-type-group > label').textContent(),'完了方法');
+   const weights=await page.locator('#todo-modal .time-picker-block > label').evaluateAll(els=>els.map(el=>getComputedStyle(el).fontWeight));
+   assert.deepEqual(weights,['700','700']);
+   await page.waitForFunction(()=>!TodoModal.pendingTimes.end);
+   // 実際のホイール位置を変更する（setTimeの初期値をそのまま使わない）。
+   await page.evaluate(()=>{document.getElementById('end-hour').scrollTop=11*40;document.getElementById('end-min').scrollTop=30*40});
+   await page.waitForFunction(()=>TodoModal.getTime('end')==='11:30');
+   await method.selectOption('check');await carry.check();
+   await timeMode.selectOption('false');assert.equal(await method.isDisabled(),true);assert.equal(await carry.isChecked(),true);
+   await timeMode.selectOption('true');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
+   await page.waitForFunction(()=>!TodoModal.pendingTimes.end);assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'11:30');
+   await method.selectOption('duration');assert.equal(await carry.isChecked(),false);
+   await timeMode.selectOption('false');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
+   await timeMode.selectOption('true');assert.equal(await method.inputValue(),'duration');assert.equal(await carry.isChecked(),false);
+   await page.waitForFunction(()=>!TodoModal.pendingTimes.end);assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'11:30');
+   await page.locator('#modal-cancel').click();
+   await page.locator('#future-list .add-btn').click();assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'10:00');assert.equal(await method.inputValue(),'duration');
+   await page.locator('#modal-cancel').click();
+
+   await page.evaluate(()=>{
+     const create=(id,name,start,end,scheduledDate,extra={})=>TaskFactory.create({id,name,start,end,scheduledDate,taskType:'check',notifyOverride:'none',...extra});
+     const task=(id,name,start,end,date,extra)=>create(id,name,start,end,date,{isAdhoc:true,...extra});
+     TodoStore.saveCurrent({...TodoStore.currentData,todos:[
+       task('c-b','かき','08:00','11:00','2026-12-14'),task('c-a','あさ','09:00','10:00','2026-12-14'),
+       task('c-a-old','あさ','10:00','11:00','2026-12-13',{isCarryOver:true}),
+       task('done-b','かき','08:00','11:00','2026-12-14',{isCompleted:true,completedTime:'09:00'}),
+       task('done-a','あさ','09:00','10:00','2026-12-14',{isCompleted:true,completedTime:'10:00'}),
+       task('f-b-first','かき','08:00','11:00','2026-12-15'),
+       task('f-a-first','あさ','09:00','10:00','2026-12-15',{taskType:'duration'}),
+       task('f-a-second','あさ','08:00','09:00','2026-12-16')
+     ]});
+     TodoStore.saveDaily([create('d-b','かき','13:00','16:00',null),create('d-a','あさ','14:00','15:00',null,{taskType:'duration'})]);
+     const week=TodoStore.data;week[1]=[create('w-b','かき','13:00','16:00',null),create('w-a','あさ','14:00','15:00',null)];
+     TodoStore.saveWeekly(week);App.updateView();
+   });
+   const currentNames=()=>page.locator('#current-list .todo-name').allTextContents();
+   const futureNames=()=>page.locator('#future-list .todo-name').allTextContents();
+   const dailyNames=()=>page.locator('#daily-list-container .daily-todo-name').allTextContents();
+   const weekNames=()=>page.locator('#week-grid .day-column').nth(1).locator('.saved-todo b').allTextContents();
+   const ids=()=>page.evaluate(()=>({current:TodoStore.currentData.todos.map(t=>t.id),daily:TodoStore.dailyData.map(t=>t.id),week:TodoStore.data[1].map(t=>t.id)}));
+   const before=await ids();
+   assert.deepEqual(await currentNames(),['あさ','かき','あさ']);assert.deepEqual(await futureNames(),['かき','あさ','あさ']);
+   assert.deepEqual(await dailyNames(),['かき','あさ']);assert.deepEqual(await weekNames(),['かき','あさ']);
+   for(const key of ['current','future','daily','week']){
+     const control=page.locator('#sort-'+key);
+     assert.deepEqual(await control.locator('option').allTextContents(),['開始順','終了順','名前順']);
+     // 各コントロールがスクロール先でも操作領域を持つ。
+     const trigger=page.locator('#sort-'+key+'-trigger');
+     await trigger.scrollIntoViewIfNeeded();
+     assert.equal(await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),true);
+     await chooseHeader(page,'sort-'+key,'end');
+     await chooseHeader(page,'sort-'+key,'name');
+   }
+   assert.deepEqual(await currentNames(),['あさ','あさ','かき']);
+   assert.deepEqual(await futureNames(),['あさ','あさ','かき']);
+   assert.deepEqual(await page.locator('#future-list .future-todo-date').allTextContents(),['2026/12/15','2026/12/16','2026/12/15']);
+   assert.deepEqual(await dailyNames(),['あさ','かき']);assert.deepEqual(await weekNames(),['あさ','かき']);
+   assert.ok((await page.locator('#future-list .future-todo-type').allTextContents()).includes('自動完了'));
+   assert.ok((await page.locator('#daily-list-container .daily-todo-type').allTextContents()).includes('自動完了'));
+   await chooseHeader(page,'current-view-mode','completed');assert.deepEqual(await currentNames(),['あさ','かき']);
+   await chooseHeader(page,'sort-current','start');assert.deepEqual(await currentNames(),['かき','あさ']);
+   assert.equal(await page.locator('#sort-future').inputValue(),'name');
+   assert.equal(await page.locator('#sort-week').inputValue(),'name');assert.equal(await page.locator('#sort-daily').inputValue(),'name');
+   assert.deepEqual(await ids(),before);
+   // 320pxを含め、見出し・表示切替・並び替えの占有範囲が重ならない。
+   const headers=await page.locator('.section-header').evaluateAll(els=>els.map(el=>{
+     const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width}};
+     const header=rect(el),children=[...el.children].map(rect);
+     return {header,children};
+   }));
+   assert.ok(headers.every(({header,children})=>header.left>=0&&header.right<=width+1&&children.every((r,i)=>r.width>0&&r.left>=header.left-1&&r.right<=header.right+1&&(i===0||r.left>=children[i-1].right-1))),JSON.stringify(headers));
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#sort-future').inputValue(),'start');
+   assert.deepEqual(await ids(),before);
+   await ctx.close();console.log('PASS time draft and section sorting '+width+'px: form labels, wheel/carry restoration, name order, independent selectors, layout and persistence');
+  });
+  for(const width of [320,360,361,390,400,401,410,450,480,600,601,1024])await runCase('responsive header choices '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.evaluate(()=>document.fonts.ready);
+   const view=page.locator('#current-view-mode-trigger'),sort=page.locator('#sort-current-trigger'),menu=page.locator('#header-choice-menu');
+   const checkLayout=async()=>{
+    const layout=await page.evaluate(()=>[...document.querySelectorAll('.logo,.section-header h2,.header-choice-trigger,.header-choice-label')].filter(el=>el.getClientRects().length).map(el=>({text:el.textContent,sw:el.scrollWidth,cw:el.clientWidth,left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,height:el.getBoundingClientRect().height})));
+    assert.ok(layout.every(e=>e.sw<=e.cw+1&&e.left>=0&&e.right<=width+1&&e.height>0),JSON.stringify(layout));
+    assert.equal(await page.locator('.sort-control .header-choice-label:visible').count(),width<=400?0:4);
+    // 見出しと16pxのTodo名の視覚的な階層を保ち、広めのスマホ幅は25.6pxで頭打ちにする。
+    const expectedFont=width<=600?Math.min(25.6,Math.max(19.2,width*.057)):24;
+    const fontSizes=await page.locator('.section-header h2').evaluateAll(els=>els.map(el=>parseFloat(getComputedStyle(el).fontSize)));
+    assert.ok(fontSizes.every(size=>Math.abs(size-expectedFont)<.06),JSON.stringify({width,expectedFont,fontSizes}));
+   };
+   const checkMenu=async()=>{
+    const bounds=await menu.boundingBox();
+    assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=width+1&&bounds.y>=0&&bounds.y+bounds.height<=760+1,JSON.stringify(bounds));
+    assert.ok(await menu.locator('button').evaluateAll(els=>els.every(el=>el.scrollWidth<=el.clientWidth+1)));
+   };
+   await checkLayout();
+   await view.click();await checkMenu();
+   await page.evaluate(()=>document.dispatchEvent(new Event('scroll')));
+   assert.equal(await menu.isVisible(),true); // 位置変更済みの遅延scroll通知では閉じない。
+   assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-value'),'incomplete');
+   assert.equal(await menu.locator('[aria-checked="true"] .header-choice-check').isVisible(),true);
+   await menu.locator('[data-value="completed"]').click();
+   assert.equal(await page.locator('#current-section-title').textContent(),'完了したTodo');
+   assert.equal(await view.locator('.header-choice-label').textContent(),'完了済みのタスク');
+   await checkLayout();
+   await sort.click();await checkMenu();
+   if(width<=400)assert.ok((await menu.boundingBox()).width>(await sort.boundingBox()).width*2);
+   assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-value'),'start');
+   await page.keyboard.press('ArrowDown');await page.keyboard.press('End');await page.keyboard.press('Enter');
+   assert.equal(await page.locator('#sort-current').inputValue(),'name');assert.equal(await sort.evaluate(el=>el===document.activeElement),true);
+   assert.equal(await menu.isHidden(),true);
+   await page.keyboard.press('ArrowDown');
+   assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-value'),'name');
+   await page.keyboard.press('Home');await page.keyboard.press('Escape');
+   assert.equal(await page.locator('#sort-current').inputValue(),'name');assert.equal(await menu.isHidden(),true);
+   await view.click();await sort.click();assert.equal(await view.getAttribute('aria-expanded'),'false');assert.equal(await sort.getAttribute('aria-expanded'),'true');
+   assert.equal(await page.locator('#header-choice-menu').count(),1);
+   await page.locator('.logo').click();assert.equal(await menu.isHidden(),true);
+   await view.click();await page.keyboard.press('Tab');assert.equal(await menu.isHidden(),true);
+   assert.equal(await sort.evaluate(el=>el===document.activeElement),true);
+   await sort.click();await page.locator('#notify-setup').click();assert.equal(await menu.isHidden(),true);
+   assert.equal(await top(page),'notify-settings-modal');await page.locator('#notify-cancel').click();
+   await chooseHeader(page,'current-view-mode','incomplete');await checkLayout();
+   await sort.click();await page.evaluate(()=>window.scrollTo(0,130));await page.waitForFunction(()=>document.getElementById('header-choice-menu').hidden);
+   await page.evaluate(()=>window.scrollTo(0,0));await sort.click();
+   await page.setViewportSize({width,height:700});await page.waitForFunction(()=>document.getElementById('header-choice-menu').hidden);
+   await page.setViewportSize({width,height:760});
+   // 下端付近で開く場合も、カードやビューポート外に選択肢が隠れない。
+   const week=page.locator('#sort-week-trigger');
+   await week.scrollIntoViewIfNeeded();await page.evaluate(()=>{const r=document.getElementById('sort-week-trigger').getBoundingClientRect();window.scrollBy(0,r.bottom-720)});
+   await week.click();await checkMenu();await menu.locator('[data-value="end"]').click();
+   assert.equal(await page.locator('#sort-week').inputValue(),'end');
+   assert.equal(await page.locator('#sort-current').inputValue(),'name');
+   await ctx.close();console.log('PASS responsive header choices '+width+'px: full titles, menu width, checked state, keyboard, outside/scroll/resize close, viewport placement');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

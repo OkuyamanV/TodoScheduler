@@ -43,6 +43,7 @@ const App = {
         TodoNotifier.init();
 
         // ユーザー操作のイベントリスナーを登録
+        HeaderChoice.init();
         this.bindEvents();
 
         // アプリ起動時の「現在時刻」を記録
@@ -62,9 +63,9 @@ const App = {
     // 2. イベントの紐付け (Event Binding)
     // --------------------------------------------------------
     bindEvents() {
-        // 各セクションの「並び替え」ラジオボタンが変更されたら即座に画面を再描画
-        document.querySelectorAll('input[name="sort-current"], input[name="sort-future"], input[name="sort-week"], input[name="sort-daily"]').forEach(input => {
-            input.onchange = () => { this.updateView(); };
+        // 各セクションの並び替えは選択メニューの値を独立して保持する。
+        document.querySelectorAll('.sort-select').forEach(select => {
+            select.onchange = () => { this.updateView(); };
         });
 
         // 日間スケジュールの「適用曜日」ボタンのトグル（ON/OFF）処理
@@ -458,12 +459,13 @@ const App = {
         const scheduledDate = TaskDate.toKey(now);
 
         // 現在のUIの表示設定（並び順・表示モード）を取得
-        const sortCurrent = document.querySelector('input[name="sort-current"]:checked').value;
-        const sortFuture = document.querySelector('input[name="sort-future"]:checked').value;
-        const sortWeek = document.querySelector('input[name="sort-week"]:checked').value;
-        const sortDaily = document.querySelector('input[name="sort-daily"]:checked').value;
+        const sortCurrent = document.querySelector('#sort-current').value;
+        const sortFuture = document.querySelector('#sort-future').value;
+        const sortWeek = document.querySelector('#sort-week').value;
+        const sortDaily = document.querySelector('#sort-daily').value;
         const time = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const viewMode = document.getElementById('current-view-mode').value;
+        HeaderChoice.refresh();
 
         // 保存済みのデータを基準に未展開分を判定し、日替わり前の履歴で重複を防ぐ
         const currentData = TodoStore.currentData;
@@ -565,7 +567,7 @@ const App = {
         // 【描画準備】データをソート（並び替え）する
         const sortedFullData = {};
         for (let i = 0; i < 7; i++) {
-            sortedFullData[i] = [...TodoStore.data[i]].sort((a, b) => a[sortWeek].localeCompare(b[sortWeek]));
+            sortedFullData[i] = TaskSort.sort(TodoStore.data[i], sortWeek);
         }
 
         const visible = this.getVisibleTodos(TodoStore.currentData.todos, now);

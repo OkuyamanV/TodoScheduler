@@ -20,14 +20,6 @@ const TodoRenderer = {
         window.scrollTo({ top, behavior: reducedMotion ? 'instant' : 'smooth' });
     },
 
-    // 現在・未来のTodoで共通：予定日が早い順、同日なら選択された時刻順。
-    sortByDate(todos, sortType, todayKey) {
-        const dateKey = t => TaskDate.isValidKey(t.scheduledDate) ? t.scheduledDate : todayKey;
-        return [...todos].sort((a, b) =>
-            dateKey(a).localeCompare(dateKey(b)) || a[sortType].localeCompare(b[sortType])
-        );
-    },
-
     // Todo名はテキストとして扱う（属性・HTMLの両方で使用）。
     escapeName(name) {
         return name.replace(/[&<>"']/g, char => ({
@@ -45,7 +37,7 @@ const TodoRenderer = {
         const todayKey = TaskDate.toKey(now);
         const dateKey = t => TaskDate.isValidKey(t.scheduledDate) ? t.scheduledDate : todayKey;
         // 予定日が古い順。同じ予定日の中では設定された開始時間順・終了時間順
-        const sorted = this.sortByDate(todos, sortType, todayKey);
+        const sorted = TaskSort.sort(todos, sortType, todayKey);
 
         // 過去分は時刻の代わりに予定日を表示する（終了時刻の判定対象からも除外）
         const renderTime = t => dateKey(t) !== todayKey
@@ -206,10 +198,10 @@ const TodoRenderer = {
     renderFuture(todos, sortType, now = new Date(), highlightedIds = new Set()) {
         const list = document.getElementById('future-list');
         const todayKey = TaskDate.toKey(now);
-        const sorted = this.sortByDate(todos, sortType, todayKey);
+        const sorted = TaskSort.sort(todos, sortType, todayKey);
         list.innerHTML = sorted.map(t => {
             const name = this.escapeName(t.name);
-            const type = t.taskType === 'check' ? 'チェック' : '時間経過';
+            const type = t.taskType === 'check' ? 'チェック' : '自動完了';
             const date = t.scheduledDate.replace(/-/g, '/');
             const time = t.hasTime && t.end !== '23:59' ? `${t.start} ～ ${t.end}` : t.start;
             // 時計を巻き戻した場合などの展開済みデータも保護する。
@@ -325,14 +317,14 @@ const TodoRenderer = {
 
         // ② タスクリストの描画
         const container = document.getElementById('daily-list-container');
-        const sorted = [...todos].sort((a, b) => a[sortType].localeCompare(b[sortType]));
+        const sorted = TaskSort.sort(todos, sortType);
 
         let html = '';
 
         sorted.forEach(t => {
             const endPart = (t.hasTime && t.end !== "23:59") ? t.end : '';
             const timeDisplay = `<span class="schedule-time-start">${t.start}</span><span class="schedule-time-sep">～</span><span class="schedule-time-end">${endPart}</span>`;
-            const typeDisplay = t.taskType === 'check' ? 'チェック' : '時間経過';
+            const typeDisplay = t.taskType === 'check' ? 'チェック' : '自動完了';
 
             const isLongName = Array.from(t.name).length >= 13;
             const rowClass = `daily-todo-row ${isLongName ? 'long-name' : 'short-name'}`;

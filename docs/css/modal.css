@@ -203,6 +203,10 @@ html.modal-scroll-locked {
     margin-bottom: 20px;
 }
 
+    #todo-modal .time-picker-block > label {
+        font-weight: bold;
+    }
+
     .input-group label {
         display: block;
         margin-bottom: 8px;

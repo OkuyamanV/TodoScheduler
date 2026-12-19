@@ -21,7 +21,7 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  get('input-is-carry-over').checked=true;
  const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,playComplete:()=>effects.push('complete'),playFullComplete:()=>effects.push('full')},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
- for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
+ for(const file of ['../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
  return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
@@ -1428,7 +1428,7 @@ for(const [label,record,context] of saveRoutes){
         const h=fixture(),before=h.entries.currentTodoList;
         for(const end of ['11:59','12:00']){
             unifiedSave(h,context,'08:00',end);
-            assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/時間経過タイプの終了時間は現在時刻より後/);assert.deepEqual(h.sounds,[]);
+            assert.equal(h.entries.currentTodoList,before);assert.match(h.get('todo-error-msg').textContent,/自動完了タイプの終了時間は現在時刻より後/);assert.deepEqual(h.sounds,[]);
         }
         unifiedSave(h,context,'08:00','11:59','check');
         assert.equal(h.records()[0].isCompleted,false);assert.equal(h.visible().length,1);assert.equal(h.get('todo-error-msg').style.display,'none');

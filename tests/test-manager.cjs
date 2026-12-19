@@ -359,20 +359,20 @@ test('date and time warnings share one header and retain priority, reset between
     h.run('TodoModal.setTime("start","12:00");TodoModal.setTime("end","11:00");TaskManager.handleSave()');
     assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');assert.equal(h.saves(),0);
     h.run('TodoModal.setTime("start","10:00");TaskManager.handleSave()');
-    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'時間経過タイプの終了時間は現在時刻より後に設定してください');assert.equal(h.saves(),0);
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'自動完了タイプの終了時間は現在時刻より後に設定してください');assert.equal(h.saves(),0);
     // 日付が不正なら、時刻エラーより先に同じ領域で警告。
     for(const date of ['2026-12-06','']) {
         h.get('input-future-date').value=date;h.run('TaskManager.handleSave()');
         assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'予定日は今日以降の日付を設定してください');assert.equal(h.saves(),0);
     }
     h.get('input-future-date').value='2026-12-07';h.run('TaskManager.handleSave()');
-    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'時間経過タイプの終了時間は現在時刻より後に設定してください');
+    assert.equal(warning.style.display,'block');assert.equal(warning.textContent,'自動完了タイプの終了時間は現在時刻より後に設定してください');
     h.run('TodoModal.close();App.currentContext={todoId:null,isAdhoc:true,isFuture:false};TodoModal.open(null)');
     assert.equal(warning.style.display,'none');assert.equal(warning.textContent,'');
     h.run('TodoModal.setTime("start","10:00");TodoModal.setTime("end","09:00");TaskManager.handleSave()');
     assert.equal(warning.textContent,'終了時間は開始時間よりも後に設定する必要があります');
     h.run('TodoModal.setTime("end","12:00");TaskManager.handleSave()');
-    assert.equal(warning.textContent,'時間経過タイプの終了時間は現在時刻より後に設定してください');assert.equal(h.saves(),0);
+    assert.equal(warning.textContent,'自動完了タイプの終了時間は現在時刻より後に設定してください');assert.equal(h.saves(),0);
     h.run('TodoModal.setTime("end","13:00");TaskManager.handleSave()');
     assert.equal(h.saves(),1);assert.equal(warning.style.display,'none');assert.equal(h.top(),null);
 });
@@ -535,4 +535,56 @@ test('individual sound preview follows saved default even with global notificati
  h.get('input-has-time').value='true';h.get('input-has-time').dispatchEvent({type:'change'});
  assert.equal(h.get('todo-notify-end-group').classList.contains('hidden'),false);
  assert.deepEqual(snapshot(h).notifyOverride,before);
+});
+
+// 時間設定・完了方法の一時退避は、保存対象のスナップショットや別のTodoに漏らさない。
+test('time mode toggle restores actual scrolled end and previous auto completion method',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    h.get('end-hour').scrollTop=11*40;h.get('end-min').scrollTop=30*40;
+    assert.equal(snapshot(h).end,'11:30');
+    formChange(h,'input-has-time','false');
+    assert.equal(snapshot(h).end,'23:59');assert.equal(snapshot(h).taskType,'check');
+    assert.equal(h.get('input-task-type').disabled,true);
+    h.get('input-is-carry-over').checked=true;
+    formChange(h,'input-has-time','true');
+    assert.equal(snapshot(h).end,'11:30');assert.equal(snapshot(h).taskType,'duration');
+    assert.equal(snapshot(h).isCarryOver,false);assert.equal(h.get('input-task-type').disabled,false);
+    h.flush();assert.equal(snapshot(h).end,'11:30');
+    formChange(h,'input-task-type','check');assert.equal(snapshot(h).isCarryOver,true);
+});
+test('rapid mode toggles preserve pending end time and check carry-over, including dirty detection',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    assert.equal(h.dirty(),false);
+    h.run('TodoModal.setTime("end","10:00")');
+    formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');
+    assert.equal(snapshot(h).end,'10:00');assert.equal(h.dirty(),false);
+    h.flush();assert.equal(h.dirty(),false);
+    formChange(h,'input-task-type','check');h.get('input-is-carry-over').checked=true;
+    formChange(h,'input-task-type','duration');assert.equal(snapshot(h).isCarryOver,false);
+    formChange(h,'input-task-type','check');assert.equal(snapshot(h).isCarryOver,true);
+    formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');h.flush();
+    assert.equal(snapshot(h).taskType,'check');assert.equal(snapshot(h).isCarryOver,true);
+});
+test('time draft resets on editing another task and new modal; start-only save remains normalized',()=>{
+    const h=setup();h.run('TodoModal.open(null)');h.flush();
+    h.run('TodoModal.setTime("end","17:50")');formChange(h,'input-has-time','false');h.get('input-is-carry-over').checked=true;
+    h.close('todo-modal');h.run('TodoModal.open(1,"seed")');h.flush();
+    assert.equal(snapshot(h).end,'09:00');assert.equal(snapshot(h).taskType,'check');assert.equal(snapshot(h).isCarryOver,false);
+    formChange(h,'input-has-time','false');h.close('todo-modal');
+    h.run('TodoModal.open(null)');h.flush();assert.equal(snapshot(h).end,'10:00');assert.equal(snapshot(h).taskType,'duration');assert.equal(snapshot(h).isCarryOver,false);
+    h.form.value='開始のみ';formChange(h,'input-has-time','false');h.get('input-is-carry-over').checked=true;
+    h.run('App.currentContext={isDaily:true,todoId:null};TaskManager.handleSave()');
+    const saved=JSON.parse(h.run('JSON.stringify(TodoStore.dailyData[0])'));
+    assert.equal(saved.end,'23:59');assert.equal(saved.taskType,'check');assert.equal(saved.isCarryOver,true);assert.equal(saved.hasTime,false);
+});
+test('date override date change resets hidden draft to new source settings',()=>{
+    const h=setup();
+    h.run('TodoStore.dailyData=[TaskFactory.create({id:"daily-draft",name:"予定",start:"09:00",end:"10:00",taskType:"duration"})];App.currentContext={dateOverride:{sourceKey:"fromDailyId",sourceId:"daily-draft",dayIdx:null}};TodoModal.open(null)');h.flush();
+    h.run('TodoModal.setTime("end","18:30")');formChange(h,'input-has-time','false');
+    const date=h.get('input-future-date');date.value='2026-12-08';date.dispatchEvent({type:'change'});
+    assert.equal(h.top(),'save-confirm-modal');h.get('save-confirm-discard').onclick();h.flush();
+    assert.equal(snapshot(h).scheduledDate,'2026-12-08');assert.equal(snapshot(h).end,'10:00');assert.equal(snapshot(h).taskType,'duration');
+    const afterDateChange=snapshot(h),dirtyAfterDateChange=h.dirty();
+    formChange(h,'input-has-time','false');formChange(h,'input-has-time','true');h.flush();
+    assert.deepEqual(snapshot(h),afterDateChange);assert.equal(h.dirty(),dirtyAfterDateChange);
 });

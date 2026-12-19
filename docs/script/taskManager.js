@@ -374,7 +374,7 @@ const TaskManager = {
     getTimeValidationError(start, end, hasTime, taskType, isTodayInstance, now) {
         if (hasTime && start >= end) return '終了時間は開始時間よりも後に設定する必要があります';
         if (isTodayInstance && hasTime && taskType === 'duration' && end <= TaskDate.toTimeKey(now)) {
-            return '時間経過タイプの終了時間は現在時刻より後に設定してください';
+            return '自動完了タイプの終了時間は現在時刻より後に設定してください';
         }
         return '';
     },

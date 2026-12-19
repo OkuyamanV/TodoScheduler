@@ -173,6 +173,7 @@ const DataManagementModal = {
             });
         } catch (error) {
             viewMode.value = previousViewMode;
+            HeaderChoice.refresh();
             this.setError(error.message || 'データを保存できませんでした。', true);
             action.disabled = false;
             return;

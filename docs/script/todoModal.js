@@ -6,6 +6,7 @@
 const TodoModal = {
     // 時刻ホイールの描画待ち中は、スクロール位置ではなく設定予定の時刻を使用する
     pendingTimes: {},
+    timeDraft: null,
     isPast: false,
     isFuture: false,
     overrideRef: null,
@@ -117,43 +118,8 @@ const TodoModal = {
     // 3. 入力フォームの連動・イベント定義 (Form Linkage)
     // --------------------------------------------------------
     bindUIEvents() {
-        const hasTimeSelect = document.getElementById('input-has-time');
-        const taskTypeSelect = document.getElementById('input-task-type');
-        const endPickerBlock = document.querySelector('.time-picker-block:last-child');
-        const carryOverGroup = document.getElementById('carry-over-group');
-
-        // ① 「時間指定の有無」が変更された時の処理
-        hasTimeSelect.onchange = () => {
-            const hasTime = hasTimeSelect.value === 'true';
-            if (!hasTime) {
-                // 時間指定「なし」の場合：終了時間ホイールを隠し、タスクタイプを強制的に「チェック」にする
-                endPickerBlock.classList.add('hidden');
-                taskTypeSelect.value = 'check';
-                taskTypeSelect.disabled = true;
-            } else {
-                // 時間指定「あり」の場合：終了時間ホイールを表示し、タスクタイプの選択を可能にする
-                endPickerBlock.classList.remove('hidden');
-                taskTypeSelect.disabled = false;
-
-                // 隠している間に崩れてしまったホイール位置を、datasetから復元する
-                const savedTime = document.getElementById('todo-modal').dataset['end'] || "00:00";
-                this.setTime('end', savedTime);
-            }
-            taskTypeSelect.onchange(); // 連動してタスクタイプの処理も発火させる
-            this.refreshNotificationSettings();
-        };
-
-        // ② 「タスクタイプ（時間経過 / チェック）」が変更された時の処理
-        taskTypeSelect.onchange = () => {
-            if (taskTypeSelect.value === 'check') {
-                // 「チェック」タイプなら、翌日への持ち越し設定を表示する
-                carryOverGroup.classList.remove('hidden');
-            } else {
-                // 「時間経過」タイプなら、持ち越し設定は非表示にし、チェックボックスのチェックも外す
-                carryOverGroup.classList.add('hidden');
-                document.getElementById('input-is-carry-over').checked = false;
-            }
-        };
+        document.getElementById('input-has-time').onchange = () => this.applyTimeMode();
+        document.getElementById('input-task-type').onchange = () => this.applyCompletionMethod();
 
         this.bindNotificationSettings();
         document.getElementById('input-future-date').onchange = () => this.handleOverrideDateChange();
@@ -165,6 +131,60 @@ const TodoModal = {
         };
     },
 
+    // 新規・編集・特定日の読み直しごとに、入力中だけ有効な退避値を初期化する。
+    applyTimeMode(initialize = false) {
+        const hasTime = document.getElementById('input-has-time').value === 'true';
+        const method = document.getElementById('input-task-type');
+        const endBlock = document.querySelector('.time-picker-block:last-child');
+        const modal = document.getElementById('todo-modal');
+        const carry = document.getElementById('input-is-carry-over');
+
+        if (initialize) {
+            this.timeDraft = {
+                hasTime,
+                timedType: method.value,
+                activeType: null,
+                carryOver: method.value === 'check' && carry.checked
+            };
+        }
+        const draft = this.timeDraft;
+        if (!initialize && draft.hasTime === hasTime) return;
+
+        if (!hasTime) {
+            if (!initialize) {
+                // 非表示にする前に、実際に選択した終了時刻（描画予約中も含む）を退避する。
+                modal.dataset.end = this.getTime('end');
+                draft.timedType = method.value;
+            }
+            delete this.pendingTimes.end;
+            endBlock.classList.add('hidden');
+            method.value = 'check';
+            method.disabled = true;
+        } else {
+            endBlock.classList.remove('hidden');
+            method.disabled = false;
+            method.value = draft.timedType;
+            this.setTime('end', modal.dataset.end || '00:00');
+        }
+
+        draft.hasTime = hasTime;
+        this.applyCompletionMethod();
+        this.refreshNotificationSettings();
+    },
+
+    applyCompletionMethod() {
+        const type = document.getElementById('input-task-type').value;
+        const carry = document.getElementById('input-is-carry-over');
+        const carryGroup = document.getElementById('carry-over-group');
+        const draft = this.timeDraft;
+
+        // チェックから離れる際に値を記録。自動完了では保存対象を従来通りOFFにする。
+        if (draft.activeType === 'check') draft.carryOver = carry.checked;
+        carry.checked = type === 'check' && draft.carryOver;
+        carryGroup.classList.toggle('hidden', type !== 'check');
+        draft.activeType = type;
+    },
+
     // --------------------------------------------------------
     // 4. モーダルの開閉処理 (Modal Open/Close)
     // --------------------------------------------------------
@@ -174,6 +194,7 @@ const TodoModal = {
     open(dIdx, todoId = null, options = { startTime: null, isStartLocked: false, isRevert: false }) {
         // 前回開いたときの非同期処理を無効化する
         this.pendingTimes = {};
+        this.timeDraft = null;
         const startBlock = document.querySelector('.time-picker-block:first-child');
 
         // 前回の警告メッセージを非表示にリセット
@@ -266,7 +287,7 @@ const TodoModal = {
         }
 
         // セットされた値に基づいて、フォームの連動処理（非表示など）を発火させる
-        document.getElementById('input-has-time').dispatchEvent(new Event('change'));
+        this.applyTimeMode(true);
 
         // フォームの連動処理完了後に初期状態を記録する。
         // getTime は描画待ちの間も正しい設定予定時刻を返す。
@@ -399,7 +420,7 @@ const TodoModal = {
             this.showOverrideError(latest.error || '');
             if (latest.error) return;
             this.loadTaskSettings(this.getOverrideInitialSettings(latest));
-            document.getElementById('input-has-time').dispatchEvent(new Event('change'));
+            this.applyTimeMode(true);
             this.overrideLoadedDate = selected;
             this.overrideLoadedSettings = this.getOverrideSettingsSnapshot();
         };
