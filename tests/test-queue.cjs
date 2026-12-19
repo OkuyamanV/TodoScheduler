@@ -1,6 +1,6 @@
 const fs=require('fs'), vm=require('vm'), assert=require('assert/strict');
 const script=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/script/soundManager.js'),'utf8');
-const defs=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/script/soundDefinitions.js'),'utf8');
+const defs=['effectDefinitions.js','soundDefinitions.js'].map(f=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/script',f),'utf8')).join('\n');
 let count=0;
 function test(name,fn){return Promise.resolve().then(fn).then(()=>{count++;console.log('PASS',name)})}
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve()};

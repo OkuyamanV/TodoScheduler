@@ -52,6 +52,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     class FakeDate extends Date {constructor(...args){super(...(args.length?args:[clock]))}static now(){return new FakeDate().getTime()}}
     const ctx=vm.createContext({document,window:win,Date:FakeDate,localStorage:{getItem:k=>stored[k]??null,setItem(k,v){stored[k]=v;saves++}},TodoNotifier:{clearTodoNotifications(){},resetNotification(){}},App:{currentContext:{},updateView(){updates++},scheduleNextTick(){}},Event:class{constructor(type){this.type=type}},setTimeout:(fn)=>timers.push(fn)});
     const run=s=>vm.runInContext(s,ctx);
+    run(fs.readFileSync(__dirname+'/../docs/script/effectDefinitions.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/soundDefinitions.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/store.js','utf8'));
     saves=0;

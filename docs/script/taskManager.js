@@ -589,7 +589,7 @@ const TaskManager = {
         // エフェクトとサウンドの再生
         const config = TodoStore.notifyConfig;
         if (config.completeSound) SoundManager.playComplete(config.completeSoundType, 'complete');
-        if (config.completeEffect !== false) EffectManager.playComplete();
+        EffectManager.play(config.completeEffectType);
 
         TodoStore.saveCurrent(TodoStore.currentData);
         App.updateView();
@@ -642,7 +642,7 @@ const TaskManager = {
             // 豪華なエフェクトとサウンドの再生
             const config = TodoStore.notifyConfig;
             if (config.fullCompleteSound) SoundManager.playComplete(config.fullCompleteSoundType, 'fullComplete');
-            if (config.fullCompleteEffect !== false) EffectManager.playFullComplete();
+            EffectManager.play(config.fullCompleteEffectType);
 
             App.updateView();
         });
@@ -677,7 +677,7 @@ const TaskManager = {
             // エフェクトとサウンドの再生（一括なので1回だけ鳴らす）
             const config = TodoStore.notifyConfig;
             if (config.fullCompleteSound) SoundManager.playComplete(config.fullCompleteSoundType, 'fullComplete');
-            if (config.fullCompleteEffect !== false) EffectManager.playFullComplete();
+            EffectManager.play(config.fullCompleteEffectType);
 
             App.updateView();
         }, () => {

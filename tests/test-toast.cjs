@@ -30,7 +30,7 @@ function setup(viewport=1000, audioState="ready") {
     const doc={title:'TodoScheduler',createElement:element,getElementById(id){return id===container.id?container:container.children.find(n=>n.id===id)||null},addEventListener:(type,fn)=>add(docListeners,type,fn)};
     const ctx=vm.createContext({document:doc,window:{addEventListener:(type,fn)=>add(winListeners,type,fn)},setTimeout(fn,ms){const token=++next;timers.set(token,{fn,at:now+ms});return token},clearTimeout:id=>timers.delete(id),setInterval:()=>++next,clearInterval(){},SoundManager:{playNotifier:s=>sounds.push(s),subscribeAudioState(fn){audioListeners.add(fn);fn(audioState);return ()=>audioListeners.delete(fn)},unlock(){unlocks.push(true)}},TodoStore:{notifyConfig:{showToast:true}},TaskDate:{}});
     const run=s=>vm.runInContext(s,ctx);
-    for(const f of ['../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/soundDefinitions.js','../docs/script/notifier.js'])run(fs.readFileSync(__dirname+'/'+f,'utf8'));
+    for(const f of ['../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/notifier.js'])run(fs.readFileSync(__dirname+'/'+f,'utf8'));
     run('TodoNotifier.init();AudioWarningToast.init()');
     const emit=(type,target,props={})=>{for(const fn of docListeners[type]??[])fn({target,pointerType:'mouse',pointerId:1,...props})};
     const advance=ms=>{const end=now+ms;let safety=0;while(true){const due=[...timers.entries()].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!due)break;assert.ok(++safety<1000);timers.delete(due[0]);now=due[1].at;due[1].fn()}now=end};

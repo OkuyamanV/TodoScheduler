@@ -26,8 +26,7 @@ const SoundSettings = {
         endSoundEnabled: true,
         endSound: 'game2',
         volume: 0.5,
-        completeEffect: true,
-        fullCompleteEffect: true,
+        ...EffectSettings.defaults,
         completeSound: true,
         completeSoundType: 'game3',
         fullCompleteSound: true,
@@ -66,6 +65,10 @@ const SoundSettings = {
         for (const key of ['startSound', 'endSound', 'completeSoundType', 'fullCompleteSoundType']) {
             config[key] = this.resolveId(config[key], this.defaults[key]);
         }
+        // 新しいIDがない場合は旧ON/OFFを、ONなら従来のエフェクトへ、OFFならなしへ移行。
+        Object.assign(config, EffectSettings.normalize(saved));
+        delete config.completeEffect;
+        delete config.fullCompleteEffect;
         return config;
     },
 

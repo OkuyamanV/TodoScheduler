@@ -930,6 +930,67 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#sort-current').inputValue(),'name');
    await ctx.close();console.log('PASS responsive header choices '+width+'px: full titles, menu width, checked state, keyboard, outside/scroll/resize close, viewport placement');
   });
+  for(const width of [320,390,1024])await runCase('completion effect selection '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{
+    if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig',JSON.stringify({
+      startNotify:false,endNotify:false,completeEffect:false,fullCompleteEffect:true,completeSound:false,fullCompleteSound:false
+    }));
+   });
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.evaluate(()=>{
+    const task=TaskFactory.create({id:'effect-task',name:'演出テスト',start:'09:00',end:'13:00',scheduledDate:'2026-12-14',taskType:'check',notifyOverride:'none',isAdhoc:true});
+    TodoStore.saveCurrent({...TodoStore.currentData,todos:[task]});App.updateView();
+   });
+   const control=id=>page.locator('#'+id);
+   const normal=control('complete-effect-type'),full=control('full-complete-effect-type'),normalPreview=control('btn-preview-complete-effect'),fullPreview=control('btn-preview-full-complete-effect');
+   const settingsOpen=async()=>{
+    await control('notify-setup').click();
+    if(await control('settings-section-taskCompletion-toggle').getAttribute('aria-expanded')!=='true')await control('settings-section-taskCompletion-toggle').click();
+   };
+   const readConfig=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('notifyConfig')));
+   const particles=()=>page.evaluate(()=>EffectManager.particles.map(p=>({type:p.type,preview:p.preview})));
+   const before=await readConfig();assert.equal(before.completeEffectType,'none');assert.equal(before.fullCompleteEffectType,'confetti');
+   assert.ok(!Object.hasOwn(before,'completeEffect')&&!Object.hasOwn(before,'fullCompleteEffect'));
+   await settingsOpen();
+   for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪']);
+   assert.equal(await normalPreview.isDisabled(),true);assert.equal(await fullPreview.isDisabled(),false);
+   const layout=await page.evaluate(()=>['complete','full-complete'].map(key=>{
+    const select=document.getElementById(key+'-effect-type'),button=document.getElementById('btn-preview-'+key+'-effect');
+    const s=select.getBoundingClientRect(),b=button.getBoundingClientRect(),r=select.parentElement.getBoundingClientRect();
+    return {s:{x:s.left,right:s.right,y:s.top},b:{x:b.left,right:b.right,y:b.top,sw:button.scrollWidth,cw:button.clientWidth},r:{x:r.left,right:r.right}};
+   }));
+   assert.ok(layout.every(({s,b,r})=>s.x>=r.x-1&&s.right<=b.x&&b.right<=r.right+1&&Math.abs(s.y-b.y)<=5&&b.sw<=b.cw+1),JSON.stringify(layout));
+   await fullPreview.click();assert.ok((await particles()).every(p=>p.preview&&p.type==='confetti'));
+   assert.ok((await particles()).length>0);
+   assert.deepEqual(await readConfig(),before);assert.equal(await page.evaluate(()=>ModalManager.hasUnsavedChanges('notify-settings-modal')),false);
+   await normal.selectOption('powa');assert.equal(await normalPreview.isDisabled(),false);assert.deepEqual(await particles(),[]);
+   await normalPreview.click();const count=await page.evaluate(()=>EffectManager.getResponsiveEffectCount(25));
+   assert.equal((await particles()).length,count);
+   await normalPreview.click();assert.equal((await particles()).length,count);assert.ok((await particles()).every(p=>p.preview&&p.type==='powa'));
+   await control('notify-cancel').click();assert.deepEqual(await particles(),[]);assert.deepEqual(await readConfig(),before);
+   await settingsOpen();assert.equal(await normal.inputValue(),'none');assert.equal(await full.inputValue(),'confetti');
+   await normal.selectOption('confetti');await full.selectOption('powa');
+   await fullPreview.click();await control('notify-save-btn').click();assert.equal(await top(page),null);assert.deepEqual(await particles(),[]);
+   assert.equal((await readConfig()).completeEffectType,'confetti');assert.equal((await readConfig()).fullCompleteEffectType,'powa');
+   await page.reload({waitUntil:'domcontentloaded'});
+   await page.locator('#current-list .check-btn').click({timeout:5000});
+   assert.ok((await particles()).length>0);assert.ok((await particles()).every(p=>!p.preview&&p.type==='confetti'));
+   await settingsOpen();assert.equal(await normal.inputValue(),'confetti');assert.equal(await full.inputValue(),'powa');
+   await fullPreview.click();assert.ok((await particles()).some(p=>p.preview&&p.type==='powa'));assert.ok((await particles()).some(p=>!p.preview&&p.type==='confetti'));
+   await page.keyboard.press('Escape');assert.equal(await top(page),null);
+   assert.ok((await particles()).every(p=>!p.preview));assert.ok((await particles()).some(p=>p.type==='confetti'));
+   await chooseHeader(page,'current-view-mode','completed');
+   await page.locator('#current-list .menu-dots').click({timeout:5000});
+   await page.locator('#menu-completed-effect-task .complete-btn').click({timeout:5000});assert.equal(await top(page),'full-complete-modal');
+   await control('full-complete-confirm').click();
+   assert.ok((await particles()).some(p=>!p.preview&&p.type==='powa'));
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='effect-task').isFullCompleted),true);
+   await ctx.close();console.log('PASS completion effect selection '+width+'px: migration, layout, preview, cancel/save, reload, normal/full effect dispatch, preview isolation');
+  });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");
  }finally{await browser.close();server.close()}

@@ -170,6 +170,12 @@ const DataManagement = {
             task.maxMissedTaskDays >= 1 && task.maxMissedTaskDays <= 6, 'タスク管理設定が正しくありません。');
         const notifyConfig = {};
         for (const [key, initial] of Object.entries(SoundSettings.defaults)) {
+            if (Object.hasOwn(EffectSettings.defaults, key)) {
+                const effectId = EffectSettings.readType(value.notifyConfig, key);
+                this.require(effectId !== null, 'エフェクト設定が正しくありません。');
+                notifyConfig[key] = effectId;
+                continue;
+            }
             const v = value.notifyConfig[key];
             this.require(typeof v === typeof initial &&
                 (typeof initial !== 'number' || (Number.isFinite(v) && v >= 0 && v <= 1)) &&
