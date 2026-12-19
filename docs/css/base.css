@@ -383,7 +383,7 @@ h2 {
         grid-template-areas:
             "title controls" !important;
         align-items: center !important;
-        gap: 0 8px !important;
+        gap: 0 6px !important;
         width: 100% !important;
     }
 
@@ -405,7 +405,7 @@ h2 {
         white-space: nowrap !important;
         overflow: hidden !important;
         text-overflow: ellipsis !important;
-        font-size: clamp(1.08rem, 4.8vw, 1.7rem) !important;
+        font-size: clamp(1.2rem, 5.7vw, 1.6rem) !important;
         line-height: 1.2 !important;
     }
 
@@ -429,25 +429,20 @@ h2 {
     }
 }
 
-/* 360px以下：各セクション共通で並び替えをアイコンだけにする。 */
+/* 360px以下：ロゴと操作ボタンの文字間・文字サイズを調整。 */
 @media (max-width: 360px) {
     .logo {
         letter-spacing: 0.5px;
-    }
-
-    .section-header {
-        gap: 0 6px !important;
-    }
-
-    .section-header h2 {
-        font-size: 1.08rem !important;
     }
 
     .header-choice-trigger {
         font-size: 0.74rem;
         padding: 5px 6px;
     }
+}
 
+/* 400px以下：見出しの視認性を優先し、全セクションの並び替えをアイコンだけにする。 */
+@media (max-width: 400px) {
     .sort-control .header-choice-trigger {
         justify-content: center;
         min-width: 32px;

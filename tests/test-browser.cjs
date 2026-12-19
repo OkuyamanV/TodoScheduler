@@ -867,7 +867,7 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await ids(),before);
    await ctx.close();console.log('PASS time draft and section sorting '+width+'px: form labels, wheel/carry restoration, name order, independent selectors, layout and persistence');
   });
-  for(const width of [320,360,361,390,1024])await runCase('responsive header choices '+width+'px',async()=>{
+  for(const width of [320,360,361,390,400,401,410,450,480,600,601,1024])await runCase('responsive header choices '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -879,7 +879,11 @@ const server=http.createServer((req,res)=>{
    const checkLayout=async()=>{
     const layout=await page.evaluate(()=>[...document.querySelectorAll('.logo,.section-header h2,.header-choice-trigger,.header-choice-label')].filter(el=>el.getClientRects().length).map(el=>({text:el.textContent,sw:el.scrollWidth,cw:el.clientWidth,left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,height:el.getBoundingClientRect().height})));
     assert.ok(layout.every(e=>e.sw<=e.cw+1&&e.left>=0&&e.right<=width+1&&e.height>0),JSON.stringify(layout));
-    assert.equal(await page.locator('.sort-control .header-choice-label:visible').count(),width<=360?0:4);
+    assert.equal(await page.locator('.sort-control .header-choice-label:visible').count(),width<=400?0:4);
+    // 見出しと16pxのTodo名の視覚的な階層を保ち、広めのスマホ幅は25.6pxで頭打ちにする。
+    const expectedFont=width<=600?Math.min(25.6,Math.max(19.2,width*.057)):24;
+    const fontSizes=await page.locator('.section-header h2').evaluateAll(els=>els.map(el=>parseFloat(getComputedStyle(el).fontSize)));
+    assert.ok(fontSizes.every(size=>Math.abs(size-expectedFont)<.06),JSON.stringify({width,expectedFont,fontSizes}));
    };
    const checkMenu=async()=>{
     const bounds=await menu.boundingBox();
@@ -897,7 +901,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await view.locator('.header-choice-label').textContent(),'完了済みのタスク');
    await checkLayout();
    await sort.click();await checkMenu();
-   if(width<=360)assert.ok((await menu.boundingBox()).width>(await sort.boundingBox()).width*2);
+   if(width<=400)assert.ok((await menu.boundingBox()).width>(await sort.boundingBox()).width*2);
    assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-value'),'start');
    await page.keyboard.press('ArrowDown');await page.keyboard.press('End');await page.keyboard.press('Enter');
    assert.equal(await page.locator('#sort-current').inputValue(),'name');assert.equal(await sort.evaluate(el=>el===document.activeElement),true);
