@@ -65,7 +65,7 @@ test('sparkle: responsive counts, random positions, size, delay, lifetime and ph
         assert.equal(m.particles.length,count);assert.equal(m.container.children.length,count);assert.equal(frames.length,1);
         for(const p of m.particles){
             const size=parseFloat(p.el.style.width);
-            assert.ok(size>=8&&size<=24);assert.equal(p.el.style.height,p.el.style.width);
+            assert.ok(size>=16&&size<=48);assert.equal(p.el.style.height,p.el.style.width);
             assert.ok(p.x>=0&&p.x+size<=width&&p.y>=0&&p.y+size<=760);
             assert.ok(p.age>=-36&&p.age<=0);
             assert.ok(p.lifespan+p.fadeFrames>=36&&p.lifespan+p.fadeFrames<=72);

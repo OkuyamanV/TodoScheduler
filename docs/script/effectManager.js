@@ -289,7 +289,7 @@ const EffectManager = {
 
         for (let i = 0; i < count; i++) {
             const el = document.createElement('div');
-            const size = 8 + Math.random() * 16;
+            const size = 16 + Math.random() * 32;
             const x = Math.random() * Math.max(0, w - size);
             const y = Math.random() * Math.max(0, h - size);
             const delay = Math.random() * 36; // 出現まで0〜0.6秒（60FPS基準）
