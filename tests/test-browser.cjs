@@ -956,7 +956,7 @@ const server=http.createServer((req,res)=>{
    const before=await readConfig();assert.equal(before.completeEffectType,'none');assert.equal(before.fullCompleteEffectType,'confetti');
    assert.ok(!Object.hasOwn(before,'completeEffect')&&!Object.hasOwn(before,'fullCompleteEffect'));
    await settingsOpen();
-   for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪','きらきら']);
+   for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪','きらきら','花びら']);
    assert.equal(await normalPreview.isDisabled(),true);assert.equal(await fullPreview.isDisabled(),false);
    const layout=await page.evaluate(()=>['complete','full-complete'].map(key=>{
     const select=document.getElementById(key+'-effect-type'),button=document.getElementById('btn-preview-'+key+'-effect');
@@ -991,7 +991,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='effect-task').isFullCompleted),true);
    await ctx.close();console.log('PASS completion effect selection '+width+'px: migration, layout, preview, cancel/save, reload, normal/full effect dispatch, preview isolation');
   });
-  for(const width of [320,390,1024])await runCase('sparkle effect '+width+'px',async()=>{
+  for(const effect of ['sparkle','petal'])for(const width of [320,390,1024])await runCase(effect+' effect '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -1003,38 +1003,41 @@ const server=http.createServer((req,res)=>{
    });
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.evaluate(()=>{
-    const task=TaskFactory.create({id:'sparkle-task',name:'きらきらテスト',start:'09:00',end:'13:00',scheduledDate:'2026-12-14',taskType:'check',notifyOverride:'none',isAdhoc:true});
+    const task=TaskFactory.create({id:'particle-task',name:'演出テスト',start:'09:00',end:'13:00',scheduledDate:'2026-12-14',taskType:'check',notifyOverride:'none',isAdhoc:true});
     TodoStore.saveCurrent({...TodoStore.currentData,todos:[task]});App.updateView();
    });
    const control=id=>page.locator('#'+id);
    const readConfig=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('notifyConfig')));
-   const waitForSparkle=preview=>page.waitForFunction(preview=>EffectManager.particles.some(p=>
-    p.type==='sparkle'&&p.preview===preview&&p.el.isConnected&&Number(p.el.style.opacity)>0&&
-    p.el.style.clipPath.startsWith('polygon(')&&p.el.style.transform.includes('scaleX(')),preview,{timeout:5000});
+   const waitForParticle=preview=>page.waitForFunction(({effect,preview})=>EffectManager.particles.some(p=>
+    p.type===effect&&p.preview===preview&&p.el.isConnected&&Number(p.el.style.opacity)>0&&p.el.style.transform.includes('scaleX(')&&
+    (effect==='sparkle'?p.el.style.clipPath.startsWith('polygon('):
+     p.el.namespaceURI==='http://www.w3.org/2000/svg'&&p.el.querySelector('path')?.getAttribute('d')?.startsWith('M0 45 C')&&
+     p.el.style.transform.includes('rotate(')&&p.x<p.startX&&p.y>p.startY&&
+     p.x<innerWidth&&p.y<innerHeight&&p.x+parseFloat(p.el.style.width)>0&&p.y+parseFloat(p.el.style.height)>0)),{effect,preview},{timeout:5000});
    const waitForCleanup=()=>page.waitForFunction(()=>!EffectManager.animating&&EffectManager.particles.length===0&&
-    document.getElementById('effect-overlay').childElementCount===0,null,{timeout:5000});
+    document.getElementById('effect-overlay').childElementCount===0,null,{timeout:8000});
    const before=await readConfig();
    await control('notify-setup').click();
    if(await control('settings-section-taskCompletion-toggle').getAttribute('aria-expanded')!=='true')await control('settings-section-taskCompletion-toggle').click();
-   await control('complete-effect-type').selectOption('sparkle');
-   await control('full-complete-effect-type').selectOption('sparkle');
-   await control('btn-preview-complete-effect').click();await waitForSparkle(true);
+   await control('complete-effect-type').selectOption(effect);
+   await control('full-complete-effect-type').selectOption(effect);
+   await control('btn-preview-complete-effect').click();await waitForParticle(true);
    assert.deepEqual(await readConfig(),before);
    await waitForCleanup();
-   await control('btn-preview-full-complete-effect').click();await waitForSparkle(true);
+   await control('btn-preview-full-complete-effect').click();await waitForParticle(true);
    await control('notify-save-btn').click();assert.equal(await top(page),null);
    assert.equal(await page.evaluate(()=>EffectManager.particles.length),0);
-   for(const key of ['completeEffectType','fullCompleteEffectType'])assert.equal((await readConfig())[key],'sparkle');
+   for(const key of ['completeEffectType','fullCompleteEffectType'])assert.equal((await readConfig())[key],effect);
    await page.reload({waitUntil:'domcontentloaded'});
    await page.locator('#current-list .check-btn').click({timeout:5000});
-   await waitForSparkle(false);await waitForCleanup();
+   await waitForParticle(false);await waitForCleanup();
    await chooseHeader(page,'current-view-mode','completed');
    await page.locator('#current-list .menu-dots').click({timeout:5000});
-   await page.locator('#menu-completed-sparkle-task .complete-btn').click({timeout:5000});
+   await page.locator('#menu-completed-particle-task .complete-btn').click({timeout:5000});
    assert.equal(await top(page),'full-complete-modal');
-   await control('full-complete-confirm').click();await waitForSparkle(false);await waitForCleanup();
-   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='sparkle-task').isFullCompleted),true);
-   await ctx.close();console.log('PASS sparkle effect '+width+'px: delayed particles, preview, save/reload, complete/full complete, cleanup');
+   await control('full-complete-confirm').click();await waitForParticle(false);await waitForCleanup();
+   assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='particle-task').isFullCompleted),true);
+   await ctx.close();console.log('PASS '+effect+' effect '+width+'px: delayed particles, preview, save/reload, complete/full complete, cleanup');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

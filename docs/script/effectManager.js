@@ -1,6 +1,6 @@
 /* ============================
    EffectManager: 視覚エフェクト（パーティクル）エンジン
-   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」といった
+   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」「花びら」といった
          リッチなパーティクル（粒子）アニメーションを生成・制御する
    ============================ */
 const EffectManager = {
@@ -139,6 +139,22 @@ const EffectManager = {
                 currentOpacity *= (0.5 + 0.5 * pulse) * Math.min(1, p.age / 8); // 8フレームでフェードイン
             }
 
+            /* === ④「花びら」タイプ特有の動き === */
+            if (p.type === 'petal') {
+                // 粒ごとに異なる左下への移動速度に、独立したサイン波の横揺れ・縦揺れを重ねる。
+                // 初期位相分を差し引き、出現時は必ず生成位置から始まる。年齢から直接計算する。
+                p.x = p.startX + p.driftX * p.age
+                    + p.waveX * (Math.sin(p.age * p.waveSpeedX + p.phaseX) - Math.sin(p.phaseX));
+                p.y = p.startY + p.driftY * p.age
+                    + p.waveY * (Math.sin(p.age * p.waveSpeedY + p.phaseY) - Math.sin(p.phaseY));
+
+                // 揺れながら少しずつ回転し、花びらの面が裏返るように横幅を変える。
+                const flutter = Math.sin(p.age * p.flutterSpeed + p.phase);
+                p.rotation = p.startRotation + p.age * p.rotationSpeed + 15 * flutter;
+                scaleX = 0.25 + 0.75 * (0.5 + 0.5 * flutter);
+                currentOpacity *= Math.min(1, p.age / 8);
+            }
+
             // 寿命（lifespan）を過ぎたら徐々に透明にする。既存演出の30フレームを既定値とする。
             const fadeFrames = p.fadeFrames ?? 30;
             if (p.age > p.lifespan) {
@@ -158,6 +174,8 @@ const EffectManager = {
                 transformStr += ` rotate(${p.rotation}deg) skew(10deg, 10deg)`;
             } else if (p.type === 'sparkle') {
                 transformStr += ` scaleX(${scaleX})`;
+            } else if (p.type === 'petal') {
+                transformStr += ` rotate(${p.rotation}deg) scaleX(${scaleX})`;
             }
 
             p.el.style.transform = transformStr;
@@ -317,6 +335,88 @@ const EffectManager = {
                 baseOpacity: 1,
                 twinkleSpeed: (0.625 + Math.random() * 0.375) * 2 * Math.PI / 60, // 0.625〜1Hz
                 phase: Math.random() * 2 * Math.PI
+            });
+        }
+        this.startLoop();
+    },
+
+    // 桜の花びらが画面の上辺・右辺全体から舞い落ちるエフェクト
+    spawnPetals(preview = false) {
+        const count = this.getResponsiveEffectCount(60);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const svgNS = 'http://www.w3.org/2000/svg';
+        // 狭い画面では風の横方向の勢いを強める。500px以下は2倍、800px以上は1倍。
+        const windMultiplier = 1 + this.clamp((800 - w) / 300, 0, 1);
+
+        // 画面の縦横比に応じて両辺に粒を配分する（上辺40〜65%）。
+        // 辺を等間隔の区画に分けて区画内をランダムにすることで、出現位置の偏りを抑える。
+        const topCount = this.clamp(Math.round(count * this.clamp(w / (w + h), 0.4, 0.65)), 1, count - 1);
+        const rightCount = count - topCount;
+        const origins = [];
+        for (let i = 0; i < topCount; i++) {
+            origins.push({ top: true, position: (i + Math.random()) / topCount });
+        }
+        for (let i = 0; i < rightCount; i++) {
+            origins.push({ top: false, position: (i + Math.random()) / rightCount });
+        }
+        // 出現順も混ぜ、早い粒が片側や一箇所に集中しないようにする。
+        for (let i = origins.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [origins[i], origins[j]] = [origins[j], origins[i]];
+        }
+
+        for (let i = 0; i < count; i++) {
+            const size = 16 + Math.random() * 16;
+            const origin = origins[i];
+            const startX = origin.top ? origin.position * w - size / 2 : w - size * 0.45;
+            const startY = origin.top ? -size * 0.5 : origin.position * h - size / 2;
+            // 最初の約2割はすぐに出現し、残りが少し長い間隔で舞い込む。
+            const delay = i < Math.ceil(count / 5) ? Math.random() * 6 : 6 + Math.random() * 63;
+            const duration = 180 + Math.random() * 72; // 表示3〜4.2秒、出現待ちと合計で最大5.35秒
+            const fadeFrames = 30;
+            const startRotation = Math.random() * 360 - 180;
+
+            // 滑らかな曲線と先端の切れ込みを持つ、共通の桜の花びらの形。
+            const el = document.createElementNS(svgNS, 'svg');
+            el.setAttribute('viewBox', '-34 -38 68 84');
+            const shape = document.createElementNS(svgNS, 'path');
+            shape.setAttribute('d', 'M0 45 C-17 29 -36 6 -31 -14 C-28 -33 -12 -44 0 -25 C12 -44 28 -33 31 -14 C36 6 17 29 0 45Z');
+            shape.setAttribute('fill', `rgb(${this.themeColorRGB})`);
+            el.appendChild(shape);
+
+            Object.assign(el.style, {
+                position: 'absolute', top: '0', left: '0',
+                width: `${size}px`, height: `${size}px`,
+                transformOrigin: 'center center',
+                transform: `translate(${startX}px, ${startY}px) rotate(${startRotation}deg)`,
+                opacity: 0,
+                willChange: 'transform, opacity'
+            });
+            this.container.appendChild(el);
+
+            this.particles.push({
+                el, type: 'petal', preview,
+                x: startX, y: startY, vx: 0, vy: 0, gravity: 0,
+                startX, startY,
+                // 60FPS基準の移動速度・振幅・位相を粒ごとに独立して設定。
+                driftX: -w * (0.08 + Math.random() * 0.22) * windMultiplier / 60,
+                driftY: h * (0.12 + Math.random() * 0.19) / 60,
+                waveX: Math.min(w * 0.055, 32) * (0.45 + Math.random() * 0.55),
+                waveY: Math.min(h * 0.035, 18) * (0.45 + Math.random() * 0.55),
+                waveSpeedX: (0.35 + Math.random() * 0.55) * 2 * Math.PI / 60,
+                waveSpeedY: (0.25 + Math.random() * 0.4) * 2 * Math.PI / 60,
+                phaseX: Math.random() * 2 * Math.PI,
+                phaseY: Math.random() * 2 * Math.PI,
+                age: -delay,
+                lifespan: duration - fadeFrames,
+                fadeFrames,
+                baseOpacity: 0.75 + Math.random() * 0.25,
+                flutterSpeed: (0.45 + Math.random() * 0.4) * 2 * Math.PI / 60,
+                phase: Math.random() * 2 * Math.PI,
+                startRotation,
+                rotation: startRotation,
+                rotationSpeed: (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 45) / 60
             });
         }
         this.startLoop();
