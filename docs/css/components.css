@@ -166,12 +166,12 @@
 }
 
     .todo-badge.badge-blue {
-        color: var(--primary-color);
+        color: var(--primary-text);
         background: var(--primary-background);
     }
 
     .todo-badge.badge-red {
-        color: var(--warning-color);
+        color: var(--warning-text);
         background: var(--warning-background);
     }
 
@@ -213,7 +213,7 @@
 
 .day-column.current-day-column .day-header {
     background-color: var(--primary-emphasis-background);
-    color: var(--primary-color);
+    color: var(--primary-text);
     font-weight: bold;
 }
 
@@ -277,7 +277,7 @@
 
 .daily-todo-type {
     font-size: 0.8rem;
-    color: var(--primary-color);
+    color: var(--primary-text);
     background: var(--primary-background);
     padding: 5px 0;
     border-radius: 4px;
@@ -867,7 +867,7 @@
 
 .future-todo-type {
     background: var(--card-bg);
-    color: var(--primary-color);
+    color: var(--primary-text);
     font-size: 0.8rem;
     font-weight: bold;
     text-align: center;

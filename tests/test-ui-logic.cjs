@@ -13,20 +13,21 @@ function html(mode='incomplete',sort='start',tasks='[short,full,old,earliest]'){
 function rows(h){return [...h.matchAll(/<div class="([^"]*todo-item[^"]*)">([\s\S]*?)(?=<div class="[^"]*todo-item|$)/g)].map(m=>({cls:m[1],html:m[2],id:m[2].match(/class="todo-name" title="([^"]+)"/)[1]}))}
 test('palette: UI color literals are centralized and warning, danger and complete interaction roles are distinct',()=>{
  const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
- const base=read('css/base.css'),palette=base.match(/:root\s*\{([^}]+)\}/)[1];
+ const base=read('css/base.css'),palette=[...base.matchAll(/:root(?:, \[data-theme-[^\]]+\])?\s*\{([^}]+)\}/g)].map(m=>m[1]).join('\n');
  const values=Object.fromEntries([...palette.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m=>[m[1],m[2].trim()]));
  assert.equal(values['--warning-color'],'#d93025');assert.equal(values['--danger-color'],'#d93025');
  assert.equal(values['--complete-interaction-color'],'#7ac5f7');
  const components=read('css/components.css'),modal=read('css/modal.css'),toast=read('css/toast.css');
  const index=read('index.html').replace(/<meta name="theme-color"[^>]+>/,'');
  const renderer=read('script/renderer.js');
- for(const [name,source] of [['base',base.replace(/:root\s*\{[^}]+\}/,'')],['components',components],['modal',modal],['toast',toast],['index',index],['renderer',renderer]]){
+ for(const [name,source] of [['base',base.replace(/(?:^:root(?:, \[data-theme-[^\]]+\])?|^\[data-theme-(?:main|complete|warning)="[a-z-]+"\])\s*\{[^}]+\}/gm,'')],['components',components],['modal',modal],['toast',toast],['index',index],['renderer',renderer]]){
   const code=source.replace(/\/\*[\s\S]*?\*\//g,'').replace(/<!--[\s\S]*?-->/g,'');
   assert.doesNotMatch(code,/#(?:[a-f0-9]{8}|[a-f0-9]{6}|[a-f0-9]{4}|[a-f0-9]{3})(?![\w-])|rgba?\(\s*\d+\s*,/i,name);
  }
- for(const rule of ['.todo-item.overdue {','.todo-item.completed-item.overdue-completed {','.todo-badge.badge-red {']){
+ for(const rule of ['.todo-item.overdue {','.todo-item.completed-item.overdue-completed {']){
   assert.match(components.slice(components.indexOf(rule),components.indexOf('}',components.indexOf(rule))),/var\(--warning-color\)/,rule);
  }
+ assert.match(components,/\.todo-badge\.badge-red\s*\{[^}]*var\(--warning-text\)[^}]*var\(--warning-background\)/);
  assert.match(components,/\.delete-btn\s*\{\s*color: var\(--danger-color\)/);
  assert.match(components,/\.check-btn:hover\s*\{[^}]*var\(--complete-interaction-color\)/);
  assert.match(components,/\.check-btn:active\s*\{[^}]*var\(--complete-interaction-color\)/);

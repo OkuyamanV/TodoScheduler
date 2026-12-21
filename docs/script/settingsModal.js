@@ -1,10 +1,11 @@
 /* ============================
    NotifySettingsModal: アプリケーション設定モーダルの制御
    目的: 通知音、完了エフェクト、マスター音量などのユーザー設定UIを管理し、
-         TodoStoreの notifyConfig / taskConfig と同期させる
+         TodoStoreの notifyConfig / taskConfig / colorConfig と同期させる
    ============================ */
 const NotifySettingsModal = {
     sectionStatesKey: 'settingsSectionStates', // 設定値とは独立した閲覧状態
+    colorDraft: ColorSettings.normalize(),
     missedTaskDays: 1, // 設定画面上の一時値（保存するまで変更を確定しない）
     // --------------------------------------------------------
     // 1. 初期化とイベント紐付け
@@ -90,6 +91,7 @@ const NotifySettingsModal = {
 
         // タスク管理設定（日数の増減・表示切り替え・横スワイプ）
         this.bindTaskSettings();
+        this.bindColorSettings();
 
         // セクションの開閉状態は設定の保存・キャンセルと独立して管理
         this.bindSettingsSections();
@@ -97,6 +99,34 @@ const NotifySettingsModal = {
         // 保存・キャンセルボタンの紐付け
         document.getElementById('notify-cancel').onclick = () => this.close();
         document.getElementById('notify-save-btn').onclick = () => this.handleSave();
+    },
+
+    // 色見本の ID・表示名はプリセット定義から生成。選択は保存するまで画面内の一時値。
+    bindColorSettings() {
+        for (const [role, palette] of Object.entries(ColorSettings.palettes)) {
+            const group = document.getElementById(`theme-${role}-choices`);
+            group.innerHTML = Object.entries(palette).map(([id, label]) =>
+                `<button type="button" class="theme-swatch" id="theme-${role}-${id}" data-theme-${role}="${id}" aria-pressed="false"><span class="theme-swatch-dot" aria-hidden="true"></span><span>${label}</span></button>`
+            ).join('');
+            for (const id of Object.keys(palette)) {
+                document.getElementById(`theme-${role}-${id}`).onclick = () => {
+                    this.colorDraft = { ...this.colorDraft, [role]: id };
+                    this.refreshColorSettings();
+                };
+            }
+        }
+        document.getElementById('theme-reset').onclick = () => {
+            this.colorDraft = ColorSettings.normalize();
+            this.refreshColorSettings();
+        };
+    },
+
+    refreshColorSettings() {
+        for (const [role, palette] of Object.entries(ColorSettings.palettes)) {
+            for (const id of Object.keys(palette)) {
+                document.getElementById(`theme-${role}-${id}`).setAttribute('aria-pressed', String(this.colorDraft[role] === id));
+            }
+        }
     },
 
     refreshNotificationEvent(event) {
@@ -385,6 +415,8 @@ const NotifySettingsModal = {
         document.getElementById('skip-missed-tasks-toggle').checked = taskConfig.skipMissedTasks;
         this.missedTaskDays = taskConfig.maxMissedTaskDays;
         this.refreshTaskSettings();
+        this.colorDraft = ColorSettings.normalize(TodoStore.colorConfig);
+        this.refreshColorSettings();
 
         // モーダルを表示
         ModalManager.open('notify-settings-modal', { onClose: () => {
@@ -425,7 +457,8 @@ const NotifySettingsModal = {
 
             // 非表示・無効化された項目も保存対象なので比較に含める
             skipMissedTasks: document.getElementById('skip-missed-tasks-toggle').checked,
-            maxMissedTaskDays: this.missedTaskDays
+            maxMissedTaskDays: this.missedTaskDays,
+            colorConfig: { ...this.colorDraft }
         };
     },
 
@@ -434,12 +467,13 @@ const NotifySettingsModal = {
     // --------------------------------------------------------
     handleSave() {
         this.cancelVolumeGesture(); // 操作途中で中断された変更は保存しない
-        const { skipMissedTasks, maxMissedTaskDays, ...notifyConfig } = this.getSnapshot();
+        const { skipMissedTasks, maxMissedTaskDays, colorConfig, ...notifyConfig } = this.getSnapshot();
 
         const previousToastEnabled = TodoNotifier.isToastEnabled();
         TodoStore.saveNotifyConfig(notifyConfig);
         TodoNotifier.applyToastSetting(previousToastEnabled);
         TodoStore.saveTaskConfig({ skipMissedTasks, maxMissedTaskDays });
+        TodoStore.saveColorConfig(colorConfig);
 
         this.close();
         App.updateView();

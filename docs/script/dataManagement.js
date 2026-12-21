@@ -28,7 +28,7 @@ const DataManagement = {
         return this.clone({
             currentData: TodoStore.currentData,
             daily: TodoStore.dailyData, activeDays: TodoStore.dailyActiveDays, weekly: TodoStore.data,
-            settings: { taskConfig: TodoStore.taskConfig, notifyConfig: TodoStore.notifyConfig, sectionStates: this.sectionStates() }
+            settings: { taskConfig: TodoStore.taskConfig, notifyConfig: TodoStore.notifyConfig, colorConfig: TodoStore.colorConfig, sectionStates: this.sectionStates() }
         });
     },
     assign(state) {
@@ -38,6 +38,8 @@ const DataManagement = {
         TodoStore.data = state.weekly;
         TodoStore.taskConfig = state.settings.taskConfig;
         TodoStore.notifyConfig = state.settings.notifyConfig;
+        TodoStore.colorConfig = state.settings.colorConfig;
+        ColorSettings.apply(TodoStore.colorConfig);
     },
     initialTodoNames(width) {
         // 文言専用の境界。描画・CSSのブレークポイントは変更しない。
@@ -64,7 +66,7 @@ const DataManagement = {
         return {
             currentData: { date: now.toDateString(), todos, lastTaskExpansionAt: now.getTime(), weeklyDayCopyHistory: [] },
             daily: [], activeDays: [0, 1, 2, 3, 4, 5, 6], weekly: this.emptyWeek(),
-            settings: { taskConfig: TaskConfig.normalize(), notifyConfig: { ...SoundSettings.defaults }, sectionStates: {} }
+            settings: { taskConfig: TaskConfig.normalize(), notifyConfig: { ...SoundSettings.defaults }, colorConfig: ColorSettings.normalize(), sectionStates: {} }
         };
     },
     source(todo, state, applicable = false) {
@@ -188,7 +190,14 @@ const DataManagement = {
             // Object.fromEntries相当の安全な代入。プロトタイプに触れない。
             Object.defineProperty(sectionStates, key, { value: v, enumerable: true, writable: true, configurable: true });
         }
-        return { taskConfig: TaskConfig.normalize(task), notifyConfig, sectionStates };
+        // 旧版のバックアップには色彩設定が含まれない。含まれる場合は既知のIDのみ許可する。
+        if (Object.hasOwn(value, 'colorConfig')) {
+            this.require(this.object(value.colorConfig) && Object.keys(ColorSettings.defaults).every(role =>
+                Object.hasOwn(value.colorConfig, role) && ColorSettings.isId(role, value.colorConfig[role])),
+                '色彩設定が正しくありません。');
+        }
+        const colorConfig = ColorSettings.normalize(value.colorConfig);
+        return { taskConfig: TaskConfig.normalize(task), notifyConfig, colorConfig, sectionStates };
     },
     validateCheckpoint(value) {
         this.require(this.object(value) && typeof value.date === 'string' &&
@@ -347,7 +356,7 @@ const DataManagement = {
         return {
             currentTodoList: state.currentData, dailyTodo: state.daily, dailyActiveDays: state.activeDays,
             weeklyTodo: state.weekly, taskConfig: state.settings.taskConfig,
-            notifyConfig: state.settings.notifyConfig, settingsSectionStates: state.settings.sectionStates
+            notifyConfig: state.settings.notifyConfig, colorConfig: state.settings.colorConfig, settingsSectionStates: state.settings.sectionStates
         };
     },
     // 複数キーの保存はLocalStorageの単一トランザクションではない。
