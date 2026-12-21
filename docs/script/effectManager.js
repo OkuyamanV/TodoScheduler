@@ -434,7 +434,7 @@ const EffectManager = {
         this.startLoop();
      },
 
-    // 菊のような花火を中・小・大の順に3発打ち上げる。
+    // 菊のような花火を中・小・大の順に3発開く。
     spawnFireworks(preview = false) {
         const width = window.innerWidth;
         const height = window.innerHeight;
@@ -486,7 +486,7 @@ const EffectManager = {
             return {
                 x, y, radius,
                 outer: makeParticles(count), inner: makeParticles(innerCounts[i]),
-                startFrame: i * interval, launch: i === 0 ? 0 : 18
+                startFrame: i * interval
             };
         });
         const group = {
@@ -536,17 +536,8 @@ const EffectManager = {
         ctx.clearRect(0, 0, width, height);
         for (const burst of bursts) {
             const age = group.age - burst.startFrame;
-            if (age < 0) {
-                // 1発目は即座に開く。2・3発目のみ0.3秒の打ち上げ演出を添える。
-                if (!burst.launch || age < -burst.launch) continue;
-                const u = this.clamp(1 + age / burst.launch, 0, 1);
-                const headY = height + 4 + (burst.y - height - 4) * (1 - Math.pow(1 - u, 1.35));
-                const tailY = Math.min(height + 8, headY + short * .065 * (.7 + .3 * (1 - u)));
-                line(burst.x, tailY, burst.x, headY, 3.6, 1);
-                dot(burst.x, headY, 2.4, 1);
-                continue;
-            }
-            if (age >= duration) continue;
+            // 全ての花火は、指定した時刻まで描画せず、その場で開く。
+            if (age < 0 || age >= duration) continue;
             const u = age / duration;
             const expansion = 1 - Math.pow(1 - u, 3.5);
             const fade = this.clamp((duration - age) / (60 * .62), 0, 1);

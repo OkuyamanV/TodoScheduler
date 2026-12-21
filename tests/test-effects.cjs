@@ -295,7 +295,7 @@ test('firework: three bursts retain 72 outer and 48 inner particles, interpolate
         for(const [i,b] of g.bursts.entries()){
             assert.equal(b.outer.length,[24,16,32][i]);assert.equal(b.inner.length,[16,11,21][i]);
             close(b.radius,short*[.45,.30,.65][i]/2);
-            assert.equal(b.startFrame,i*24);assert.equal(b.launch,i===0?0:18);
+            assert.equal(b.startFrame,i*24);
             const margin=b.radius*1.045+short*.015+5;
             close(b.x,Math.min(width-margin,Math.max(margin,width*(mobile[i][0]+(desktop[i][0]-mobile[i][0])*t))));
             close(b.y,Math.min(height-margin-short*.045,Math.max(margin,height*(mobile[i][1]+(desktop[i][1]-mobile[i][1])*t))));
@@ -305,7 +305,7 @@ test('firework: three bursts retain 72 outer and 48 inner particles, interpolate
         }
     }
 });
-test('firework: launch timing and four synchronized layers draw the approved threefold ray sizes',()=>{
+test('firework: no pre-burst drawing and four synchronized layers draw the approved threefold ray sizes',()=>{
     const {manager:m,run}=setup(1280,720);
     run('Math.random=()=>0.5');m.play('firework');
     const g=m.particles[0],ctx=g.ctx;
@@ -314,12 +314,21 @@ test('firework: launch timing and four synchronized layers draw the approved thr
     const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
     assert.equal(lines().length,0);assert.equal(rings().length,0);
     assert.equal(ctx.fills.length,41); // 40 radial heads at the center plus flash
-    m.update(12); // .2s: first opens, second launches
-    assert.equal(lines().length,41);assert.equal(rings().length,1);assert.equal(ctx.fills.length,42);
-    assert.equal(lines().at(-1).width,3.6);
-    m.update(24); // .6s: first and second open, third launches
-    assert.equal(lines().length,68);assert.equal(rings().length,2);assert.equal(ctx.fills.length,70);
-    m.update(27); // 1.05s: all three open
+    m.update(12); // .2s: only the first firework
+    assert.equal(lines().length,40);assert.equal(rings().length,1);assert.equal(ctx.fills.length,41);
+    m.update(11); // just before .4s: no drawing of the second firework
+    assert.equal(lines().length,40);assert.equal(rings().length,1);assert.equal(ctx.fills.length,41);
+    m.update(1); // .4s: second opens directly at its center
+    assert.equal(lines().length,40);assert.equal(rings().length,1);assert.equal(ctx.fills.length,69);
+    assert.ok(ctx.fills.slice(41).every(f=>f.path[0][1]===g.bursts[1].x&&f.path[0][2]===g.bursts[1].y));
+    m.update(12); // .6s: two open, no drawing of the third
+    assert.equal(lines().length,67);assert.equal(rings().length,2);assert.equal(ctx.fills.length,69);
+    m.update(11); // just before .8s
+    assert.equal(lines().length,67);assert.equal(rings().length,2);assert.equal(ctx.fills.length,69);
+    m.update(1); // .8s: third opens directly at its center
+    assert.equal(lines().length,67);assert.equal(rings().length,2);assert.equal(ctx.fills.length,123);
+    assert.ok(ctx.fills.slice(69).every(f=>f.path[0][1]===g.bursts[2].x&&f.path[0][2]===g.bursts[2].y));
+    m.update(15); // 1.05s: all three open
     assert.equal(lines().length,120);assert.equal(rings().length,3);assert.equal(ctx.fills.length,123);
     let lineIndex=0,fillIndex=0;
     for(const [i,b] of g.bursts.entries()){
@@ -355,7 +364,7 @@ test('firework: analytical drawing is consistent across frame rates and the shar
         assert.equal(m.animating,false);assert.equal(m.lastTimestamp,null);assert.equal(frames.length,0);
     }
 });
-test('firework: repeated preview and cancellation remove canvases including queued launches but retain ordinary effects',()=>{
+test('firework: repeated preview and cancellation remove canvases including bursts waiting to open but retain ordinary effects',()=>{
     const {manager:m,frames}=setup();
     m.play('powa');m.play('firework');const regular=[...m.particles];
     m.playPreview('firework');const first=m.particles.at(-1);
