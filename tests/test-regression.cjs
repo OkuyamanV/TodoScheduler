@@ -2408,7 +2408,7 @@ test('effect settings: malformed effect IDs and legacy flags in backup are rejec
         assert.deepEqual(h.entries,before);
     }
 });
-for(const effect of ['sparkle','petal'])test(effect+' settings: saved ID round-trips through backup, manual and batch completion play, automatic completion does not',()=>{
+for(const effect of ['sparkle','petal','firework'])test(effect+' settings: saved ID round-trips through backup, manual and batch completion play, automatic completion does not',()=>{
     const source=setup({notifyConfig:{completeEffectType:effect,fullCompleteEffectType:effect,
       completeSound:false,fullCompleteSound:false,startNotify:false,endNotify:false}});
     const backup=exportData(source,['settings']);

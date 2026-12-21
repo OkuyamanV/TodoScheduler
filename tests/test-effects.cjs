@@ -1,12 +1,27 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const test=(name,fn)=>{fn();console.log('PASS',name)};
-function setup(width=390,height=760){
+function setup(width=390,height=760,dpr=1,canvasAvailable=true){
     const body={children:[],appendChild(node){this.children.push(node);node.parent=this}};
     const frames=[];
     const makeNode=()=>({children:[],style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},
         appendChild(node){this.children.push(node);node.parent=this},
         remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)}});
-    const ctx=vm.createContext({document:{body,createElement:makeNode,createElementNS:(namespaceURI,tagName)=>({...makeNode(),namespaceURI,tagName})},window:{innerWidth:width,innerHeight:height},
+    const makeCanvas=()=>{
+        const drawing={
+            strokes:[],fills:[],transform:null,currentPath:[],
+            setTransform(...args){this.transform=args},
+            clearRect(){this.strokes=[];this.fills=[]},
+            beginPath(){this.currentPath=[]},
+            moveTo(...args){this.currentPath.push(['move',...args])},
+            lineTo(...args){this.currentPath.push(['line',...args])},
+            arc(...args){this.currentPath.push(['arc',...args])},
+            createLinearGradient(...args){return {args,stops:[],addColorStop(...stop){this.stops.push(stop)}}},
+            stroke(){this.strokes.push({path:this.currentPath,width:this.lineWidth,style:this.strokeStyle})},
+            fill(){this.fills.push({path:this.currentPath,style:this.fillStyle})}
+        };
+        return {...makeNode(),tagName:'canvas',getContext:()=>canvasAvailable?drawing:null};
+    };
+    const ctx=vm.createContext({document:{body,createElement:tag=>tag==='canvas'?makeCanvas():makeNode(),createElementNS:(namespaceURI,tagName)=>({...makeNode(),namespaceURI,tagName})},window:{innerWidth:width,innerHeight:height,devicePixelRatio:dpr},
         requestAnimationFrame:fn=>frames.push(fn)});
     const run=s=>vm.runInContext(s,ctx);
     for(const name of ['effectDefinitions.js','effectManager.js'])run(fs.readFileSync(path.join(__dirname,'../docs/script',name),'utf8'));
@@ -257,4 +272,104 @@ test('petal: repeat preview and cancellation remove only preview particles inclu
     m.playPreview('sparkle');assert.equal(m.particles.filter(p=>p.preview).length,15);
     m.stopPreview();assert.equal(m.particles.length,regular.length);
     assert.ok(regular.every(p=>m.particles.includes(p)&&m.container.children.includes(p.el)));
+});
+
+
+test('firework: three bursts retain 72 outer and 48 inner particles, interpolated placement and short-side sizes',()=>{
+    const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
+    for(const [width,height] of [[320,760],[390,760],[500,760],[501,760],[650,760],[799,760],[800,760],[1024,760],[1280,720],[1024,300],[3840,2160]]){
+        const {manager:m,run,frames}=setup(width,height,3);
+        run('Math.random=()=>0.5');
+        m.play('firework');
+        assert.equal(m.particles.length,1);assert.equal(m.container.children.length,1);assert.equal(frames.length,1);
+        const g=m.particles[0],short=Math.min(width,height);
+        assert.equal(g.type,'firework');assert.equal(g.preview,false);assert.equal(g.color,m.themeColorRGB);
+        assert.equal(g.el.tagName,'canvas');assert.equal(g.el.style.pointerEvents,'none');
+        assert.equal(g.el.style.width,width+'px');assert.equal(g.el.style.height,height+'px');
+        assert.ok(g.el.width*g.el.height<=4000000);assert.ok(g.el.width<=width*2);
+        assert.deepEqual(g.ctx.transform,[g.el.width/width,0,0,g.el.height/height,0,0]);
+        assert.equal(g.duration,84);assert.equal(g.lifespan,132);
+        assert.equal(g.bursts.length,3);
+        const mobile=[[.28,.25],[.8,.44],[.5,.72]],desktop=[[.28,.36],[.75,.29],[.55,.6]];
+        const t=Math.max(0,Math.min(1,(width-500)/300));
+        for(const [i,b] of g.bursts.entries()){
+            assert.equal(b.outer.length,[24,16,32][i]);assert.equal(b.inner.length,[16,11,21][i]);
+            close(b.radius,short*[.45,.30,.65][i]/2);
+            assert.equal(b.startFrame,i*24);assert.equal(b.launch,i===0?0:18);
+            const margin=b.radius*1.045+short*.015+5;
+            close(b.x,Math.min(width-margin,Math.max(margin,width*(mobile[i][0]+(desktop[i][0]-mobile[i][0])*t))));
+            close(b.y,Math.min(height-margin-short*.045,Math.max(margin,height*(mobile[i][1]+(desktop[i][1]-mobile[i][1])*t))));
+            for(const p of [...b.outer,...b.inner]){
+                close(Math.hypot(p.dx,p.dy),1);close(p.reach,1);close(p.width,3.425);close(p.tail,.305);close(p.opacity,.92);
+            }
+        }
+    }
+});
+test('firework: launch timing and four synchronized layers draw the approved threefold ray sizes',()=>{
+    const {manager:m,run}=setup(1280,720);
+    run('Math.random=()=>0.5');m.play('firework');
+    const g=m.particles[0],ctx=g.ctx;
+    const lines=()=>ctx.strokes.filter(s=>s.path[0][0]==='move');
+    const rings=()=>ctx.strokes.filter(s=>s.path[0][0]==='arc');
+    const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
+    assert.equal(lines().length,0);assert.equal(rings().length,0);
+    assert.equal(ctx.fills.length,41); // 40 radial heads at the center plus flash
+    m.update(12); // .2s: first opens, second launches
+    assert.equal(lines().length,41);assert.equal(rings().length,1);assert.equal(ctx.fills.length,42);
+    assert.equal(lines().at(-1).width,3.6);
+    m.update(24); // .6s: first and second open, third launches
+    assert.equal(lines().length,68);assert.equal(rings().length,2);assert.equal(ctx.fills.length,70);
+    m.update(27); // 1.05s: all three open
+    assert.equal(lines().length,120);assert.equal(rings().length,3);assert.equal(ctx.fills.length,123);
+    let lineIndex=0,fillIndex=0;
+    for(const [i,b] of g.bursts.entries()){
+        const age=g.age-b.startFrame,u=age/g.duration,expansion=1-Math.pow(1-u,3.5),drop=g.short*.045*u*u;
+        const r=b.radius*expansion;
+        const expectedWidth=b.outer[0].width*3*(1-.32*u);
+        close(lines()[lineIndex].width,expectedWidth);
+        close(lines()[lineIndex+b.outer.length].width,expectedWidth*.46);
+        close(rings()[i].path[0][3],r*.68);
+        const core=ctx.fills[fillIndex+b.outer.length+b.inner.length].path[0];
+        close(core[1],b.x);close(core[2],b.y+drop);close(core[3],r*.17);
+        close(Math.hypot(lines()[lineIndex].path[1][1]-b.x,lines()[lineIndex].path[1][2]-b.y-drop),r);
+        const alpha=Number(lines()[lineIndex].style.stops[2][1].match(/, ([\d.]+)\)$/)[1]);
+        close(alpha,b.outer[0].opacity*Math.min(1,(g.duration-age)/(60*.62)));
+        lineIndex+=b.outer.length+b.inner.length;fillIndex+=b.outer.length+b.inner.length+1;
+    }
+    m.update(69);assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);
+});
+test('firework: analytical drawing is consistent across frame rates and the shared loop stops after 2.2 seconds',()=>{
+    let expected;
+    for(const fps of [30,60,120]){
+        const {manager:m,run,frames}=setup(390);
+        run('Math.random=()=>0.5');m.play('firework');
+        const g=m.particles[0];
+        for(let i=0;i<fps;i++)m.update(60/fps);
+        const actual=JSON.stringify([g.ctx.strokes,g.ctx.fills]);
+        if(expected)assert.equal(actual,expected);else expected=actual;
+        // 年齢を戻して実際のRAFコールバックを進め、終了処理も確認する。
+        g.age=0;
+        const delta=1000/fps;
+        for(let t=0;t<=2300&&frames.length;t+=delta){assert.equal(frames.length,1);frames.shift()(t)}
+        assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);
+        assert.equal(m.animating,false);assert.equal(m.lastTimestamp,null);assert.equal(frames.length,0);
+    }
+});
+test('firework: repeated preview and cancellation remove canvases including queued launches but retain ordinary effects',()=>{
+    const {manager:m,frames}=setup();
+    m.play('powa');m.play('firework');const regular=[...m.particles];
+    m.playPreview('firework');const first=m.particles.at(-1);
+    assert.equal(first.preview,true);assert.equal(first.age,0);
+    m.playPreview('firework');assert.ok(!m.container.children.includes(first.el));
+    assert.equal(m.particles.filter(p=>p.preview).length,1);
+    m.playPreview('sparkle');assert.ok(m.particles.filter(p=>p.preview).every(p=>p.type==='sparkle'));
+    m.stopPreview();assert.equal(m.particles.length,regular.length);
+    assert.ok(regular.every(p=>m.particles.includes(p)&&m.container.children.includes(p.el)));
+    assert.equal(frames.length,1);
+});
+test('firework: missing canvas context or empty viewport is a safe no-op',()=>{
+    for(const args of [[390,760,1,false],[0,760,1,true],[390,0,1,true]]){
+        const {manager:m,frames}=setup(...args);
+        m.playPreview('firework');assert.equal(m.particles.length,0);assert.equal(m.container.children.length,0);assert.equal(frames.length,0);
+    }
 });

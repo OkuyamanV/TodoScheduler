@@ -956,7 +956,7 @@ const server=http.createServer((req,res)=>{
    const before=await readConfig();assert.equal(before.completeEffectType,'none');assert.equal(before.fullCompleteEffectType,'confetti');
    assert.ok(!Object.hasOwn(before,'completeEffect')&&!Object.hasOwn(before,'fullCompleteEffect'));
    await settingsOpen();
-   for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪','きらきら','花びら']);
+   for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪','きらきら','花びら','花火']);
    assert.equal(await normalPreview.isDisabled(),true);assert.equal(await fullPreview.isDisabled(),false);
    const layout=await page.evaluate(()=>['complete','full-complete'].map(key=>{
     const select=document.getElementById(key+'-effect-type'),button=document.getElementById('btn-preview-'+key+'-effect');
@@ -991,7 +991,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='effect-task').isFullCompleted),true);
    await ctx.close();console.log('PASS completion effect selection '+width+'px: migration, layout, preview, cancel/save, reload, normal/full effect dispatch, preview isolation');
   });
-  for(const effect of ['sparkle','petal'])for(const width of [320,390,1024])await runCase(effect+' effect '+width+'px',async()=>{
+  for(const effect of ['sparkle','petal','firework'])for(const width of [320,390,1024])await runCase(effect+' effect '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
@@ -1008,12 +1008,21 @@ const server=http.createServer((req,res)=>{
    });
    const control=id=>page.locator('#'+id);
    const readConfig=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('notifyConfig')));
-   const waitForParticle=preview=>page.waitForFunction(({effect,preview})=>EffectManager.particles.some(p=>
-    p.type===effect&&p.preview===preview&&p.el.isConnected&&Number(p.el.style.opacity)>0&&p.el.style.transform.includes('scaleX(')&&
+   const waitForParticle=preview=>page.waitForFunction(({effect,preview})=>EffectManager.particles.some(p=>{
+    if(p.type!==effect||p.preview!==preview||!p.el.isConnected)return false;
+    if(effect==='firework'){
+     // 最初の花火の中心円がCanvasに描画されていることを実ピクセルで確認する。
+     if(p.age<6||p.age>=p.duration)return false;
+     const b=p.bursts[0],drop=p.short*.045*(p.age/p.duration)**2;
+     const x=Math.floor(b.x*p.el.width/p.width),y=Math.floor((b.y+drop)*p.el.height/p.height);
+     return p.el.tagName==='CANVAS'&&p.ctx.getImageData(x,y,1,1).data[3]>0;
+    }
+    return Number(p.el.style.opacity)>0&&p.el.style.transform.includes('scaleX(')&&
     (effect==='sparkle'?p.el.style.clipPath.startsWith('polygon('):
      p.el.namespaceURI==='http://www.w3.org/2000/svg'&&p.el.querySelector('path')?.getAttribute('d')?.startsWith('M0 45 C')&&
      p.el.style.transform.includes('rotate(')&&p.x<p.startX&&p.y>p.startY&&
-     p.x<innerWidth&&p.y<innerHeight&&p.x+parseFloat(p.el.style.width)>0&&p.y+parseFloat(p.el.style.height)>0)),{effect,preview},{timeout:5000});
+     p.x<innerWidth&&p.y<innerHeight&&p.x+parseFloat(p.el.style.width)>0&&p.y+parseFloat(p.el.style.height)>0);
+   }),{effect,preview},{timeout:5000});
    const waitForCleanup=()=>page.waitForFunction(()=>!EffectManager.animating&&EffectManager.particles.length===0&&
     document.getElementById('effect-overlay').childElementCount===0,null,{timeout:8000});
    const before=await readConfig();

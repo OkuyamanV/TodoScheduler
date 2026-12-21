@@ -1,11 +1,11 @@
 /* ============================
    EffectManager: 視覚エフェクト（パーティクル）エンジン
-   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」「花びら」といった
+   目的: タスク完了時の「ふわふわ」「紙吹雪」「きらきら」「花びら」「花火」といった
          リッチなパーティクル（粒子）アニメーションを生成・制御する
    ============================ */
 const EffectManager = {
     container: null,    // エフェクトを描画する専用のフルスクリーン要素
-    particles: [],      // 現在画面上に存在しているすべての粒子の配列
+    particles: [],      // 現在画面上に存在している粒子・演出グループの配列
     animating: false,   // アニメーションループが実行中かどうかのフラグ
 
     // deltaTime制御用
@@ -95,6 +95,18 @@ const EffectManager = {
         // 配列から要素を削除していくため、バグを防ぐ目的で「後ろから前に」ループを回す
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
+
+            // 花火は1つのCanvasにまとめて描画し、通常の粒子と同じ寿命・試し再生管理を使う。
+            if (p.type === 'firework') {
+                p.age += frameScale;
+                if (p.age >= p.lifespan) {
+                    p.el.remove();
+                    this.particles.splice(i, 1);
+                } else {
+                    this.drawFireworks(p);
+                }
+                continue;
+            }
 
             // 物理演算：速度（Velocity）を座標（x, y）に足し込み、重力を下方向の速度（vy）に足す
             // frameScaleを掛けることで、60FPS/120FPS/処理落ち時の動き方を近づける
@@ -420,5 +432,136 @@ const EffectManager = {
             });
         }
         this.startLoop();
+     },
+
+    // 菊のような花火を中・小・大の順に3発打ち上げる。
+    spawnFireworks(preview = false) {
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+        if (width <= 0 || height <= 0) return;
+        const short = Math.min(width, height);
+        const el = document.createElement('canvas');
+        const ctx = el.getContext('2d');
+        if (!ctx) return;
+
+        // 高DPIでも極端に大きな描画バッファを確保しない（最大約400万画素）。
+        // 座標系にはCSSピクセルを使用し、画面サイズは再生開始時に確定する。
+        const pixelScale = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4000000 / (width * height)));
+        el.width = Math.max(1, Math.floor(width * pixelScale));
+        el.height = Math.max(1, Math.floor(height * pixelScale));
+        Object.assign(el.style, {
+            position: 'absolute', top: '0', left: '0',
+            width: `${width}px`, height: `${height}px`, pointerEvents: 'none'
+        });
+        ctx.setTransform(el.width / width, 0, 0, el.height / height, 0, 0);
+
+        const interval = 24; // 0.4秒、以下は60FPS基準
+        const duration = 84; // 1.4秒（フェードアウト込み）
+        const mobile = [[.28, .25], [.8, .44], [.5, .72]];
+        const desktop = [[.28, .36], [.75, .29], [.55, .6]];
+        const t = this.clamp((width - 500) / 300, 0, 1);
+        const lerp = (a, b) => a + (b - a) * t;
+        const diameters = [.45, .30, .65];
+        const outerCounts = [24, 16, 32];
+        const innerCounts = [16, 11, 21];
+
+        const makeParticles = count => {
+            const rotation = Math.random() * 2 * Math.PI;
+            return Array.from({ length: count }, (_, i) => {
+                const angle = rotation + (i + (Math.random() - .5) * .40) * 2 * Math.PI / count;
+                return {
+                    dx: Math.cos(angle), dy: Math.sin(angle),
+                    reach: .955 + Math.random() * .09,
+                    width: 2.6 + Math.random() * 1.65,
+                    tail: .24 + Math.random() * .13,
+                    opacity: .84 + Math.random() * .16
+                };
+            });
+        };
+        const bursts = outerCounts.map((count, i) => {
+            const radius = short * diameters[i] / 2;
+            const margin = radius * 1.045 + short * .015 + 5;
+            const x = this.clamp(lerp(mobile[i][0], desktop[i][0]) * width + (Math.random() - .5) * short * .035, margin, width - margin);
+            const y = this.clamp(lerp(mobile[i][1], desktop[i][1]) * height + (Math.random() - .5) * short * .035, margin, height - margin - short * .045);
+            return {
+                x, y, radius,
+                outer: makeParticles(count), inner: makeParticles(innerCounts[i]),
+                startFrame: i * interval, launch: i === 0 ? 0 : 18
+            };
+        });
+        const group = {
+            el, ctx, type: 'firework', preview, width, height, short, bursts,
+            age: 0, duration, lifespan: interval * 2 + duration, color: this.themeColorRGB
+        };
+        this.container.appendChild(el);
+        this.particles.push(group);
+        this.drawFireworks(group);
+        this.startLoop();
+    },
+
+    // 外側の粒・輪・内側の粒・中心の円を、同じ広がり方とフェードで描画する。
+    drawFireworks(group) {
+        const { ctx, width, height, short, bursts, duration, color } = group;
+        const rgba = alpha => `rgba(${color}, ${this.clamp(alpha, 0, 1)})`;
+        const line = (x1, y1, x2, y2, size, alpha) => {
+            if (Math.hypot(x2 - x1, y2 - y1) < .05 || alpha <= 0) return;
+            const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
+            gradient.addColorStop(0, rgba(0));
+            gradient.addColorStop(.55, rgba(alpha * .52));
+            gradient.addColorStop(1, rgba(alpha));
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = size;
+            ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        };
+        const dot = (x, y, radius, alpha) => {
+            if (radius <= 0 || alpha <= 0) return;
+            ctx.fillStyle = rgba(alpha);
+            ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+        };
+        const drawParticles = (burst, particles, ratio, expansion, u, drop, fade) => {
+            for (const p of particles) {
+                const radius = burst.radius * ratio * p.reach * expansion;
+                // 元の尾の長さ・横幅を3倍にするが、尾が花火の中心を突き抜けないようにする。
+                const tailRadius = Math.max(0, radius - radius * p.tail * (1 - .35 * u) * 3);
+                const x = burst.x + p.dx * radius;
+                const y = burst.y + p.dy * radius + drop;
+                const size = p.width * 3 * ratio * (1 - .32 * u);
+                const alpha = fade * p.opacity;
+                line(burst.x + p.dx * tailRadius, burst.y + p.dy * tailRadius + drop * .88, x, y, size, alpha);
+                dot(x, y, size * .42, alpha);
+            }
+        };
+
+        ctx.clearRect(0, 0, width, height);
+        for (const burst of bursts) {
+            const age = group.age - burst.startFrame;
+            if (age < 0) {
+                // 1発目は即座に開く。2・3発目のみ0.3秒の打ち上げ演出を添える。
+                if (!burst.launch || age < -burst.launch) continue;
+                const u = this.clamp(1 + age / burst.launch, 0, 1);
+                const headY = height + 4 + (burst.y - height - 4) * (1 - Math.pow(1 - u, 1.35));
+                const tailY = Math.min(height + 8, headY + short * .065 * (.7 + .3 * (1 - u)));
+                line(burst.x, tailY, burst.x, headY, 3.6, 1);
+                dot(burst.x, headY, 2.4, 1);
+                continue;
+            }
+            if (age >= duration) continue;
+            const u = age / duration;
+            const expansion = 1 - Math.pow(1 - u, 3.5);
+            const fade = this.clamp((duration - age) / (60 * .62), 0, 1);
+            const drop = short * .045 * u * u;
+            const r = burst.radius * expansion;
+            drawParticles(burst, burst.outer, 1, expansion, u, drop, fade);
+            if (r > 0) {
+                ctx.strokeStyle = rgba(.90 * fade);
+                ctx.lineWidth = Math.max(2.6, burst.radius * .032) * (1 - .25 * u);
+                ctx.beginPath(); ctx.arc(burst.x, burst.y + drop, r * .68, 0, Math.PI * 2); ctx.stroke();
+            }
+            drawParticles(burst, burst.inner, .46, expansion, u, drop, fade);
+            dot(burst.x, burst.y + drop, r * .17, .84 * fade);
+            const flash = Math.max(0, 1 - age / (60 * .14));
+            if (flash > 0) dot(burst.x, burst.y, Math.max(1.2, short * .008 * flash), flash * .9);
+        }
     }
 };
