@@ -958,6 +958,20 @@ const server=http.createServer((req,res)=>{
    await settingsOpen();
    for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪','きらきら','花びら','花火']);
    assert.equal(await normalPreview.isDisabled(),true);assert.equal(await fullPreview.isDisabled(),false);
+   // 見出しをクリックしてもネイティブselectへ操作が転送されない。
+   for(const [key,name] of [['complete','タスク完了時のエフェクト'],['full-complete','タスク完全完了時のエフェクト']]){
+    const select=control(key+'-effect-type'),heading=control(key+'-effect-label');
+    assert.equal(await page.getByRole('combobox',{name,exact:true}).count(),1);
+    assert.deepEqual(await heading.evaluate(el=>[el.tagName,getComputedStyle(el).display,getComputedStyle(el).marginBottom]),['SPAN','block','8px']);
+    const value=await select.inputValue();
+    await select.focus();assert.equal(await select.evaluate(el=>document.activeElement===el),true);
+    await select.evaluate(el=>{el.blur();el.dataset.testClicks='0';el.addEventListener('click',()=>el.dataset.testClicks=String(Number(el.dataset.testClicks)+1))});
+    await heading.click();
+    assert.equal(await select.evaluate(el=>document.activeElement===el),false);
+    assert.equal(await select.getAttribute('data-test-clicks'),'0');
+    assert.equal(await select.inputValue(),value);
+   }
+   assert.deepEqual(await readConfig(),before);
    const layout=await page.evaluate(()=>['complete','full-complete'].map(key=>{
     const select=document.getElementById(key+'-effect-type'),button=document.getElementById('btn-preview-'+key+'-effect');
     const s=select.getBoundingClientRect(),b=button.getBoundingClientRect(),r=select.parentElement.getBoundingClientRect();
@@ -989,7 +1003,7 @@ const server=http.createServer((req,res)=>{
    await control('full-complete-confirm').click();
    assert.ok((await particles()).some(p=>!p.preview&&p.type==='powa'));
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='effect-task').isFullCompleted),true);
-   await ctx.close();console.log('PASS completion effect selection '+width+'px: migration, layout, preview, cancel/save, reload, normal/full effect dispatch, preview isolation');
+   await ctx.close();console.log('PASS completion effect selection '+width+'px: migration, layout, non-interactive headings, preview, cancel/save, reload, normal/full effect dispatch, preview isolation');
   });
   for(const effect of ['sparkle','petal','firework'])for(const width of [320,390,1024])await runCase(effect+' effect '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});

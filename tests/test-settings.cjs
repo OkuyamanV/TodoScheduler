@@ -206,6 +206,14 @@ test('each global event expands, warns for no methods and retains disabled value
  }
 });
 
+test('completion effect headings are non-interactive text and label both native selects accessibly',()=>{
+    const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+    for(const [key,name] of [['complete','タスク完了時のエフェクト'],['full-complete','タスク完全完了時のエフェクト']]){
+        assert.ok(html.includes(`<span class="setting-item-label" id="${key}-effect-label">${name}</span>`));
+        assert.ok(html.includes(`<select id="${key}-effect-type" aria-labelledby="${key}-effect-label"></select>`));
+        assert.ok(!html.includes(`for="${key}-effect-type"`));
+    }
+});
 test('effect forms share the six options, previews use unsaved selection and do not save',()=>{
     const h=setup(undefined,undefined,{notifyConfig:{completeEffect:false,fullCompleteEffect:true}});
     const normal=h.get('complete-effect-type'),full=h.get('full-complete-effect-type');
