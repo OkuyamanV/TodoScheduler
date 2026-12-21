@@ -1017,8 +1017,10 @@ const server=http.createServer((req,res)=>{
      const x=Math.floor(b.x*p.el.width/p.width),y=Math.floor((b.y+drop)*p.el.height/p.height);
      return p.el.tagName==='CANVAS'&&p.ctx.getImageData(x,y,1,1).data[3]>0;
     }
-    return Number(p.el.style.opacity)>0&&p.el.style.transform.includes('scaleX(')&&
+    const scaleX=Number(p.el.style.transform.match(/scaleX\(([^)]+)\)/)?.[1]);
+    return Number(p.el.style.opacity)>0&&Number.isFinite(scaleX)&&
     (effect==='sparkle'?p.el.style.clipPath.startsWith('polygon('):
+     scaleX>=.5&&scaleX<=1&&
      p.el.namespaceURI==='http://www.w3.org/2000/svg'&&p.el.querySelector('path')?.getAttribute('d')?.startsWith('M0 45 C')&&
      p.el.style.transform.includes('rotate(')&&p.x<p.startX&&p.y>p.startY&&
      p.x<innerWidth&&p.y<innerHeight&&p.x+parseFloat(p.el.style.width)>0&&p.y+parseFloat(p.el.style.height)>0);

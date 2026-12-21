@@ -160,10 +160,10 @@ const EffectManager = {
                 p.y = p.startY + p.driftY * p.age
                     + p.waveY * (Math.sin(p.age * p.waveSpeedY + p.phaseY) - Math.sin(p.phaseY));
 
-                // 揺れながら少しずつ回転し、花びらの面が裏返るように横幅を変える。
+                // 回転は従来の位相のまま、伸縮は独立した分散済みの位相で50〜100%に変える。
                 const flutter = Math.sin(p.age * p.flutterSpeed + p.phase);
                 p.rotation = p.startRotation + p.age * p.rotationSpeed + 15 * flutter;
-                scaleX = 0.25 + 0.75 * (0.5 + 0.5 * flutter);
+                scaleX = 0.75 + 0.25 * Math.sin(p.age * p.flutterSpeed + p.scalePhase);
                 currentOpacity *= Math.min(1, p.age / 8);
             }
 
@@ -378,6 +378,7 @@ const EffectManager = {
             [origins[i], origins[j]] = [origins[j], origins[i]];
         }
 
+        const petals = [];
         for (let i = 0; i < count; i++) {
             const size = 16 + Math.random() * 16;
             const origin = origins[i];
@@ -407,7 +408,7 @@ const EffectManager = {
             });
             this.container.appendChild(el);
 
-            this.particles.push({
+            petals.push({
                 el, type: 'petal', preview,
                 x: startX, y: startY, vx: 0, vy: 0, gravity: 0,
                 startX, startY,
@@ -431,8 +432,37 @@ const EffectManager = {
                 rotationSpeed: (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 45) / 60
             });
         }
+        this.distributePetalScalePhases(petals);
+        this.particles.push(...petals);
         this.startLoop();
-     },
+    },
+
+    // 伸縮が全体で同時に細くなる偏りを抑える。1回の再生分だけで位相を分散する。
+    distributePetalScalePhases(petals) {
+        const tau = 2 * Math.PI;
+        // 早く出現する粒の中でも均等になるよう、出現待ちの短い順で6〜8枚程度の組に分ける。
+        const ordered = [...petals].sort((a, b) => b.age - a.age);
+        const groupCount = Math.ceil(ordered.length / 8);
+        const referenceFrame = 36; // 再生開始から0.6秒（60FPS基準）
+
+        for (let g = 0; g < groupCount; g++) {
+            const group = ordered.slice(Math.floor(g * ordered.length / groupCount),
+                Math.floor((g + 1) * ordered.length / groupCount));
+            const spacing = tau / group.length;
+            const offset = Math.random() * tau;
+            const phases = group.map((_, i) => offset + spacing * (i + (Math.random() - 0.5) * 0.4));
+            // 均等な区画内で微小な個体差を加え、出現順との対応もシャッフルする。
+            for (let i = phases.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [phases[i], phases[j]] = [phases[j], phases[i]];
+            }
+            for (const [i, p] of group.entries()) {
+                // 負の初期年齢（出現待ち）と個別の周波数を補正し、基準時刻で位相を分散する。
+                const phase = phases[i] - (p.age + referenceFrame) * p.flutterSpeed;
+                p.scalePhase = ((phase % tau) + tau) % tau;
+            }
+        }
+    },
 
     // 菊のような花火を中・小・大の順に3発開く。
     spawnFireworks(preview = false) {

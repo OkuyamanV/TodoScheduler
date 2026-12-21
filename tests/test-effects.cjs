@@ -172,7 +172,7 @@ test('petal: responsive counts, SVG shape, colors, size, delay and full-edge dis
             inRange(p.waveSpeedX,.35*2*Math.PI/60,.9*2*Math.PI/60);
             inRange(p.waveSpeedY,.25*2*Math.PI/60,.65*2*Math.PI/60);
             inRange(p.flutterSpeed,.45*2*Math.PI/60,.85*2*Math.PI/60);
-            for(const phase of [p.phase,p.phaseX,p.phaseY])inRange(phase,0,2*Math.PI);
+            for(const phase of [p.phase,p.phaseX,p.phaseY,p.scalePhase])inRange(phase,0,2*Math.PI);
         }
         const topCount=Math.round(count*Math.min(.65,Math.max(.4,width/(width+height))));
         assert.equal(top.length,topCount);assert.equal(right.length,count-topCount);
@@ -219,6 +219,51 @@ test('petal: seeded random distribution mixes both edges in the appearance order
     }
     assert.ok(m.particles.some(p=>p.rotationSpeed<0)&&m.particles.some(p=>p.rotationSpeed>0));
 });
+test('petal: scale phases are stratified by appearance time with bounded jitter, independent of movement and rotation',()=>{
+    const tau=2*Math.PI;
+    const normalize=phase=>((phase%tau)+tau)%tau;
+    const verify=particles=>{
+        const ordered=[...particles].sort((a,b)=>b.age-a.age);
+        const groups=Math.ceil(ordered.length/8);
+        for(let g=0;g<groups;g++){
+            const group=ordered.slice(Math.floor(g*ordered.length/groups),Math.floor((g+1)*ordered.length/groups));
+            const spacing=tau/group.length;
+            assert.ok(group.length>=6&&group.length<=8);
+            // 再生開始0.6秒時点の位相を計算。出現待ちが異なっても均等区画に分散する。
+            const phases=group.map(p=>normalize(p.scalePhase+(36+p.age)*p.flutterSpeed)).sort((a,b)=>a-b);
+            for(const [i,phase] of phases.entries()){
+                const gap=i+1<phases.length?phases[i+1]-phase:phases[0]+tau-phase;
+                assert.ok(gap>=spacing*.6-1e-8&&gap<=spacing*1.4+1e-8,`gap ${gap} / spacing ${spacing}`);
+            }
+        }
+    };
+    for(const width of [320,390,650,1024,1280,2000])for(const seed of [718123,14837,962119]){
+        const {manager:m,run}=setup(width);
+        run(`let seed=${seed}; Math.random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}`);
+        m.play('petal');
+        const regular=[...m.particles];
+        verify(regular);
+        assert.ok(regular.some(p=>Math.abs(p.scalePhase-p.phase)>1e-6));
+        const before=regular.map(p=>p.scalePhase);
+        m.playPreview('petal');
+        verify(m.particles.filter(p=>p.preview));
+        assert.deepEqual(regular.map(p=>p.scalePhase),before);
+        m.stopPreview();
+        assert.ok(regular.every(p=>m.particles.includes(p)));
+    }
+});
+test('petal: phase assignment changes only scalePhase and does not reorder particles',()=>{
+    const {manager:m,run}=setup(390);
+    run('let seed=718123; Math.random=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}');
+    m.play('petal');
+    const particles=[...m.particles];
+    const withoutScale=()=>particles.map(({scalePhase,...rest})=>rest);
+    const before=withoutScale(),phases=particles.map(p=>p.scalePhase);
+    m.distributePetalScalePhases(particles);
+    assert.deepEqual(withoutScale(),before);
+    assert.ok(particles.some((p,i)=>p.scalePhase!==phases[i]));
+    assert.ok(particles.every((p,i)=>p===m.particles[i]));
+});
 test('petal: delayed particles stay at their origin, drift with independent waves, rotate/flip and fade',()=>{
     const {manager:m}=setup();m.play('petal');const p=m.particles[0];
     const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
@@ -234,10 +279,15 @@ test('petal: delayed particles stay at their origin, drift with independent wave
     p.age=45;m.update(0);
     close(p.x,p.startX+p.driftX*45-p.waveX);
     close(p.y,p.startY+p.driftY*45+p.waveY*(Math.cos(3*Math.PI/4)-1));
-    p.phase=Math.PI/2-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ rotate\([^)]*\) scaleX\(1\)$/);
-    close(p.rotation,p.startRotation+p.age*p.rotationSpeed+15);
-    p.phase=-Math.PI/2-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ scaleX\(0\.25\)$/);
+    // 回転と伸縮が互いに反対の位相でも、それぞれ独立して動くことを確認。
+    p.phase=-Math.PI/2-p.age*p.flutterSpeed;
+    p.scalePhase=Math.PI/2-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ rotate\([^)]*\) scaleX\(1\)$/);
     close(p.rotation,p.startRotation+p.age*p.rotationSpeed-15);
+    p.phase=Math.PI/2-p.age*p.flutterSpeed;
+    p.scalePhase=-Math.PI/2-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ scaleX\(0\.5\)$/);
+    close(p.rotation,p.startRotation+p.age*p.rotationSpeed+15);
+    p.scalePhase=-p.age*p.flutterSpeed;m.update(0);assert.match(p.el.style.transform,/ scaleX\(0\.75\)$/);
+    close(p.rotation,p.startRotation+p.age*p.rotationSpeed+15);
     p.age=p.lifespan+p.fadeFrames/2;m.update(0);close(p.el.style.opacity,p.baseOpacity/2);
     const duration=p.lifespan+p.fadeFrames;
     p.age=duration;m.update(0);close(p.el.style.opacity,0);
@@ -249,10 +299,10 @@ test('petal: analytical path is frame-rate independent and all particles are cle
         const {manager:m,frames}=setup(2000);m.play('petal');
         const p=m.particles[0];
         Object.assign(p,{age:0,lifespan:222,startX:1500,startY:30,driftX:-5,driftY:2,
-          phase:0.5,waveX:18,waveY:12,waveSpeedX:.07,waveSpeedY:.04,phaseX:1,phaseY:2,
+          phase:0.5,scalePhase:1.2,waveX:18,waveY:12,waveSpeedX:.07,waveSpeedY:.04,phaseX:1,phaseY:2,
           flutterSpeed:.06,startRotation:10,rotationSpeed:.5,baseOpacity:.9});
         for(let i=0;i<fps;i++)m.update(60/fps);
-        const actual=[p.x,p.y,p.rotation,Number(p.el.style.opacity)];
+        const actual=[p.x,p.y,p.rotation,Number(p.el.style.opacity),Number(p.el.style.transform.match(/scaleX\(([^)]+)\)/)[1])];
         if(expected)for(const [i,value] of actual.entries())assert.ok(Math.abs(value-expected[i])<1e-8);
         else expected=actual;
         // 最大の出現待ちと寿命を持ち、下端除去されない粒で上限を確認する。
