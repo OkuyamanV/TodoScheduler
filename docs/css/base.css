@@ -69,7 +69,6 @@
 
 :root, [data-theme-complete="light-blue"] {
     --complete-color: #70b6ee;
-    --complete-background: #f8f9fa;
     --complete-interaction-color: #7ac5f7;
     --complete-foreground: #ffffff;
     --complete-text: var(--complete-color);
@@ -81,7 +80,6 @@
 
 [data-theme-complete="light-pink"] {
     --complete-color: #EFBFD7;
-    --complete-background: #F7E1EE;
     --complete-interaction-color: #E48AB7;
     --complete-foreground: #55293E;
     --complete-text: #9C4575;
@@ -93,7 +91,6 @@
 
 [data-theme-complete="light-purple"] {
     --complete-color: #C3ADEE;
-    --complete-background: #F0E9FB;
     --complete-interaction-color: #AC9AD8;
     --complete-foreground: #412B69;
     --complete-text: #695098;
@@ -105,7 +102,6 @@
 
 [data-theme-complete="lime"] {
     --complete-color: #B6D982;
-    --complete-background: #EDF5DB;
     --complete-interaction-color: #A7D26C;
     --complete-foreground: #344C19;
     --complete-text: #577B28;
@@ -117,7 +113,6 @@
 
 [data-theme-complete="light-yellow"] {
     --complete-color: #F1D888;
-    --complete-background: #FFF6DA;
     --complete-interaction-color: #ECC96B;
     --complete-foreground: #5A4210;
     --complete-text: #806012;
@@ -182,6 +177,7 @@
 
     /* ニュートラル：背景・文字・境界線・非活性・影・スキップ */
     --bg-color: #f8f9fa;
+    --completed-task-background: #f8f9fa; /* 完了済みの背景はテーマ色と独立 */
     --card-bg: #ffffff;
     --control-bg: #ffffff;
     --surface-muted: #f1f3f4;

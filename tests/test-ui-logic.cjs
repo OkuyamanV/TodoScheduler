@@ -35,6 +35,20 @@ test('palette: UI color literals are centralized and warning, danger and complet
  assert.match(index,/background: var\(--danger-color\); color: var\(--danger-foreground\)/);
  assert.match(index,/var\(--primary-logo-start\).*var\(--primary-logo-middle\).*var\(--primary-logo-end\)/);
 });
+test('completed Todo backgrounds are neutral for both on-time and overdue completion, not palette colors',()=>{
+ const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');
+ const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+ const neutral=base.match(/:root\s*\{([^}]+)\}/)[1];
+ assert.match(neutral,/--completed-task-background: #f8f9fa;/);
+ assert.equal([...base.matchAll(/--completed-task-background\s*:/g)].length,1);
+ assert.doesNotMatch(base,/--complete-background\s*:/);
+ const rule=selector=>css.slice(css.indexOf(selector),css.indexOf('}',css.indexOf(selector)));
+ assert.match(rule('.todo-item.completed-item {'),/background: var\(--completed-task-background\)/);
+ assert.match(rule('.todo-item.completed-item.overdue-completed {'),/background-color: var\(--completed-task-background\)/);
+ assert.match(rule('.todo-item.completed-item {'),/border-left-color: var\(--complete-color\)/);
+ assert.match(rule('.todo-item.completed-item.overdue-completed {'),/border-left-color: var\(--warning-color\)/);
+ assert.match(rule('.todo-item.overdue {'),/background-color: var\(--warning-background\)/);
+});
 test('complete button shadow: normal stays neutral, colored hover and press use 45% complete interaction RGB',()=>{
  const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');

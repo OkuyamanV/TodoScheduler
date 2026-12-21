@@ -17,11 +17,11 @@
     .todo-item.completed-item {
         grid-template-columns: 85px 1fr 145px;
         border-left-color: var(--complete-color);
-        background: var(--complete-background);
+        background: var(--completed-task-background);
     }
 
         .todo-item.completed-item.overdue-completed {
-            background-color: var(--complete-background);
+            background-color: var(--completed-task-background);
             border-left-color: var(--warning-color);
         }
 

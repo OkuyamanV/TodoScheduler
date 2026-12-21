@@ -1082,7 +1082,7 @@ const server=http.createServer((req,res)=>{
       done:f('.completed-item:not(.overdue-completed)','borderLeftColor'),
       doneBg:f('.completed-item:not(.overdue-completed)','backgroundColor'),
       late:f('.overdue','borderLeftColor'),lateBg:f('.overdue','backgroundColor'),
-      lateDone:f('.overdue-completed','borderLeftColor'),lateBadge:f('.badge-red','color'),
+      lateDone:f('.overdue-completed','borderLeftColor'),lateDoneBg:f('.overdue-completed','backgroundColor'),lateBadge:f('.badge-red','color'),
       doneBadge:f('.badge-green','color'),doneBadgeBg:f('.badge-green','backgroundColor'),
       doneConfirm:read('#full-complete-confirm','backgroundColor'),
       danger:f('.delete-btn','color'),dangerAction:f('.data-danger-action','backgroundColor'),
@@ -1100,7 +1100,7 @@ const server=http.createServer((req,res)=>{
     apply({'--primary-color':'#ab13ac','--primary-background':'#eed8ee','--primary-emphasis-background':'#cda8cd',
       '--primary-logo-start':'#810481','--primary-logo-middle':'#ab13ac','--primary-logo-end':'#d7a1d7','--primary-native-accent':'#ab13ac'});
     const main=colors();
-    apply({'--complete-color':'#2da868','--complete-background':'#d9f1e0','--complete-badge-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
+    apply({'--complete-color':'#2da868','--complete-badge-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
     const complete=colors();
     EffectManager.playPreview('petal');
     const petal=EffectManager.particles.find(p=>p.preview&&p.type==='petal').el.querySelector('path').getAttribute('fill');
@@ -1110,7 +1110,7 @@ const server=http.createServer((req,res)=>{
     apply({'--warning-color':'#718090','--warning-background':'#e1e5e9'});
     const warning=colors();
     // 基本配色もテーマ色から独立して変更できることを確認。
-    apply({'--card-bg':'#292935'});
+    apply({'--card-bg':'#292935','--completed-task-background':'#313140'});
     const neutral=colors();
     return {before,main,complete,warning,neutral,petal,firework};
    });
@@ -1125,12 +1125,16 @@ const server=http.createServer((req,res)=>{
    assert.equal(main.normal,'rgb(238, 216, 238)');assert.match(main.logo,/rgb\(129, 4, 129\)/);
    assert.equal(main.done,before.done);assert.equal(main.late,before.late);
    assert.equal(complete.done,'rgb(45, 168, 104)');assert.equal(complete.doneConfirm,complete.done);
-   assert.equal(complete.doneBg,'rgb(217, 241, 224)');assert.equal(complete.doneBadge,'rgb(19, 124, 81)');
+   assert.equal(complete.doneBg,before.doneBg);assert.equal(complete.doneBadge,'rgb(19, 124, 81)');
    assert.equal(complete.doneBadgeBg,'rgb(204, 238, 221)');assert.equal(complete.normal,main.normal);
    assert.equal(petal,'rgb(45, 168, 104)');assert.equal(firework,'45, 168, 104');
    assert.equal(warning.late,'rgb(113, 128, 144)');assert.equal(warning.lateDone,warning.late);assert.equal(warning.lateBadge,warning.late);
    assert.equal(warning.lateBg,'rgb(225, 229, 233)');assert.equal(warning.done,complete.done);assert.equal(warning.button,main.button);
    assert.equal(neutral.modal,'rgb(41, 41, 53)');assert.equal(neutral.future,neutral.modal);
+   for(const stage of [before,main,complete,warning]){
+     assert.equal(stage.doneBg,'rgb(248, 249, 250)');assert.equal(stage.lateDoneBg,stage.doneBg);
+   }
+   assert.equal(neutral.doneBg,'rgb(49, 49, 64)');assert.equal(neutral.lateDoneBg,neutral.doneBg);
    for(const stage of [before,main,complete,warning,neutral]){
      for(const key of ['danger','dangerAction','deleteConfirm','error'])assert.equal(stage[key],'rgb(217, 48, 37)',key);
      for(const key of ['attention','systemWarning'])assert.equal(stage[key],'rgb(217, 170, 50)',key);
@@ -1212,19 +1216,24 @@ const server=http.createServer((req,res)=>{
     const roles={main:'--primary-color',complete:'--complete-color',warning:'--warning-color'};
     const expected=Object.fromEntries(Object.entries(ColorSettings.palettes).map(([role,palette])=>[role,Object.fromEntries(Object.keys(palette).map(id=>[id,value(document.getElementById('theme-'+role+'-'+id),roles[role])]))]));
     const saved=TodoStore.colorConfig;
-    const fixed=['--danger-color','--attention-color','--system-warning-color','--skip-color','--card-bg'];
+    const fixed=['--danger-color','--attention-color','--system-warning-color','--skip-color','--card-bg','--completed-task-background'];
     const fixedBefore=fixed.map(token=>value(root,token));
+    const fixture=document.createElement('div');fixture.hidden=true;
+    fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div>';
+    document.body.append(fixture);
+    const completedRows=[...fixture.children];
     const logoByMain={};let valid=true,count=0;
     for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
      const config={main,complete,warning};ColorSettings.apply(config);
      for(const [role,id] of Object.entries(config))valid&&=value(root,roles[role])===expected[role][id];
      valid&&=fixed.every((token,i)=>value(root,token)===fixedBefore[i]);
+     valid&&=completedRows.every(row=>getComputedStyle(row).backgroundColor==='rgb(248, 249, 250)');
      const gradient=getComputedStyle(document.querySelector('.logo')).backgroundImage;
      if(!logoByMain[main])logoByMain[main]=gradient;
      valid&&=logoByMain[main]===gradient;
      count++;
     }
-    ColorSettings.apply(saved);
+    fixture.remove();ColorSettings.apply(saved);
     return {valid,count,logos:new Set(Object.values(logoByMain)).size};
    });
    assert.deepEqual(combos,{valid:true,count:125,logos:5});
