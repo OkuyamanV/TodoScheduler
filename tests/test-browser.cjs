@@ -1012,7 +1012,8 @@ const server=http.createServer((req,res)=>{
     p.type===effect&&p.preview===preview&&p.el.isConnected&&Number(p.el.style.opacity)>0&&p.el.style.transform.includes('scaleX(')&&
     (effect==='sparkle'?p.el.style.clipPath.startsWith('polygon('):
      p.el.namespaceURI==='http://www.w3.org/2000/svg'&&p.el.querySelector('path')?.getAttribute('d')?.startsWith('M0 45 C')&&
-     p.el.style.transform.includes('rotate(')&&p.x<p.startX&&p.y>p.startY)),{effect,preview},{timeout:5000});
+     p.el.style.transform.includes('rotate(')&&p.x<p.startX&&p.y>p.startY&&
+     p.x<innerWidth&&p.y<innerHeight&&p.x+parseFloat(p.el.style.width)>0&&p.y+parseFloat(p.el.style.height)>0)),{effect,preview},{timeout:5000});
    const waitForCleanup=()=>page.waitForFunction(()=>!EffectManager.animating&&EffectManager.particles.length===0&&
     document.getElementById('effect-overlay').childElementCount===0,null,{timeout:8000});
    const before=await readConfig();

@@ -141,12 +141,12 @@ const EffectManager = {
 
             /* === ④「花びら」タイプ特有の動き === */
             if (p.type === 'petal') {
-                // 右上から左下へ進む軌道に、端点を動かさないサイン波の横揺れを重ねる。
-                // 年齢から直接座標を求めることで、出現待ちやフレームレート差の影響を受けない。
-                const progress = this.clamp(p.age / (p.lifespan + p.fadeFrames), 0, 1);
-                const sway = Math.sin(p.age * p.swaySpeed + p.phase) * Math.sin(Math.PI * progress);
-                p.x = p.startX + (p.endX - p.startX) * progress + p.swayAmplitude * sway;
-                p.y = p.startY + (p.endY - p.startY) * progress;
+                // 粒ごとに異なる左下への移動速度に、独立したサイン波の横揺れ・縦揺れを重ねる。
+                // 初期位相分を差し引き、出現時は必ず生成位置から始まる。年齢から直接計算する。
+                p.x = p.startX + p.driftX * p.age
+                    + p.waveX * (Math.sin(p.age * p.waveSpeedX + p.phaseX) - Math.sin(p.phaseX));
+                p.y = p.startY + p.driftY * p.age
+                    + p.waveY * (Math.sin(p.age * p.waveSpeedY + p.phaseY) - Math.sin(p.phaseY));
 
                 // 揺れながら少しずつ回転し、花びらの面が裏返るように横幅を変える。
                 const flutter = Math.sin(p.age * p.flutterSpeed + p.phase);
@@ -340,26 +340,40 @@ const EffectManager = {
         this.startLoop();
     },
 
-    // 桜の花びらが画面右上から左下へ舞い落ちるエフェクト
+    // 桜の花びらが画面の上辺・右辺全体から舞い落ちるエフェクト
     spawnPetals(preview = false) {
-        const count = this.getResponsiveEffectCount(40);
+        const count = this.getResponsiveEffectCount(60);
         const w = window.innerWidth;
         const h = window.innerHeight;
         const svgNS = 'http://www.w3.org/2000/svg';
 
+        // 画面の縦横比に応じて両辺に粒を配分する（上辺40〜65%）。
+        // 辺を等間隔の区画に分けて区画内をランダムにすることで、出現位置の偏りを抑える。
+        const topCount = this.clamp(Math.round(count * this.clamp(w / (w + h), 0.4, 0.65)), 1, count - 1);
+        const rightCount = count - topCount;
+        const origins = [];
+        for (let i = 0; i < topCount; i++) {
+            origins.push({ top: true, position: (i + Math.random()) / topCount });
+        }
+        for (let i = 0; i < rightCount; i++) {
+            origins.push({ top: false, position: (i + Math.random()) / rightCount });
+        }
+        // 出現順も混ぜ、早い粒が片側や一箇所に集中しないようにする。
+        for (let i = origins.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [origins[i], origins[j]] = [origins[j], origins[i]];
+        }
+
         for (let i = 0; i < count; i++) {
             const size = 16 + Math.random() * 16;
-            const availableWidth = Math.max(0, w - size);
-            const availableHeight = Math.max(0, h - size);
-            const startX = availableWidth * (0.55 + Math.random() * 0.45);
-            const startY = availableHeight * Math.random() * 0.22;
-            const endX = availableWidth * (0.02 + Math.random() * 0.34);
-            const endY = availableHeight * (0.78 + Math.random() * 0.22);
-            // 最初の約2割はすぐに出現し、残りが後から舞い込む。
-            const delay = i < Math.ceil(count / 5) ? Math.random() * 6 : 6 + Math.random() * 42;
-            const duration = 180 + Math.random() * 72; // 表示3〜4.2秒、出現待ちと合計で最大5秒
+            const origin = origins[i];
+            const startX = origin.top ? origin.position * w - size / 2 : w - size * 0.45;
+            const startY = origin.top ? -size * 0.5 : origin.position * h - size / 2;
+            // 最初の約2割はすぐに出現し、残りが少し長い間隔で舞い込む。
+            const delay = i < Math.ceil(count / 5) ? Math.random() * 6 : 6 + Math.random() * 63;
+            const duration = 180 + Math.random() * 72; // 表示3〜4.2秒、出現待ちと合計で最大5.35秒
             const fadeFrames = 30;
-            const startRotation = Math.random() * 80 - 40;
+            const startRotation = Math.random() * 360 - 180;
 
             // 滑らかな曲線と先端の切れ込みを持つ、共通の桜の花びらの形。
             const el = document.createElementNS(svgNS, 'svg');
@@ -382,18 +396,25 @@ const EffectManager = {
             this.particles.push({
                 el, type: 'petal', preview,
                 x: startX, y: startY, vx: 0, vy: 0, gravity: 0,
-                startX, startY, endX, endY,
+                startX, startY,
+                // 60FPS基準の移動速度・振幅・位相を粒ごとに独立して設定。
+                driftX: -w * (0.08 + Math.random() * 0.22) / 60,
+                driftY: h * (0.12 + Math.random() * 0.19) / 60,
+                waveX: Math.min(w * 0.055, 32) * (0.45 + Math.random() * 0.55),
+                waveY: Math.min(h * 0.035, 18) * (0.45 + Math.random() * 0.55),
+                waveSpeedX: (0.35 + Math.random() * 0.55) * 2 * Math.PI / 60,
+                waveSpeedY: (0.25 + Math.random() * 0.4) * 2 * Math.PI / 60,
+                phaseX: Math.random() * 2 * Math.PI,
+                phaseY: Math.random() * 2 * Math.PI,
                 age: -delay,
                 lifespan: duration - fadeFrames,
                 fadeFrames,
                 baseOpacity: 0.75 + Math.random() * 0.25,
-                swayAmplitude: Math.min(w * 0.035, 22) * (0.5 + Math.random() * 0.5),
-                swaySpeed: (0.6 + Math.random() * 0.4) * 2 * Math.PI / 60,
                 flutterSpeed: (0.45 + Math.random() * 0.4) * 2 * Math.PI / 60,
                 phase: Math.random() * 2 * Math.PI,
                 startRotation,
                 rotation: startRotation,
-                rotationSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.5)
+                rotationSpeed: (Math.random() < 0.5 ? -1 : 1) * (20 + Math.random() * 45) / 60
             });
         }
         this.startLoop();
