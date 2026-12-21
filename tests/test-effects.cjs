@@ -125,7 +125,7 @@ test('sparkle: preview replacement removes waiting particles without affecting n
 });
 test('petal: responsive counts, SVG shape, colors, size, delay and full-edge distribution',()=>{
     const ns='http://www.w3.org/2000/svg';
-    for(const [width,height,count] of [[320,760,30],[390,760,30],[500,760,30],[1024,760,40],[1440,760,49],[2000,760,60],[1024,300,40]]){
+    for(const [width,height,count,wind] of [[320,760,30,2],[390,760,30,2],[500,760,30,2],[650,760,33,1.5],[800,760,36,1],[1024,760,40,1],[1440,760,49,1],[2000,760,60,1],[1024,300,40,1]]){
         const {manager:m,frames}=setup(width,height);m.play('petal');
         assert.equal(m.particles.length,count);assert.equal(frames.length,1);
         const top=[],right=[];
@@ -150,7 +150,7 @@ test('petal: responsive counts, SVG shape, colors, size, delay and full-edge dis
             assert.equal(p.fadeFrames,30);
             inRange(p.baseOpacity,.75,1);inRange(p.startRotation,-180,180);
             inRange(Math.abs(p.rotationSpeed),20/60,65/60);
-            inRange(p.driftX,-width*.30/60,-width*.08/60);
+            inRange(p.driftX,-width*.30*wind/60,-width*.08*wind/60);
             inRange(p.driftY,height*.12/60,height*.31/60);
             inRange(p.waveX,Math.min(width*.055,32)*.45,Math.min(width*.055,32));
             inRange(p.waveY,Math.min(height*.035,18)*.45,Math.min(height*.035,18));
@@ -165,6 +165,30 @@ test('petal: responsive counts, SVG shape, colors, size, delay and full-edge dis
         for(const positions of [top,right]){
             positions.sort((a,b)=>a-b);
             for(const [i,position] of positions.entries())inRange(position,i/positions.length,(i+1)/positions.length);
+        }
+    }
+});
+test('petal: narrow-screen wind speed doubles and interpolates only horizontal drift between 500px and 800px',()=>{
+    const cases=[[320,2],[390,2],[499,2],[500,2],[501,599/300],[600,5/3],[650,1.5],[700,4/3],[799,301/300],[800,1],[801,1],[1024,1],[2000,1]];
+    const height=760;
+    const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} != ${expected}`);
+    for(const [width,multiplier] of cases){
+        const {manager:m,run}=setup(width,height);
+        // ランダム値を固定し、幅補正そのものの影響だけを検証。
+        run('Math.random=()=>0.5');
+        m.play('petal');
+        m.playPreview('petal');
+        assert.equal(m.particles.filter(p=>p.preview).length,m.getResponsiveEffectCount(60));
+        for(const p of m.particles){
+            close(p.driftX,-width*.19*multiplier/60);
+            close(p.driftY,height*.215/60);
+            close(p.waveX,Math.min(width*.055,32)*.725);
+            close(p.waveY,Math.min(height*.035,18)*.725);
+            close(p.waveSpeedX,.625*2*Math.PI/60);
+            close(p.waveSpeedY,.45*2*Math.PI/60);
+            close(p.flutterSpeed,.65*2*Math.PI/60);
+            close(p.lifespan+p.fadeFrames,216);
+            close(parseFloat(p.el.style.width),24);
         }
     }
 });

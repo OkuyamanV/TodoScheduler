@@ -346,6 +346,8 @@ const EffectManager = {
         const w = window.innerWidth;
         const h = window.innerHeight;
         const svgNS = 'http://www.w3.org/2000/svg';
+        // 狭い画面では風の横方向の勢いを強める。500px以下は2倍、800px以上は1倍。
+        const windMultiplier = 1 + this.clamp((800 - w) / 300, 0, 1);
 
         // 画面の縦横比に応じて両辺に粒を配分する（上辺40〜65%）。
         // 辺を等間隔の区画に分けて区画内をランダムにすることで、出現位置の偏りを抑える。
@@ -398,7 +400,7 @@ const EffectManager = {
                 x: startX, y: startY, vx: 0, vy: 0, gravity: 0,
                 startX, startY,
                 // 60FPS基準の移動速度・振幅・位相を粒ごとに独立して設定。
-                driftX: -w * (0.08 + Math.random() * 0.22) / 60,
+                driftX: -w * (0.08 + Math.random() * 0.22) * windMultiplier / 60,
                 driftY: h * (0.12 + Math.random() * 0.19) / 60,
                 waveX: Math.min(w * 0.055, 32) * (0.45 + Math.random() * 0.55),
                 waveY: Math.min(h * 0.035, 18) * (0.45 + Math.random() * 0.55),
