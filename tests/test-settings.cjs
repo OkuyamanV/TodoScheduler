@@ -206,12 +206,12 @@ test('each global event expands, warns for no methods and retains disabled value
  }
 });
 
-test('effect forms share the five options, previews use unsaved selection and do not save',()=>{
+test('effect forms share the six options, previews use unsaved selection and do not save',()=>{
     const h=setup(undefined,undefined,{notifyConfig:{completeEffect:false,fullCompleteEffect:true}});
     const normal=h.get('complete-effect-type'),full=h.get('full-complete-effect-type');
     const preview=h.get('btn-preview-complete-effect'),fullPreview=h.get('btn-preview-full-complete-effect');
     assert.equal(normal.innerHTML,full.innerHTML);
-    for(const [id,label] of [['none','なし'],['powa','ふわふわ'],['confetti','紙吹雪'],['sparkle','きらきら'],['petal','花びら']])
+    for(const [id,label] of [['none','なし'],['powa','ふわふわ'],['confetti','紙吹雪'],['sparkle','きらきら'],['petal','花びら'],['firework','花火']])
         assert.ok(normal.innerHTML.includes(`<option value="${id}">${label}</option>`));
     assert.equal(normal.value,'none');assert.equal(full.value,'confetti');
     assert.equal(preview.disabled,true);assert.equal(fullPreview.disabled,false);assert.equal(h.dirty(),false);
@@ -221,6 +221,8 @@ test('effect forms share the five options, previews use unsaved selection and do
     preview.click();assert.deepEqual(h.effectEvents,['confetti','stop','sparkle']);
     normal.value='petal';normal.dispatchEvent({type:'change'});
     preview.click();assert.deepEqual(h.effectEvents,['confetti','stop','sparkle','stop','petal']);
+    normal.value='firework';normal.dispatchEvent({type:'change'});
+    preview.click();assert.deepEqual(h.effectEvents,['confetti','stop','sparkle','stop','petal','stop','firework']);
     assert.equal(h.dirty(),true);assert.equal(h.entries.notifyConfig,h.initialNotifyConfig);
     h.get('notify-cancel').click();assert.equal(h.effectEvents.at(-1),'stop');
     h.run('NotifySettingsModal.open()');assert.equal(normal.value,'none');assert.equal(preview.disabled,true);
