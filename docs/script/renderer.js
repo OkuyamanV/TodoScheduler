@@ -77,10 +77,10 @@ const TodoRenderer = {
 
                 if (fullCompletedCount > 0) {
                     // 全て完全完了済みの場合（達成感を演出）
-                    listEl.innerHTML = `<p style="text-align: center; color: #5f6368; font-weight: bold; margin-top: 25px; font-size: 1.05rem;">本日 ${fullCompletedCount} 件のタスクを完全完了しました</p>`;
+                    listEl.innerHTML = `<p style="text-align: center; color: var(--text-secondary); font-weight: bold; margin-top: 25px; font-size: 1.05rem;">本日 ${fullCompletedCount} 件のタスクを完全完了しました</p>`;
                 } else {
                     // まだ1つも完了していない場合
-                    listEl.innerHTML = `<p style="text-align: center; color: #5f6368; margin-top: 25px;">本日完了済みのタスクはありません</p>`;
+                    listEl.innerHTML = `<p style="text-align: center; color: var(--text-secondary); margin-top: 25px;">本日完了済みのタスクはありません</p>`;
                 }
             } else {
                 listEl.innerHTML = '';
@@ -139,7 +139,7 @@ const TodoRenderer = {
 
             // 完了済みのタスクが1つ以上ある場合にボタンを表示する
             if (sorted.length >= 1) {
-                const allCompleteBtnHtml = `<button class="add-btn" style="background: var(--complete-color); color: white; border: none; margin-top: 15px; font-weight: bold; border-radius: 6px; box-shadow: 0 2px 4px rgba(111, 188, 240, 0.4);" onclick="App.confirmAllFullComplete()">✓ 全てのタスクを完全完了</button>`;
+                const allCompleteBtnHtml = `<button class="add-btn" style="background: var(--complete-color); color: var(--complete-foreground); border: none; margin-top: 15px; font-weight: bold; border-radius: 6px; box-shadow: 0 2px 4px rgba(var(--complete-shadow-rgb), 0.4);" onclick="App.confirmAllFullComplete()">✓ 全てのタスクを完全完了</button>`;
                 listEl.innerHTML += allCompleteBtnHtml;
             }
 

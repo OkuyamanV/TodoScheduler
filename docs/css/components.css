@@ -2,7 +2,7 @@
    Todo Items & Grid
    ============================ */
 .todo-item {
-    background: #e8f0fe;
+    background: var(--primary-background);
     margin: 5px 0;
     padding: 10px 15px;
     border-left: 5px solid var(--primary-color);
@@ -17,17 +17,17 @@
     .todo-item.completed-item {
         grid-template-columns: 85px 1fr 145px;
         border-left-color: var(--complete-color);
-        background: #f8f9fa;
+        background: var(--complete-background);
     }
 
         .todo-item.completed-item.overdue-completed {
-            background-color: #f8f9fa;
-            border-left-color: var(--danger-color);
+            background-color: var(--complete-background);
+            border-left-color: var(--warning-color);
         }
 
     .todo-item.overdue {
-        background-color: #fce8e6;
-        border-left-color: var(--danger-color);
+        background-color: var(--warning-background);
+        border-left-color: var(--warning-color);
     }
 
 /* 表示中のTodoに操作ボタン・完了バッジがない場合だけ左列を省略 */
@@ -45,9 +45,9 @@
 }
 
 .check-btn {
-    background-color: #ffffff;
-    color: #3c4043;
-    border: 1px solid #3c4043;
+    background-color: var(--control-bg);
+    color: var(--text-body);
+    border: 1px solid var(--text-body);
     padding: 7px 11px;
     border-radius: 6px;
     cursor: pointer;
@@ -58,25 +58,25 @@
     width: 100%;
     transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.12s ease, transform 0.12s ease;
     /* 下方向の影で、押し込めるボタンであることを示す */
-    box-shadow: 0 2px 0 rgba(60, 64, 67, 0.35), 0 3px 5px rgba(60, 64, 67, 0.15);
+    box-shadow: 0 2px 0 rgba(var(--check-shadow-rgb), 0.35), 0 3px 5px rgba(var(--check-shadow-rgb), 0.15);
 }
 
 /* タッチ端末でホバー状態が残り続けるのを防ぐ */
 @media (hover: hover) and (pointer: fine) {
     .check-btn:hover {
-        background-color: #7ac5f7;
-        color: white;
-        border-color: #7ac5f7;
+        background-color: var(--complete-interaction-color);
+        color: var(--complete-foreground);
+        border-color: var(--complete-interaction-color);
     }
 }
 
 /* 押下時は影を縮め、ボタンを少し押し込む */
 .check-btn:active {
-    background-color: #7ac5f7;
-    color: white;
-    border-color: #7ac5f7;
+    background-color: var(--complete-interaction-color);
+    color: var(--complete-foreground);
+    border-color: var(--complete-interaction-color);
     transform: translateY(2px);
-    box-shadow: 0 1px 1px rgba(60, 64, 67, 0.18);
+    box-shadow: 0 1px 1px rgba(var(--check-shadow-rgb), 0.18);
 }
 
 .check-btn:focus-visible {
@@ -96,7 +96,7 @@
 
 .todo-name {
     font-weight: bold;
-    color: #202124;
+    color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -108,7 +108,7 @@
     grid-template-columns: max-content 20px max-content;
     align-items: center;
     font-size: 0.85rem;
-    color: #5f6368;
+    color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     justify-content: end;
@@ -163,19 +163,19 @@
 }
 
     .todo-badge.badge-blue {
-        color: #1a73e8;
-        background: #e8f0fe;
+        color: var(--primary-color);
+        background: var(--primary-background);
     }
 
     .todo-badge.badge-red {
-        color: var(--danger-color);
-        background: #fce8e6;
+        color: var(--warning-color);
+        background: var(--warning-background);
     }
 
     /* 時間内完了タスク用の新バッジ */
     .todo-badge.badge-green {
-        color: #2a81d4;
-        background: #eef6ff;
+        color: var(--complete-badge-text);
+        background: var(--complete-badge-background);
     }
 
 .week-grid {
@@ -187,7 +187,7 @@
 }
 
 .day-column {
-    background: #eee;
+    background: var(--schedule-column-bg);
     border-radius: 4px;
     padding: 10px;
     min-height: 400px;
@@ -195,7 +195,7 @@
 }
 
     .day-column.current-day-column {
-        background-color: #e8f0fe;
+        background-color: var(--primary-background);
         border: 2px solid var(--primary-color);
         transition: background-color 0.3s;
     }
@@ -205,42 +205,42 @@
     font-weight: bold;
     margin-bottom: 10px;
     padding: 5px;
-    background: #ddd;
+    background: var(--schedule-header-bg);
 }
 
 .day-column.current-day-column .day-header {
-    background-color: #d2e3fc;
+    background-color: var(--primary-emphasis-background);
     color: var(--primary-color);
     font-weight: bold;
 }
 
 .saved-todo {
-    background: white;
+    background: var(--card-bg);
     margin-bottom: 8px;
     padding: 8px;
     border-radius: 4px;
     font-size: 0.9em;
     position: relative;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.1);
 }
 
 .daily-todo-row {
-    background: #ffffff;
+    background: var(--card-bg);
     margin: 6px 0;
     padding: 10px 15px;
-    border: 1px solid #dadce0;
+    border: 1px solid var(--border-color);
     border-radius: 6px;
     display: grid;
     grid-template-columns: 85px 1fr 110px 30px;
     align-items: center;
     gap: 15px;
     position: relative;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.05);
 }
 
 .daily-todo-name {
     font-weight: bold;
-    color: #202124;
+    color: var(--text-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -248,7 +248,7 @@
 
 .daily-todo-time {
     font-size: 0.85rem;
-    color: #5f6368;
+    color: var(--text-secondary);
     display: grid;
     grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr);
     column-gap: 4px;
@@ -275,7 +275,7 @@
 .daily-todo-type {
     font-size: 0.8rem;
     color: var(--primary-color);
-    background: #e8f0fe;
+    background: var(--primary-background);
     padding: 5px 0;
     border-radius: 4px;
     text-align: center;
@@ -288,7 +288,7 @@
 .menu-dots {
     cursor: pointer;
     float: right;
-    color: #70757a;
+    color: var(--text-menu);
     padding: 8px 10px;
     margin: -8px -10px;
     display: block;
@@ -300,11 +300,11 @@
     position: absolute;
     right: 0;
     top: 25px;
-    background: white;
-    border: 1px solid #ccc;
+    background: var(--card-bg);
+    border: 1px solid var(--border-menu);
     z-index: 10;
     display: none;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    box-shadow: 0 2px 10px rgba(var(--shadow-rgb), 0.2);
     white-space: nowrap;
     min-width: 90px;
     border-radius: 4px;
@@ -322,12 +322,12 @@
     }
 
         .dropdown button:hover {
-            background-color: #f1f3f4;
+            background-color: var(--surface-muted);
         }
 
 /* 破壊的な操作を他の操作から分離する。メニューの横幅は増やさない。 */
 .dropdown button.delete-btn {
-    border-top: 1px solid #ddd;
+    border-top: 1px solid var(--border-subtle);
     margin-top: 4px;
 }
 
@@ -348,15 +348,15 @@
     width: 100%;
     padding: 8px;
     cursor: pointer;
-    background: #fff;
-    border: 1px dashed #999;
+    background: var(--control-bg);
+    border: 1px dashed var(--border-dashed);
     border-radius: 4px;
-    color: #666;
+    color: var(--text-muted);
 }
 
 .primary-btn {
     background: var(--primary-color);
-    color: white;
+    color: var(--primary-foreground);
     border: none;
     padding: 10px 20px;
     border-radius: 4px;
@@ -364,8 +364,8 @@
 }
 
 .secondary-btn {
-    background: #fff;
-    border: 1px solid #dadce0;
+    background: var(--control-bg);
+    border: 1px solid var(--border-color);
     padding: 10px 20px;
     border-radius: 4px;
     cursor: pointer;
@@ -373,7 +373,7 @@
 
 #notify-setup {
     background: var(--primary-color);
-    color: white;
+    color: var(--primary-foreground);
     border: none;
     padding: 10px 20px;
     border-radius: 4px;
@@ -593,7 +593,7 @@
     }
 
     .saved-todo > .weekly-todo-time {
-        color: #5f6368;
+        color: var(--text-secondary);
     }
 
     .saved-todo > .menu-dots {
@@ -741,7 +741,7 @@
     width: 22px;
     height: 22px;
     flex: 0 0 22px;
-    color: #5f6368;
+    color: var(--text-secondary);
     fill: none;
     stroke: currentColor;
     stroke-width: 1.8;
@@ -768,7 +768,7 @@
         height: var(--volume-track-height);
         transform: translateY(-50%);
         border-radius: 999px;
-        background: linear-gradient(to right, var(--primary-color) 0%, var(--primary-color) var(--volume-progress), #dadce0 var(--volume-progress), #dadce0 100%);
+        background: linear-gradient(to right, var(--primary-color) 0%, var(--primary-color) var(--volume-progress), var(--border-color) var(--volume-progress), var(--border-color) 100%);
         pointer-events: none;
     }
 
@@ -855,7 +855,7 @@
     grid-template-columns: 85px minmax(0, 1fr) 120px max-content;
     align-items: center;
     gap: 15px;
-    background: #e8f0fe;
+    background: var(--primary-background);
     border-left: 5px solid var(--primary-color);
     border-radius: 4px;
     margin: 5px 0;
@@ -863,7 +863,7 @@
 }
 
 .future-todo-type {
-    background: #fff;
+    background: var(--card-bg);
     color: var(--primary-color);
     font-size: 0.8rem;
     font-weight: bold;
@@ -875,16 +875,16 @@
 
 /* スキップは危険や元の消失とは別の状態。元のタイプはツールチップで確認できる。 */
 .future-todo-row.schedule-skipped {
-    background: #e9ebee;
-    border-left-color: #87919c;
+    background: var(--skip-background);
+    border-left-color: var(--skip-color);
 }
 
 .future-todo-row.schedule-skipped .future-todo-type {
-    color: #505b66;
+    color: var(--skip-text);
 }
 
 .skip-menu-mark {
-    color: #66717d;
+    color: var(--skip-mark);
     font-size: 0.7em;
     vertical-align: middle;
 }
@@ -903,7 +903,7 @@
 .future-todo-row.todo-highlighted {
     z-index: 2;
     border-left-color: var(--highlight-color);
-    box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--highlight-color),
+    box-shadow: 0 0 0 2px var(--highlight-ring), 0 0 0 3px var(--highlight-color),
         0 0 10px 3px var(--highlight-glow);
 }
 
@@ -912,7 +912,7 @@
     flex-direction: column;
     align-items: flex-end;
     gap: 1px;
-    color: #5f6368;
+    color: var(--text-secondary);
     font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;

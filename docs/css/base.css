@@ -5,19 +5,83 @@
     -webkit-tap-highlight-color: transparent;
 }
 
+/* 色彩管理：既定のライト配色を用途別に保持する。
+   テーマ色と固定の警告・危険色、基本配色は独立して上書きできる。 */
 :root {
+    /* メイン */
     --primary-color: #1a73e8;
-    --danger-color: #d93025;
+    --primary-background: #e8f0fe;
+    --primary-emphasis-background: #d2e3fc;
+    --primary-foreground: #ffffff;
+    --primary-logo-start: #0052D4;
+    --primary-logo-middle: #4364F7;
+    --primary-logo-end: #6FB1FC;
+    --primary-native-accent: auto; /* 未指定だった標準入力は従来のOS/ブラウザ色を維持 */
+
+    /* コンプリート */
     --complete-color: #70b6ee;
-    --bg-color: #f8f9fa;
-    --card-bg: #ffffff;
-    /* 確認が必要な予定と、一時的な位置案内はテーマ色と独立させる。 */
+    --complete-background: #f8f9fa;
+    --complete-interaction-color: #7ac5f7;
+    --complete-foreground: #ffffff;
+    --complete-badge-text: #2a81d4;
+    --complete-badge-background: #eef6ff;
+    --complete-shadow-rgb: 111, 188, 240;
+    --complete-effect-rgb: 190, 225, 255;
+
+    /* ワーニング：時間超過専用（削除・入力エラーとは独立） */
+    --warning-color: #d93025;
+    --warning-background: #fce8e6;
+
+    /* デンジャー：破壊的な操作・入力エラー */
+    --danger-color: #d93025;
+    --danger-foreground: #ffffff;
+
+    /* アテンション：確認が必要な予定、位置案内、システム警告 */
     --attention-color: #D9AA32;
     --attention-background: #FFF5D9;
     --attention-text: #795414;
     --attention-hover: #FFEDB8;
     --highlight-color: #E0AF20;
     --highlight-glow: rgba(255, 204, 45, 0.78);
+    --highlight-ring: #ffffff;
+    --system-warning-color: #D9AA32;
+    --system-warning-background: #FFF5D9;
+    --system-warning-text: #916514;
+    --system-warning-message: #725318;
+    --system-warning-hover: #FFEFBE;
+    --attention-validation-text: #b06000;
+
+    /* ニュートラル：背景・文字・境界線・非活性・影・スキップ */
+    --bg-color: #f8f9fa;
+    --card-bg: #ffffff;
+    --control-bg: #ffffff;
+    --surface-muted: #f1f3f4;
+    --surface-hover: #f8f9fa;
+    --text-body: #3c4043;
+    --text-primary: #202124;
+    --text-secondary: #5f6368;
+    --text-muted: #666666;
+    --text-disabled: #777777;
+    --text-toast: #333333;
+    --text-menu: #70757a;
+    --text-wheel-idle: #a0a5aa;
+    --text-stepper-disabled: #b0b5ba;
+    --border-color: #dadce0;
+    --border-subtle: #dddddd;
+    --border-menu: #cccccc;
+    --border-dashed: #999999;
+    --schedule-column-bg: #eeeeee;
+    --schedule-header-bg: #dddddd;
+    --toggle-off: #dadce0;
+    --toggle-disabled: #eeeeee;
+    --toggle-thumb: #ffffff;
+    --shadow-rgb: 0, 0, 0;
+    --check-shadow-rgb: 60, 64, 67;
+    --modal-scrim: rgba(0,0,0,0.5);
+    --skip-background: #e9ebee;
+    --skip-color: #87919c;
+    --skip-text: #505b66;
+    --skip-mark: #66717d;
 }
 
 body {
@@ -25,7 +89,7 @@ body {
     background-color: var(--bg-color);
     margin: 0;
     padding: 0;
-    color: #3c4043;
+    color: var(--text-body);
     -webkit-user-select: none;
     user-select: none;
 }
@@ -35,16 +99,21 @@ input, select, textarea {
     user-select: text !important;
 }
 
+/* 既存の明示的な accent-color 指定は個別ルールを優先する。 */
+input[type="checkbox"], input[type="radio"] {
+    accent-color: var(--primary-native-accent);
+}
+
 /* ============================
    Layout & Header (大改修：可変クリップ完全対応版)
    ============================ */
 header {
-    background: #fff;
+    background: var(--card-bg);
     display: flex;
     justify-content: space-between;
     align-items: center;
     padding: 10px 20px;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+    box-shadow: 0 2px 5px rgba(var(--shadow-rgb), 0.05);
     margin-bottom: 20px;
     gap: 12px; /* 限界まで狭まった時のパーツ同士の衝突防止 */
 }
@@ -70,7 +139,7 @@ header {
 /* 縦並び(column)を撤廃し、最初から常に美しい横一列(row)をロック */
 .global-sort-label {
     font-size: 0.9rem;
-    color: #202124; /* 上品な薄黒に統一 */
+    color: var(--text-primary); /* 上品な薄黒に統一 */
     display: flex;
     align-items: center;
     gap: 6px;
@@ -88,11 +157,11 @@ header {
     min-width: 85px; /* スマホ幅で「個別設定に▼」となる限界値 */
     padding: 6px 10px;
     border-radius: 4px;
-    border: 1px solid #dadce0;
+    border: 1px solid var(--border-color);
     font-size: 0.9rem;
     cursor: pointer;
-    color: #202124;
-    background-color: #fff;
+    color: var(--text-primary);
+    background-color: var(--control-bg);
     font-family: inherit;
     box-sizing: border-box; /* パディングによる幅の計算バグを保護 */
 }
@@ -151,10 +220,10 @@ h2 {
     box-sizing: border-box;
     width: 100%;
     padding: 6px 10px;
-    border: 1px solid #dadce0;
+    border: 1px solid var(--border-color);
     border-radius: 4px;
-    background-color: #fff;
-    color: #202124;
+    background-color: var(--control-bg);
+    color: var(--text-primary);
     font: inherit;
     font-size: 0.9rem;
     white-space: nowrap;
@@ -195,10 +264,10 @@ h2 {
     max-width: calc(100vw - 16px);
     overflow: auto;
     padding: 3px;
-    border: 1px solid #dadce0;
+    border: 1px solid var(--border-color);
     border-radius: 4px;
-    background: #fff;
-    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.16);
+    background: var(--card-bg);
+    box-shadow: 0 3px 12px rgba(var(--shadow-rgb), 0.16);
 }
 
 .header-choice-menu button {
@@ -211,7 +280,7 @@ h2 {
     padding: 8px 10px;
     border: none;
     border-radius: 3px;
-    color: #202124;
+    color: var(--text-primary);
     background: transparent;
     font: inherit;
     font-size: 0.9rem;
@@ -222,7 +291,7 @@ h2 {
 
 .header-choice-menu button:hover,
 .header-choice-menu button:focus-visible {
-    background: #f1f3f4;
+    background: var(--surface-muted);
 }
 
 .header-choice-menu button[aria-checked="true"] {
@@ -248,7 +317,7 @@ h2 {
     background: var(--card-bg);
     padding: 20px;
     border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.1);
     margin-bottom: 30px;
 }
 
@@ -256,7 +325,7 @@ h2 {
     background: var(--card-bg);
     padding: 20px;
     border-radius: 8px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    box-shadow: 0 2px 4px rgba(var(--shadow-rgb), 0.1);
     margin-bottom: 30px;
 }
 

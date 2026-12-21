@@ -21,12 +21,12 @@
     }
 
 .toast-item {
-    background: white;
+    background: var(--card-bg);
     border-left: 5px solid var(--primary-color);
-    color: #333;
+    color: var(--text-toast);
     padding: 15px 20px;
     border-radius: 8px;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+    box-shadow: 0 4px 15px rgba(var(--shadow-rgb), 0.2);
     min-width: 0;
     max-width: 100%;
     box-sizing: border-box;
@@ -72,7 +72,7 @@
 
 @media (hover: hover) and (pointer: fine) {
     .toast-item:not(.exit):hover {
-        background: #f8f9fa;
+        background: var(--surface-hover);
     }
 }
 
@@ -109,15 +109,6 @@
     .toast-item, .toast-item.exit {
         animation-duration: 1ms !important;
     }
-}
-
-/* システム警告色：ユーザーのテーマカラーとは独立して管理する。 */
-:root {
-    --system-warning-color: #D9AA32;
-    --system-warning-background: #FFF5D9;
-    --system-warning-text: #916514;
-    --system-warning-message: #725318;
-    --system-warning-hover: #FFEFBE;
 }
 
 .toast-item.toast-warning {
@@ -184,7 +175,7 @@
     font: inherit;
     font-weight: bold;
     color: var(--attention-text);
-    background: white;
+    background: var(--card-bg);
     cursor: pointer;
 }
 

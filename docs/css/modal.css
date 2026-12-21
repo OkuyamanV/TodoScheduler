@@ -7,7 +7,7 @@
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(0,0,0,0.5);
+    background: var(--modal-scrim);
     display: none;
     justify-content: center;
     align-items: center;
@@ -30,7 +30,7 @@ html.modal-scroll-locked {
     }
 
 .modal-content {
-    background: white;
+    background: var(--card-bg);
     padding: 24px;
     border-radius: 12px;
     width: 380px;
@@ -41,14 +41,14 @@ html.modal-scroll-locked {
     flex-direction: column;
     overflow: hidden;
     overscroll-behavior: contain;
-    box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    box-shadow: 0 10px 25px rgba(var(--shadow-rgb), 0.2);
 }
 
 /* 見出しと操作ボタンは縮めず、中央の内容だけスクロールする */
 .modal-header {
     flex: 0 0 auto;
     padding-bottom: 12px;
-    border-bottom: 1px solid #dadce0;
+    border-bottom: 1px solid var(--border-color);
 }
 
     .modal-header h3 {
@@ -72,7 +72,7 @@ html.modal-scroll-locked {
     display: none;
     flex: 1 1 0;
     min-width: 0;
-    color: var(--danger-color, #ea4335);
+    color: var(--danger-color);
     font-size: 0.75rem;
     line-height: 1.2;
     text-align: right;
@@ -101,7 +101,7 @@ html.modal-scroll-locked {
     justify-content: flex-end;
     gap: 10px;
     padding-top: 12px;
-    border-top: 1px solid #dadce0;
+    border-top: 1px solid var(--border-color);
 }
 
 /* 未保存の変更：共通確認モーダル */
@@ -217,7 +217,7 @@ html.modal-scroll-locked {
     .input-group input {
         width: 100%;
         padding: 10px;
-        border: 1px solid #dadce0;
+        border: 1px solid var(--border-color);
         border-radius: 4px;
         box-sizing: border-box;
         font-size: 1rem;
@@ -226,9 +226,9 @@ html.modal-scroll-locked {
 select {
     width: 100%;
     padding: 10px;
-    border: 1px solid #dadce0;
+    border: 1px solid var(--border-color);
     border-radius: 4px;
-    background: white;
+    background: var(--control-bg);
     font-size: 1rem;
 }
 
@@ -260,7 +260,7 @@ select {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #f1f3f4;
+    background: var(--surface-muted);
     border-radius: 8px;
     padding: 10px;
 }
@@ -272,7 +272,7 @@ select {
     scroll-snap-type: y mandatory;
     scrollbar-width: none;
     position: relative;
-    background-color: #f1f3f4;
+    background-color: var(--surface-muted);
     border-radius: 4px;
 }
 
@@ -290,7 +290,7 @@ select {
 
 .val-item {
     font-size: 1.1rem;
-    color: #a0a5aa;
+    color: var(--text-wheel-idle);
     transition: all 0.2s;
     cursor: pointer;
 }
@@ -324,9 +324,9 @@ select {
     width: 36px;
     height: 36px;
     border-radius: 50%;
-    border: 1px solid #dadce0;
-    background-color: #ffffff;
-    color: #5f6368;
+    border: 1px solid var(--border-color);
+    background-color: var(--control-bg);
+    color: var(--text-secondary);
     font-weight: bold;
     font-size: 0.9rem;
     cursor: pointer;
@@ -340,11 +340,11 @@ select {
 }
 
     .day-btn:hover {
-        background-color: #f1f3f4;
+        background-color: var(--surface-muted);
     }
 
     .day-btn.active {
-        background-color: #e8f0fe !important;
+        background-color: var(--primary-background) !important;
         border-color: var(--primary-color) !important;
         color: var(--primary-color) !important;
     }
@@ -384,7 +384,7 @@ select {
 #weekly-edit-note {
     margin: 10px 0 0;
     font-size: 0.85rem;
-    color: #5f6368;
+    color: var(--text-secondary);
 }
 
 #weekly-edit-modal .weekly-edit-actions {
@@ -426,7 +426,7 @@ select {
 
 /* 設定セクション：区切り線から区切り線まで見出し全体が操作領域 */
 .settings-section {
-    border-bottom: 1px solid #dadce0;
+    border-bottom: 1px solid var(--border-color);
 }
 
 .settings-section-heading {
@@ -444,7 +444,7 @@ select {
     padding: 16px 4px;
     border: 0;
     background: transparent;
-    color: #202124;
+    color: var(--text-primary);
     text-align: left;
     font: inherit;
     cursor: pointer;
@@ -468,7 +468,7 @@ select {
 }
 
 .settings-section-description {
-    color: #5f6368;
+    color: var(--text-secondary);
     font-size: 0.8rem;
     font-weight: normal;
     line-height: 1.5;
@@ -476,7 +476,7 @@ select {
 
 .settings-section-chevron {
     flex: 0 0 18px;
-    color: #5f6368;
+    color: var(--text-secondary);
     transition: transform 180ms ease;
 }
 
@@ -486,16 +486,16 @@ select {
 
 @media (hover: hover) and (pointer: fine) {
     .settings-section-toggle:hover {
-        background-color: #f1f3f4;
+        background-color: var(--surface-muted);
     }
 }
 
 .settings-section-toggle:active {
-    background-color: #e8f0fe;
+    background-color: var(--primary-background);
 }
 
 .settings-section-toggle:focus-visible {
-    outline: 2px solid var(--primary-color, #1a73e8);
+    outline: 2px solid var(--primary-color);
     outline-offset: -2px;
 }
 
@@ -542,7 +542,7 @@ select {
 
 .setting-item-label {
     font-size: 0.95rem;
-    color: #202124;
+    color: var(--text-primary);
     font-weight: normal !important;
 }
 
@@ -567,7 +567,7 @@ select {
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: #dadce0;
+    background-color: var(--toggle-off);
     transition: .25s cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 22px;
 }
@@ -579,14 +579,14 @@ select {
         width: 16px;
         left: 3px;
         bottom: 3px;
-        background-color: white;
+        background-color: var(--toggle-thumb);
         transition: .25s cubic-bezier(0.4, 0, 0.2, 1);
         border-radius: 50%;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.2);
     }
 
 .toggle-switch input:checked + .toggle-slider {
-    background-color: #1a73e8;
+    background-color: var(--primary-color);
 }
 
     .toggle-switch input:checked + .toggle-slider:before {
@@ -594,7 +594,7 @@ select {
     }
 
 .toggle-switch input:disabled + .toggle-slider {
-    background-color: #eeeeee;
+    background-color: var(--toggle-disabled);
     cursor: not-allowed;
     opacity: 0.6;
 }
@@ -605,16 +605,16 @@ select {
 
 /* 過去のTodo：変更不可の予定日と補足メッセージ */
 #input-todo-scheduled-date:disabled {
-    background-color: #f1f3f4;
-    color: #5f6368;
-    -webkit-text-fill-color: #5f6368;
+    background-color: var(--surface-muted);
+    color: var(--text-secondary);
+    -webkit-text-fill-color: var(--text-secondary);
     opacity: 1;
     cursor: default;
 }
 
 #todo-modal .past-todo-note {
     margin: 0 0 16px;
-    color: #5f6368;
+    color: var(--text-secondary);
     font-size: 0.8rem;
     line-height: 1.5;
 }
@@ -652,7 +652,7 @@ select {
     border: none;
     border-radius: 6px;
     background: transparent;
-    color: var(--primary-color, #1a73e8);
+    color: var(--primary-color);
     box-sizing: border-box;
     flex: 0 0 44px;
     cursor: pointer;
@@ -674,21 +674,21 @@ select {
 
 @media (hover: hover) and (pointer: fine) {
     .number-stepper-button:not(:disabled):hover .number-stepper-icon {
-        background-color: #e8f0fe;
+        background-color: var(--primary-background);
     }
 }
 
 .number-stepper-button:not(:disabled):active .number-stepper-icon {
-    background-color: #d2e3fc;
+    background-color: var(--primary-emphasis-background);
 }
 
 .number-stepper-button:focus-visible {
-    outline: 2px solid var(--primary-color, #1a73e8);
+    outline: 2px solid var(--primary-color);
     outline-offset: 1px;
 }
 
 .number-stepper-button:disabled {
-    color: #b0b5ba;
+    color: var(--text-stepper-disabled);
     background: transparent;
     cursor: default;
     /* 無効ボタン上でもステッパー本体がスワイプを受け取れるようにする */
@@ -735,7 +735,7 @@ select {
 .skip-task-summary span {
     font-size: 0.9rem;
     white-space: nowrap;
-    color: #5f6368;
+    color: var(--text-secondary);
 }
 
 .skip-period-fields {
@@ -764,10 +764,10 @@ select {
     place-items: center;
     width: 36px;
     min-height: 40px;
-    border: 1px solid #dadce0;
+    border: 1px solid var(--border-color);
     border-radius: 6px;
-    background: #f1f3f4;
-    color: #5f6368;
+    background: var(--surface-muted);
+    color: var(--text-secondary);
     font-size: 1.5rem;
     cursor: pointer;
     padding: 0;
@@ -801,7 +801,7 @@ select {
 }
 #todo-notify-details .notification-event {
     padding-top: 12px;
-    border-top: 1px solid #dadce0;
+    border-top: 1px solid var(--border-color);
 }
 .notification-event h4 {
     margin: 0;
@@ -842,10 +842,10 @@ select {
     height: 16px;
     padding: 0;
     margin: 0;
-    accent-color: #1a73e8;
+    accent-color: var(--primary-color);
 }
 .notification-checkbox:has(input:disabled) {
-    color: #666;
+    color: var(--text-muted);
     cursor: default;
 }
 .notification-sound-row > label {
@@ -860,8 +860,8 @@ select {
     min-width: 0;
 }
 .notification-sound-row select:disabled {
-    color: #666;
-    background: #f1f3f4;
+    color: var(--text-muted);
+    background: var(--surface-muted);
 }
 .notification-preview {
     padding: 10px 12px;
@@ -869,9 +869,9 @@ select {
     font-size: .85rem;
     flex-shrink: 0;
 }
-.notification-note { margin: 0; font-size: .85rem; color: #5f6368; }
-.notification-warning { color: #b06000; }
-.toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid #1a73e8; outline-offset: 2px; }
+.notification-note { margin: 0; font-size: .85rem; color: var(--text-secondary); }
+.notification-warning { color: var(--attention-validation-text); }
+.toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--primary-color); outline-offset: 2px; }
 
 /* データ管理：他の設定と同じ折り畳み・モーダル基盤で操作する。 */
 .data-management-buttons {
@@ -886,7 +886,7 @@ select {
 .data-danger { color: var(--danger-color); }
 .data-management-buttons .data-danger { border-color: var(--danger-color); }
 .data-management-buttons p.data-danger { border: none; }
-.data-danger-action { background: var(--danger-color); }
+.primary-btn.data-danger-action { background: var(--danger-color); color: var(--danger-foreground); }
 .data-management-options {
     min-width: 0;
     border: 0;
@@ -907,9 +907,9 @@ select {
     margin: 0;
     accent-color: var(--primary-color);
 }
-.data-management-option:has(input:disabled) { color: #777; cursor: default; }
+.data-management-option:has(input:disabled) { color: var(--text-disabled); cursor: default; }
 .data-management-all {
-    border-bottom: 1px solid #dadce0;
+    border-bottom: 1px solid var(--border-color);
     padding-bottom: 4px;
     margin-bottom: 4px;
 }
@@ -926,7 +926,7 @@ select {
     margin: 8px 0 0;
 }
 #data-management-confirm-items {
-    background: #f1f3f4;
+    background: var(--surface-muted);
     padding: 10px 10px 10px 30px;
     border-radius: 6px;
     margin: 12px 0;
