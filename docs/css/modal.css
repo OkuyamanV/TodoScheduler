@@ -207,7 +207,8 @@ html.modal-scroll-locked {
         font-weight: bold;
     }
 
-    .input-group label {
+    .input-group label,
+    .input-group > .setting-item-label {
         display: block;
         margin-bottom: 8px;
         font-weight: bold;
