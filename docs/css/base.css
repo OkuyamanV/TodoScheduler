@@ -22,6 +22,8 @@
     --complete-color: #70b6ee;
     --complete-background: #f8f9fa;
     --complete-interaction-color: #7ac5f7;
+    /* 色付きの完了ボタンの影はベースRGBの45%（黒55%）にする。 */
+    --complete-interaction-shadow-color: color-mix(in srgb, var(--complete-interaction-color) 45%, black);
     --complete-foreground: #ffffff;
     --complete-badge-text: #2a81d4;
     --complete-badge-background: #eef6ff;

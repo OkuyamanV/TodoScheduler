@@ -1136,6 +1136,32 @@ const server=http.createServer((req,res)=>{
      for(const key of ['attention','systemWarning'])assert.equal(stage[key],'rgb(217, 170, 50)',key);
      assert.equal(stage.skipped,'rgb(135, 145, 156)');
    }
+   // 色付きボタンの影だけがコンプリート色の45%に連動する（形状と透明度は従来通り）。
+   await page.evaluate(()=>{
+    const button=document.createElement('button');button.type='button';button.id='palette-shadow-check';
+    button.className='check-btn';button.textContent='✓ 完了';button.style.width='106px';
+    document.querySelector('#todo-modal .modal-body').prepend(button);
+   });
+   const check=page.locator('#palette-shadow-check');
+   const compareShadow=async expected=>{
+    const pair=await check.evaluate((element,shadow)=>{
+     const probe=document.createElement('div');probe.style.boxShadow=shadow;document.body.append(probe);
+     const values={actual:getComputedStyle(element).boxShadow,expected:getComputedStyle(probe).boxShadow};
+     probe.remove();return values;
+    },expected);
+    assert.equal(pair.actual,pair.expected);
+   };
+   for(const color of ['#7ac5f7','#e48ab7']){
+    await page.evaluate(color=>document.documentElement.style.setProperty('--complete-interaction-color',color),color);
+    await page.mouse.move(0,0);await page.waitForTimeout(180);
+    await compareShadow('0 2px 0 rgba(60,64,67,.35), 0 3px 5px rgba(60,64,67,.15)');
+    const shade=alpha=>'color-mix(in srgb, color-mix(in srgb, '+color+' 45%, black) '+alpha+'%, transparent)';
+    await check.hover();await page.waitForTimeout(180);
+    await compareShadow('0 2px 0 '+shade(35)+', 0 3px 5px '+shade(15));
+    await page.mouse.down();await page.waitForTimeout(180);
+    await compareShadow('0 1px 1px '+shade(18));
+    await page.mouse.up();
+   }
    console.log('PASS color foundation '+width+'px: default palette and independent main/complete/warning/fixed/neutral colors');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");

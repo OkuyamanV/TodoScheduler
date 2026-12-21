@@ -67,6 +67,8 @@
         background-color: var(--complete-interaction-color);
         color: var(--complete-foreground);
         border-color: var(--complete-interaction-color);
+        box-shadow: 0 2px 0 color-mix(in srgb, var(--complete-interaction-shadow-color) 35%, transparent),
+                    0 3px 5px color-mix(in srgb, var(--complete-interaction-shadow-color) 15%, transparent);
     }
 }
 
@@ -77,6 +79,7 @@
     border-color: var(--complete-interaction-color);
     transform: translateY(2px);
     box-shadow: 0 1px 1px rgba(var(--check-shadow-rgb), 0.18);
+    box-shadow: 0 1px 1px color-mix(in srgb, var(--complete-interaction-shadow-color) 18%, transparent);
 }
 
 .check-btn:focus-visible {
