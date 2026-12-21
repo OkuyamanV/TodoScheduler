@@ -12,8 +12,8 @@ const EffectManager = {
     lastTimestamp: null,
     BASE_FRAME_MS: 1000 / 60,
     
-    // アプリのテーマカラー（RGB値）。エフェクトの色を変更したい場合はここを書き換える
-    themeColorRGB: '190, 225, 255',
+    // 再生開始時にコンプリート系のCSS変数を取得する（Canvasも同じRGBを使用）。
+    themeColorRGB: null,
 
     // --------------------------------------------------------
     // 1. 初期化とループ制御
@@ -201,8 +201,11 @@ const EffectManager = {
 
     // 定義されたエフェクトIDだけを再生する。なし・未知のIDは何も生成しない。
     play(id, preview = false) {
-        if (!EffectSettings.isId(id) || !this.container) return;
-        EffectDefinitions[id].spawn?.(this, preview);
+        if (!EffectSettings.isId(id) || !this.container || !EffectDefinitions[id].spawn) return;
+        // 粒子ごとのスタイル取得は避け、再生単位で色を確定する。
+        this.themeColorRGB = window.getComputedStyle(document.documentElement)
+            .getPropertyValue('--complete-effect-rgb').trim();
+        EffectDefinitions[id].spawn(this, preview);
     },
 
     playPreview(id) {

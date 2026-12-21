@@ -1,8 +1,10 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
 const test=(name,fn)=>{fn();console.log('PASS',name)};
+const defaultEffectRGB=fs.readFileSync(path.join(__dirname,'../docs/css/base.css'),'utf8').match(/--complete-effect-rgb:\s*([^;]+);/)[1];
 function setup(width=390,height=760,dpr=1,canvasAvailable=true){
     const body={children:[],appendChild(node){this.children.push(node);node.parent=this}};
     const frames=[];
+    let effectRGB=defaultEffectRGB, colorReads=0;
     const makeNode=()=>({children:[],style:{},attrs:{},setAttribute(k,v){this.attrs[k]=v},
         appendChild(node){this.children.push(node);node.parent=this},
         remove(){this.parent.children.splice(this.parent.children.indexOf(this),1)}});
@@ -21,12 +23,12 @@ function setup(width=390,height=760,dpr=1,canvasAvailable=true){
         };
         return {...makeNode(),tagName:'canvas',getContext:()=>canvasAvailable?drawing:null};
     };
-    const ctx=vm.createContext({document:{body,createElement:tag=>tag==='canvas'?makeCanvas():makeNode(),createElementNS:(namespaceURI,tagName)=>({...makeNode(),namespaceURI,tagName})},window:{innerWidth:width,innerHeight:height,devicePixelRatio:dpr},
+    const ctx=vm.createContext({document:{body,documentElement:{},createElement:tag=>tag==='canvas'?makeCanvas():makeNode(),createElementNS:(namespaceURI,tagName)=>({...makeNode(),namespaceURI,tagName})},window:{innerWidth:width,innerHeight:height,devicePixelRatio:dpr,getComputedStyle:()=>({getPropertyValue:key=>{assert.equal(key,'--complete-effect-rgb');colorReads++;return effectRGB}})},
         requestAnimationFrame:fn=>frames.push(fn)});
     const run=s=>vm.runInContext(s,ctx);
     for(const name of ['effectDefinitions.js','effectManager.js'])run(fs.readFileSync(path.join(__dirname,'../docs/script',name),'utf8'));
     run('EffectManager.init()');
-    return {run,manager:run('EffectManager'),frames,body};
+    return {run,manager:run('EffectManager'),frames,body,setEffectRGB:rgb=>effectRGB=rgb,colorReads:()=>colorReads};
 }
 test('effect engine: known IDs dispatch common particle generator, none and invalid IDs are no-ops',()=>{
     const {manager:m,frames}=setup();
@@ -36,6 +38,27 @@ test('effect engine: known IDs dispatch common particle generator, none and inva
     m.play('powa');assert.equal(m.particles.length,13);assert.ok(m.particles.every(p=>p.type==='powa'&&!p.preview));
     m.play('confetti');assert.equal(m.particles.length,53);assert.equal(m.particles.filter(p=>p.type==='confetti').length,40);
     assert.equal(frames.length,1);assert.equal(m.container.children.length,m.particles.length);
+});
+test('effect color: complete palette is read once per play for all DOM, SVG and canvas effects',()=>{
+    assert.equal(defaultEffectRGB,'190, 225, 255');
+    const {manager:m,setEffectRGB,colorReads}=setup();
+    m.play('none');assert.equal(colorReads(),0);
+    m.play('powa');
+    const old=m.particles[0];assert.equal(old.el.style.background,'rgba(190, 225, 255, 1)');
+    setEffectRGB(' 231, 121, 211 ');
+    for(const id of ['powa','confetti','sparkle','petal','firework']){
+        const before=colorReads();
+        m.playPreview(id);assert.equal(colorReads(),before+1);
+        const particles=m.particles.filter(p=>p.preview);
+        assert.ok(particles.length);
+        for(const p of particles){
+            if(p.type==='firework')assert.equal(p.color,'231, 121, 211');
+            else if(p.type==='petal')assert.equal(p.el.children[0].attrs.fill,'rgb(231, 121, 211)');
+            else assert.equal(p.el.style.background,'rgba(231, 121, 211, 1)');
+        }
+        assert.equal(old.el.style.background,'rgba(190, 225, 255, 1)');
+    }
+    m.stopPreview();assert.ok(m.particles.includes(old));
 });
 test('effect engine: responsive particle amounts preserve existing 500/2000px scaling',()=>{
     for(const [width,fuwa,confetti] of [[320,13,40],[500,13,40],[1250,19,60],[2000,25,80]]){

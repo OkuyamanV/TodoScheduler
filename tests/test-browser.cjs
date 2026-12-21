@@ -1064,6 +1064,106 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.id==='particle-task').isFullCompleted),true);
    await ctx.close();console.log('PASS '+effect+' effect '+width+'px: delayed particles, preview, save/reload, complete/full complete, cleanup');
   });
+  // 色だけをテスト用コンテキストで差し替え、設定保存やTodoの状態は変更しない。
+  for(const width of [320,390,1024])await runCase('color foundation '+width+'px',async()=>{
+   const {page}=await open(width);
+   const result=await page.evaluate(()=>{
+    const root=document.documentElement;
+    const fixture=document.createElement('div');
+    fixture.id='palette-fixture';fixture.style.display='none';
+    fixture.innerHTML='<div class="todo-item normal"></div><div class="todo-item overdue"></div><div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-red"></div><div class="todo-badge badge-green"></div><div class="future-todo-row schedule-skipped"></div><div class="future-todo-row source-missing"></div><button class="delete-btn"></button><button class="primary-btn data-danger-action"></button><div class="toast-item"></div><div class="toast-item toast-warning"></div>';
+    document.body.append(fixture);
+    const read=(selector,prop)=>getComputedStyle(document.querySelector(selector))[prop];
+    const f=(selector,prop)=>read('#palette-fixture '+selector,prop);
+    const colors=()=>({
+      logo:read('.logo','backgroundImage'),button:read('#notify-setup','backgroundColor'),
+      header:read('.section-header','borderBottomColor'),normal:f('.normal','backgroundColor'),
+      future:read('#section-future .current-section','backgroundColor'),
+      done:f('.completed-item:not(.overdue-completed)','borderLeftColor'),
+      doneBg:f('.completed-item:not(.overdue-completed)','backgroundColor'),
+      late:f('.overdue','borderLeftColor'),lateBg:f('.overdue','backgroundColor'),
+      lateDone:f('.overdue-completed','borderLeftColor'),lateBadge:f('.badge-red','color'),
+      doneBadge:f('.badge-green','color'),doneBadgeBg:f('.badge-green','backgroundColor'),
+      doneConfirm:read('#full-complete-confirm','backgroundColor'),
+      danger:f('.delete-btn','color'),dangerAction:f('.data-danger-action','backgroundColor'),
+      deleteConfirm:read('#delete-confirm','backgroundColor'),error:read('#todo-error-msg','color'),
+      skipped:f('.schedule-skipped','borderLeftColor'),attention:f('.source-missing','borderLeftColor'),
+      toast:f('.toast-item:not(.toast-warning)','borderLeftColor'),
+      systemWarning:f('.toast-warning','borderLeftColor'),
+      nativeAccent:read('#input-is-carry-over','accentColor'),
+      explicitAccent:read('#notify-start-in-app','accentColor'),
+      toggle:read('#notify-start-toggle + .toggle-slider','backgroundColor'),
+      modal:read('#todo-modal .modal-content','backgroundColor'),
+    });
+    const apply=values=>Object.entries(values).forEach(([key,value])=>root.style.setProperty(key,value));
+    const before=colors();
+    apply({'--primary-color':'#ab13ac','--primary-background':'#eed8ee','--primary-emphasis-background':'#cda8cd',
+      '--primary-logo-start':'#810481','--primary-logo-middle':'#ab13ac','--primary-logo-end':'#d7a1d7','--primary-native-accent':'#ab13ac'});
+    const main=colors();
+    apply({'--complete-color':'#2da868','--complete-background':'#d9f1e0','--complete-badge-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
+    const complete=colors();
+    EffectManager.playPreview('petal');
+    const petal=EffectManager.particles.find(p=>p.preview&&p.type==='petal').el.querySelector('path').getAttribute('fill');
+    EffectManager.playPreview('firework');
+    const firework=EffectManager.particles.find(p=>p.preview&&p.type==='firework').color;
+    EffectManager.stopPreview();
+    apply({'--warning-color':'#718090','--warning-background':'#e1e5e9'});
+    const warning=colors();
+    // 基本配色もテーマ色から独立して変更できることを確認。
+    apply({'--card-bg':'#292935'});
+    const neutral=colors();
+    return {before,main,complete,warning,neutral,petal,firework};
+   });
+   const {before,main,complete,warning,neutral,petal,firework}=result;
+   assert.match(before.logo,/rgb\(0, 82, 212\).*rgb\(67, 100, 247\).*rgb\(111, 177, 252\)/);
+   assert.equal(before.button,'rgb(26, 115, 232)');assert.equal(before.normal,'rgb(232, 240, 254)');
+   assert.equal(before.done,'rgb(112, 182, 238)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
+   assert.equal(before.late,'rgb(217, 48, 37)');assert.equal(before.lateBg,'rgb(252, 232, 230)');
+   assert.equal(before.nativeAccent,'auto');
+   assert.equal(main.button,'rgb(171, 19, 172)');assert.equal(main.header,main.button);assert.equal(main.toast,main.button);
+   assert.equal(main.explicitAccent,main.button);assert.equal(main.nativeAccent,main.button);
+   assert.equal(main.normal,'rgb(238, 216, 238)');assert.match(main.logo,/rgb\(129, 4, 129\)/);
+   assert.equal(main.done,before.done);assert.equal(main.late,before.late);
+   assert.equal(complete.done,'rgb(45, 168, 104)');assert.equal(complete.doneConfirm,complete.done);
+   assert.equal(complete.doneBg,'rgb(217, 241, 224)');assert.equal(complete.doneBadge,'rgb(19, 124, 81)');
+   assert.equal(complete.doneBadgeBg,'rgb(204, 238, 221)');assert.equal(complete.normal,main.normal);
+   assert.equal(petal,'rgb(45, 168, 104)');assert.equal(firework,'45, 168, 104');
+   assert.equal(warning.late,'rgb(113, 128, 144)');assert.equal(warning.lateDone,warning.late);assert.equal(warning.lateBadge,warning.late);
+   assert.equal(warning.lateBg,'rgb(225, 229, 233)');assert.equal(warning.done,complete.done);assert.equal(warning.button,main.button);
+   assert.equal(neutral.modal,'rgb(41, 41, 53)');assert.equal(neutral.future,neutral.modal);
+   for(const stage of [before,main,complete,warning,neutral]){
+     for(const key of ['danger','dangerAction','deleteConfirm','error'])assert.equal(stage[key],'rgb(217, 48, 37)',key);
+     for(const key of ['attention','systemWarning'])assert.equal(stage[key],'rgb(217, 170, 50)',key);
+     assert.equal(stage.skipped,'rgb(135, 145, 156)');
+   }
+   // 色付きボタンの影だけがコンプリート色の45%に連動する（形状と透明度は従来通り）。
+   await page.evaluate(()=>{
+    const button=document.createElement('button');button.type='button';button.id='palette-shadow-check';
+    button.className='check-btn';button.textContent='✓ 完了';button.style.width='106px';
+    document.querySelector('#todo-modal .modal-body').prepend(button);
+   });
+   const check=page.locator('#palette-shadow-check');
+   const compareShadow=async expected=>{
+    const pair=await check.evaluate((element,shadow)=>{
+     const probe=document.createElement('div');probe.style.boxShadow=shadow;document.body.append(probe);
+     const values={actual:getComputedStyle(element).boxShadow,expected:getComputedStyle(probe).boxShadow};
+     probe.remove();return values;
+    },expected);
+    assert.equal(pair.actual,pair.expected);
+   };
+   for(const color of ['#7ac5f7','#e48ab7']){
+    await page.evaluate(color=>document.documentElement.style.setProperty('--complete-interaction-color',color),color);
+    await page.mouse.move(0,0);await page.waitForTimeout(180);
+    await compareShadow('0 2px 0 rgba(60,64,67,.35), 0 3px 5px rgba(60,64,67,.15)');
+    const shade=alpha=>'color-mix(in srgb, color-mix(in srgb, '+color+' 45%, black) '+alpha+'%, transparent)';
+    await check.hover();await page.waitForTimeout(180);
+    await compareShadow('0 2px 0 '+shade(35)+', 0 3px 5px '+shade(15));
+    await page.mouse.down();await page.waitForTimeout(180);
+    await compareShadow('0 1px 1px '+shade(18));
+    await page.mouse.up();
+   }
+   console.log('PASS color foundation '+width+'px: default palette and independent main/complete/warning/fixed/neutral colors');
+  });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");
  }finally{await browser.close();server.close()}

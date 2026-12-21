@@ -11,6 +11,39 @@ TodoStore.currentData={todos:[short,full,old,earliest]};TodoStore.saveCurrent=()
 `);
 function html(mode='incomplete',sort='start',tasks='[short,full,old,earliest]'){run(`TodoRenderer.renderCurrent(${tasks},'${sort}','${mode}')`);return get('current-list').innerHTML}
 function rows(h){return [...h.matchAll(/<div class="([^"]*todo-item[^"]*)">([\s\S]*?)(?=<div class="[^"]*todo-item|$)/g)].map(m=>({cls:m[1],html:m[2],id:m[2].match(/class="todo-name" title="([^"]+)"/)[1]}))}
+test('palette: UI color literals are centralized and warning, danger and complete interaction roles are distinct',()=>{
+ const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
+ const base=read('css/base.css'),palette=base.match(/:root\s*\{([^}]+)\}/)[1];
+ const values=Object.fromEntries([...palette.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m=>[m[1],m[2].trim()]));
+ assert.equal(values['--warning-color'],'#d93025');assert.equal(values['--danger-color'],'#d93025');
+ assert.equal(values['--complete-interaction-color'],'#7ac5f7');
+ const components=read('css/components.css'),modal=read('css/modal.css'),toast=read('css/toast.css');
+ const index=read('index.html').replace(/<meta name="theme-color"[^>]+>/,'');
+ const renderer=read('script/renderer.js');
+ for(const [name,source] of [['base',base.replace(/:root\s*\{[^}]+\}/,'')],['components',components],['modal',modal],['toast',toast],['index',index],['renderer',renderer]]){
+  const code=source.replace(/\/\*[\s\S]*?\*\//g,'').replace(/<!--[\s\S]*?-->/g,'');
+  assert.doesNotMatch(code,/#(?:[a-f0-9]{8}|[a-f0-9]{6}|[a-f0-9]{4}|[a-f0-9]{3})(?![\w-])|rgba?\(\s*\d+\s*,/i,name);
+ }
+ for(const rule of ['.todo-item.overdue {','.todo-item.completed-item.overdue-completed {','.todo-badge.badge-red {']){
+  assert.match(components.slice(components.indexOf(rule),components.indexOf('}',components.indexOf(rule))),/var\(--warning-color\)/,rule);
+ }
+ assert.match(components,/\.delete-btn\s*\{\s*color: var\(--danger-color\)/);
+ assert.match(components,/\.check-btn:hover\s*\{[^}]*var\(--complete-interaction-color\)/);
+ assert.match(components,/\.check-btn:active\s*\{[^}]*var\(--complete-interaction-color\)/);
+ assert.match(modal,/\.primary-btn\.data-danger-action\s*\{[^}]*var\(--danger-color\)/);
+ assert.match(index,/background: var\(--danger-color\); color: var\(--danger-foreground\)/);
+ assert.match(index,/var\(--primary-logo-start\).*var\(--primary-logo-middle\).*var\(--primary-logo-end\)/);
+});
+test('complete button shadow: normal stays neutral, colored hover and press use 45% complete interaction RGB',()=>{
+ const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');
+ const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+ assert.match(base,/--complete-interaction-shadow-color: color-mix\(in srgb, var\(--complete-interaction-color\) 45%, black\)/);
+ const rule=selector=>css.slice(css.indexOf(selector),css.indexOf('}',css.indexOf(selector)));
+ assert.match(rule('.check-btn {'),/box-shadow: 0 2px 0 rgba\(var\(--check-shadow-rgb\), 0.35\), 0 3px 5px rgba\(var\(--check-shadow-rgb\), 0.15\)/);
+ assert.match(rule('.check-btn:hover {'),/0 2px 0 color-mix\(in srgb, var\(--complete-interaction-shadow-color\) 35%, transparent\),\s*0 3px 5px color-mix\(in srgb, var\(--complete-interaction-shadow-color\) 15%, transparent\)/);
+ assert.match(rule('.check-btn:active {'),/box-shadow: 0 1px 1px color-mix\(in srgb, var\(--complete-interaction-shadow-color\) 18%, transparent\)/);
+ assert.match(rule('.check-btn:active {'),/transform: translateY\(2px\)/);
+});
 test('both modes: dates, sorted first and end/start within date',()=>{for(const mode of ['incomplete','completed'])for(const sort of ['start','end']){const r=rows(html(mode,sort));assert.deepEqual(r.map(x=>x.id),['earliest','old','full','short']);for(const x of r.slice(0,2)){assert.ok(x.cls.includes('past-date-item'));assert.match(x.html,/class="time-date">\d{4}\/\d{2}\/\d{2}/);assert.ok(!x.html.includes('class="time-end"'))}assert.match(r[2].html,/class="time-end">16:00/);assert.match(r[3].html,/class="time-end"><\/span>/)}});
 test('date rows never emit end time, even when originally timed',()=>{for(const mode of ['incomplete','completed']){const r=rows(html(mode,'start','[old,short]'));assert.ok(!r[0].html.includes('time-end'));assert.match(r[1].html,/class="time-end"><\/span>/)}});
 test('past timed tasks overdue; start-only past task not overdue',()=>{let r=rows(html());assert.ok(r.find(x=>x.id==='old').cls.includes('overdue'));assert.ok(!r.find(x=>x.id==='earliest').cls.includes('overdue'));r=rows(html('completed','start','[{...old,completedTime:"07:00"},earliest]'));assert.ok(r.find(x=>x.id==='old').html.includes('badge-red'));assert.ok(r.find(x=>x.id==='earliest').html.includes('badge-green'))});
