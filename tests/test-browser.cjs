@@ -1203,15 +1203,57 @@ const server=http.createServer((req,res)=>{
     }
    };
    await openSettings();await selected(defaults);
-   // 全15色が表示され、320pxでも5色のボタン・ラベルが横にはみ出さない。
-   for(const role of ['main','complete','warning']){
-    const row=control('theme-'+role+'-choices');
-    assert.equal(await row.locator('button').count(),5);
-    const metrics=await row.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.children].map(b=>({left:b.getBoundingClientRect().left,right:b.getBoundingClientRect().right,width:b.clientWidth,scroll:b.scrollWidth,top:b.getBoundingClientRect().top,color:getComputedStyle(b.firstElementChild).backgroundColor}))}));
-    assert.ok(metrics.scroll<=metrics.width+1);
-    assert.equal(new Set(metrics.buttons.map(b=>b.color)).size,5);
-    assert.ok(metrics.buttons.every(b=>b.left>=0&&b.right<=width+1&&b.scroll<=b.width+1&&Math.abs(b.top-metrics.buttons[0].top)<1));
+   // 5列の位置、色名の実描画幅/行数、文字サイズの下限・上限を確認。
+   // 選択時に太字になるため、未選択/選択の両CSS状態で全15色を実測する。
+   const assertSwatchLayout=async(viewportWidth)=>{
+    const metrics=await page.evaluate(()=>{
+     const buttons=[...document.querySelectorAll('.theme-choices .theme-swatch')];
+     const saved=buttons.map(b=>b.getAttribute('aria-pressed'));
+     const read=()=>{
+      const rootFont=parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return {rootFont,rows:[...document.querySelectorAll('.theme-choices')].map(el=>({
+       width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.children].map(b=>{
+        const r=b.getBoundingClientRect(),label=b.lastElementChild,style=getComputedStyle(label),dot=b.firstElementChild.getBoundingClientRect();
+        const range=document.createRange();range.selectNodeContents(label);
+        const labelRect=label.getBoundingClientRect();
+        const lineTops=[...range.getClientRects()].map(rect=>Math.round(rect.top));
+        return {name:label.textContent,left:r.left,right:r.right,width:b.clientWidth,scroll:b.scrollWidth,top:r.top,color:getComputedStyle(b.firstElementChild).backgroundColor,
+         font:parseFloat(style.fontSize),lineHeight:parseFloat(style.lineHeight),labelHeight:labelRect.height,labelWidth:label.clientWidth,labelScroll:label.scrollWidth,lines:new Set(lineTops).size,dotWidth:dot.width,dotHeight:dot.height};
+       })
+      }))};
+     };
+     try{
+      buttons.forEach(b=>b.setAttribute('aria-pressed','false'));const normal=read();
+      buttons.forEach(b=>b.setAttribute('aria-pressed','true'));const bold=read();
+      return {normal,bold};
+     }finally{buttons.forEach((b,i)=>b.setAttribute('aria-pressed',saved[i]));}
+    });
+    for(const [state,layout] of Object.entries(metrics)){
+     const expectedFont=Math.min(.72*layout.rootFont,Math.max(.648*layout.rootFont,.0324*viewportWidth));
+     assert.equal(layout.rows.length,3);
+     for(const row of layout.rows){
+      assert.equal(row.buttons.length,5);assert.ok(row.scroll<=row.width+1);
+      assert.equal(new Set(row.buttons.map(b=>b.color)).size,5);
+      for(const b of row.buttons){
+       const hint=state+' '+viewportWidth+'px '+b.name;
+       assert.ok(b.left>=0&&b.right<=viewportWidth+1&&b.scroll<=b.width+1&&Math.abs(b.top-row.buttons[0].top)<1,hint+' bounds');
+       assert.ok(Math.abs(b.font-expectedFont)<.06,hint+' font size '+b.font+' vs '+expectedFont);
+       assert.ok(b.lines===1&&b.labelHeight<=b.lineHeight+.5&&b.labelScroll<=b.labelWidth+1,hint+' wraps or overflows: '+JSON.stringify(b));
+       assert.equal(b.dotWidth,24);assert.equal(b.dotHeight,24);
+      }
+     }
+    }
+   };
+   await assertSwatchLayout(width);
+   if(width===320){
+    for(const narrow of [321,340,356]){
+     await page.setViewportSize({width:narrow,height:760});
+     await assertSwatchLayout(narrow);
+    }
+    await page.setViewportSize({width,height:760});
+    await assertSwatchLayout(width);
    }
+   await selected(defaults);
    for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
    await selected(mixed);assert.deepEqual(await active(),defaults);assert.deepEqual(await stored(),defaults);assert.equal(await logo(),initialLogo);
    await control('notify-cancel').click();await openSettings();await selected(defaults);

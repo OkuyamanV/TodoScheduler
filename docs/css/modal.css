@@ -562,7 +562,10 @@ select {
     cursor: pointer;
 }
 
+/* 色名だけを狭い画面で縮小する。標準16pxのルートで320pxは90%、
+   約356px以上は従来サイズ。文字拡大時などには折り返しを残す。 */
 .theme-swatch > span:last-child {
+    font-size: clamp(0.648rem, 3.24vw, 0.72rem);
     max-width: 100%;
     overflow-wrap: anywhere;
 }

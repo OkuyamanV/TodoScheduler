@@ -76,6 +76,18 @@ test('complete text palette: badges, headings and action menus share text; fille
  assert.match(css,/\.check-btn:hover\s*\{[^}]*color: var\(--complete-foreground\)/);
  assert.match(css,/\.check-btn:active\s*\{[^}]*color: var\(--complete-foreground\)/);
 });
+test('theme swatch labels scale from 90% to the original size without changing swatch geometry',()=>{
+ const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');
+ const button=css.match(/\.theme-swatch\s*\{([^}]+)\}/)[1];
+ const label=css.match(/\.theme-swatch > span:last-child\s*\{([^}]+)\}/)[1];
+ assert.match(button,/font-size: 0\.72rem;/);
+ assert.match(button,/min-height: 54px;/);
+ assert.match(label,/font-size: clamp\(0\.648rem, 3\.24vw, 0\.72rem\);/);
+ assert.match(label,/overflow-wrap: anywhere;/);
+ assert.doesNotMatch(label,/white-space:\s*nowrap/);
+ assert.match(css,/\.theme-swatch-dot\s*\{[^}]*width: 24px;[^}]*height: 24px;/);
+ assert.match(css,/\.theme-choices\s*\{[^}]*grid-template-columns: repeat\(5, minmax\(0, 1fr\)\)/);
+});
 test('complete button shadow: normal stays neutral, colored hover and press use 45% complete interaction RGB',()=>{
  const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
