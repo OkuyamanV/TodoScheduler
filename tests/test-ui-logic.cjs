@@ -89,6 +89,13 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
  const neutral=variables(base.match(/:root\[data-color-mode="dark"\]\s*\{([^}]+)\}/)[1]);
  const mix=(hex,card)=>'#'+hex.slice(1).match(/../g).map((c,i)=>Math.round(parseInt(c,16)*.75+parseInt(card.slice(1+2*i,3+2*i),16)*.25).toString(16).padStart(2,'0')).join('').toUpperCase();
  const lum=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+ const expectedLogos={
+  blue:['#3F83DD','#5B9DEB','#7EB5F6'],
+  pink:['#C75D8E','#D979A5','#EBA2C1'],
+  purple:['#956DDB','#AE89E7','#C6A9F0'],
+  green:['#4BA77F','#70B994','#9CD4B6'],
+  yellow:['#C9A23A','#D2B556','#E4CD83'],
+ };
  for(const [role,palette,prefix] of [['main',['blue','pink','purple','green','yellow'],'primary'],['complete',['light-blue','light-pink','light-purple','lime','light-yellow'],'complete']]){
   for(const id of palette){
    const selector='[data-theme-'+role+'="'+id+'"] {';
@@ -100,7 +107,7 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
    const fg=dark['--'+prefix+'-action-foreground']??neutral['--'+prefix+'-action-foreground'];
    assert.equal(bg,mix(color,neutral['--card-bg']),id);
    assert.ok((lum(bg)+.05)/(lum(fg)+.05)>=4.5,id+' contrast');
-   if(id==='blue')assert.deepEqual(['start','middle','end'].map(key=>dark['--primary-logo-'+key]),['#3F83DD','#5B9DEB','#7EB5F6']);
+   if(role==='main')assert.deepEqual(['start','middle','end'].map(key=>dark['--primary-logo-'+key]),expectedLogos[id],id+' logo');
   }
  }
  assert.match(base,/\.section-header\s*\{[^}]*border-bottom: 2px solid var\(--primary-action-background\)/);

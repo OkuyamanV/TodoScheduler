@@ -299,9 +299,9 @@
     --primary-emphasis-background: #553344;
     --primary-foreground: #3D1D2E;
     --primary-text: #F3ACCB;
-    --primary-logo-start: #BD7998;
-    --primary-logo-middle: #C28CA4;
-    --primary-logo-end: #C9A5B6;
+    --primary-logo-start: #C75D8E;
+    --primary-logo-middle: #D979A5;
+    --primary-logo-end: #EBA2C1;
     --primary-native-accent: var(--primary-color);
 }
 
@@ -314,9 +314,9 @@
     --primary-emphasis-background: #49385E;
     --primary-foreground: #2B1D43;
     --primary-text: #D6C0F5;
-    --primary-logo-start: #9980BF;
-    --primary-logo-middle: #AA95C8;
-    --primary-logo-end: #B9ACD0;
+    --primary-logo-start: #956DDB;
+    --primary-logo-middle: #AE89E7;
+    --primary-logo-end: #C6A9F0;
     --primary-native-accent: var(--primary-color);
 }
 
@@ -328,9 +328,9 @@
     --primary-emphasis-background: #305043;
     --primary-foreground: #173B2B;
     --primary-text: #A1DBC0;
-    --primary-logo-start: #6DA68A;
-    --primary-logo-middle: #85B49D;
-    --primary-logo-end: #A0BFB1;
+    --primary-logo-start: #4BA77F;
+    --primary-logo-middle: #70B994;
+    --primary-logo-end: #9CD4B6;
     --primary-native-accent: var(--primary-color);
 }
 
@@ -342,9 +342,9 @@
     --primary-emphasis-background: #574926;
     --primary-foreground: #3B2B0A;
     --primary-text: #F4DB91;
-    --primary-logo-start: #BDA55B;
-    --primary-logo-middle: #C5B37C;
-    --primary-logo-end: #CEBF94;
+    --primary-logo-start: #C9A23A;
+    --primary-logo-middle: #D2B556;
+    --primary-logo-end: #E4CD83;
     --primary-native-accent: var(--primary-color);
 }
 

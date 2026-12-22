@@ -1358,6 +1358,13 @@ const server=http.createServer((req,res)=>{
     const rgb=hex=>'rgb('+hex.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
     const luminance=hex=>hex.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
     const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+    const expectedLogos={
+     blue:['#3F83DD','#5B9DEB','#7EB5F6'],
+     pink:['#C75D8E','#D979A5','#EBA2C1'],
+     purple:['#956DDB','#AE89E7','#C6A9F0'],
+     green:['#4BA77F','#70B994','#9CD4B6'],
+     yellow:['#C9A23A','#D2B556','#E4CD83'],
+    };
     const logos={};let valid=true,count=0,minContrast=Infinity;
     for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
      const config={main,complete,warning,mode:'dark'};ColorSettings.apply(config);
@@ -1372,7 +1379,7 @@ const server=http.createServer((req,res)=>{
      valid&&=style(mainHeader).borderBottomColor===mainAction&&style(completedHeader).borderBottomColor===completeAction;
      valid&&=style(currentList.querySelector('.completed-item')).borderLeftColor===rgb(token(root,'--complete-color'));
      const gradient=style(document.querySelector('.logo')).backgroundImage;
-     if(main==='blue')valid&&=gradient.includes('rgb(63, 131, 221)')&&gradient.includes('rgb(91, 157, 235)')&&gradient.includes('rgb(126, 181, 246)');
+     valid&&=expectedLogos[main].every(stop=>gradient.includes(rgb(stop)));
      if(!logos[main])logos[main]=gradient;valid&&=logos[main]===gradient;
      for(const [fg,bg] of [['--primary-foreground','--primary-color'],['--primary-action-foreground','--primary-action-background'],['--complete-action-foreground','--complete-action-background'],['--primary-text','--primary-background'],['--complete-text','--card-bg'],['--complete-text','--complete-badge-background'],['--complete-foreground','--complete-color'],['--complete-foreground','--complete-interaction-color'],['--warning-text','--warning-background'],['--danger-foreground','--danger-color'],['--danger-color','--card-bg'],['--text-primary','--control-bg'],['--text-secondary','--completed-task-background'],['--system-warning-message','--system-warning-background']]){
       minContrast=Math.min(minContrast,contrast(token(root,fg),token(root,bg)));
