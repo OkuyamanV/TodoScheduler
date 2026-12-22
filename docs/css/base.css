@@ -204,6 +204,200 @@
     --skip-mark: #66717d;
 }
 
+
+/* ダーク配色：保存済みのモード（OS追従の場合は解決後のモード）で切り替える。
+   プリセットのIDはライトと共通。ルートと全色見本に同じ定義を適用する。 */
+:root[data-color-mode="light"] {
+    color-scheme: light;
+}
+
+:root[data-color-mode="dark"] {
+    color-scheme: dark;
+
+    /* 固定の意味色はテーマ色と独立したまま、暗い背景向けに調整する。 */
+    --danger-color: #F28B82;
+    --danger-foreground: #3C1816;
+    --attention-color: #E7C46B;
+    --attention-background: #3B3320;
+    --attention-text: #E7C46B;
+    --attention-hover: #4D4127;
+    --highlight-color: #E7C46B;
+    --highlight-glow: rgba(231, 196, 107, 0.65);
+    --highlight-ring: #212428;
+    --system-warning-color: #C6A354;
+    --system-warning-background: #3B3320;
+    --system-warning-text: #E7C46B;
+    --system-warning-message: #D3BD89;
+    --system-warning-hover: #4D4127;
+    --attention-validation-text: #F2CB78;
+
+    /* チャコールを基調とした階層的な背景。完了済みは引き続きニュートラル。 */
+    --bg-color: #151719;
+    --completed-task-background: #292D31;
+    --card-bg: #212428;
+    --control-bg: #30343A;
+    --surface-muted: #292D31;
+    --surface-hover: #383D43;
+    --text-body: #E0E3E7;
+    --text-primary: #E8EAED;
+    --text-secondary: #ABB2BB;
+    --text-muted: #ABB2BB;
+    --text-disabled: #949AA2;
+    --text-toast: #E8EAED;
+    --text-menu: #ABB2BB;
+    --text-wheel-idle: #959CA5;
+    --text-stepper-disabled: #777E86;
+    --border-color: #3C4147;
+    --border-subtle: #3C4147;
+    --border-menu: #525961;
+    --border-dashed: #707780;
+    --schedule-column-bg: #292D31;
+    --schedule-header-bg: #30343A;
+    --toggle-off: #78818A;
+    --toggle-disabled: #4A4F56;
+    --toggle-thumb: #212428;
+    --shadow-rgb: 0, 0, 0;
+    --check-shadow-rgb: 0, 0, 0;
+    --modal-scrim: rgba(0, 0, 0, 0.65);
+    --skip-background: #30353B;
+    --skip-color: #9AA5B0;
+    --skip-text: #C0C8D0;
+    --skip-mark: #ABB5BF;
+}
+
+:root[data-color-mode="dark"][data-theme-main="blue"],
+:root[data-color-mode="dark"] [data-theme-main="blue"] {
+    --primary-color: #6CA9F9;
+    --primary-background: #223B56;
+    --primary-emphasis-background: #2D4A68;
+    --primary-foreground: #172D46;
+    --primary-text: #9AD1FF;
+    --primary-logo-start: #79B4FF;
+    --primary-logo-middle: #96C6FF;
+    --primary-logo-end: #B5D9FF;
+    --primary-native-accent: var(--primary-color);
+}
+
+:root[data-color-mode="dark"][data-theme-main="pink"],
+:root[data-color-mode="dark"] [data-theme-main="pink"] {
+    --primary-color: #E27AA5;
+    --primary-background: #422A37;
+    --primary-emphasis-background: #553344;
+    --primary-foreground: #3D1D2E;
+    --primary-text: #F3ACCB;
+    --primary-logo-start: #E991B7;
+    --primary-logo-middle: #F0A9C7;
+    --primary-logo-end: #F8C9DE;
+    --primary-native-accent: var(--primary-color);
+}
+
+:root[data-color-mode="dark"][data-theme-main="purple"],
+:root[data-color-mode="dark"] [data-theme-main="purple"] {
+    --primary-color: #AF8CDF;
+    --primary-background: #392E4B;
+    --primary-emphasis-background: #49385E;
+    --primary-foreground: #2B1D43;
+    --primary-text: #D6C0F5;
+    --primary-logo-start: #BB9AE9;
+    --primary-logo-middle: #D0B5F5;
+    --primary-logo-end: #E4D2FF;
+    --primary-native-accent: var(--primary-color);
+}
+
+:root[data-color-mode="dark"][data-theme-main="green"],
+:root[data-color-mode="dark"] [data-theme-main="green"] {
+    --primary-color: #70B994;
+    --primary-background: #243D33;
+    --primary-emphasis-background: #305043;
+    --primary-foreground: #173B2B;
+    --primary-text: #A1DBC0;
+    --primary-logo-start: #83CBA6;
+    --primary-logo-middle: #A1DDBE;
+    --primary-logo-end: #C4EBD7;
+    --primary-native-accent: var(--primary-color);
+}
+
+:root[data-color-mode="dark"][data-theme-main="yellow"],
+:root[data-color-mode="dark"] [data-theme-main="yellow"] {
+    --primary-color: #E4C359;
+    --primary-background: #453B22;
+    --primary-emphasis-background: #574926;
+    --primary-foreground: #3B2B0A;
+    --primary-text: #F4DB91;
+    --primary-logo-start: #E9C969;
+    --primary-logo-middle: #F3DB94;
+    --primary-logo-end: #FFEBB2;
+    --primary-native-accent: var(--primary-color);
+}
+
+/* 淡い完了ボタン・濃い前景色・操作色・エフェクト色は共通。
+   単独の文字とバッジ背景のみ暗い面向けに調整する。 */
+
+:root[data-color-mode="dark"][data-theme-complete="light-blue"],
+:root[data-color-mode="dark"] [data-theme-complete="light-blue"] {
+    --complete-text: #9AD1FF;
+    --complete-badge-background: #234257;
+}
+
+:root[data-color-mode="dark"][data-theme-complete="light-pink"],
+:root[data-color-mode="dark"] [data-theme-complete="light-pink"] {
+    --complete-text: #F2B2D3;
+    --complete-badge-background: #462C3B;
+}
+
+:root[data-color-mode="dark"][data-theme-complete="light-purple"],
+:root[data-color-mode="dark"] [data-theme-complete="light-purple"] {
+    --complete-text: #D8C2FA;
+    --complete-badge-background: #3C304E;
+}
+
+:root[data-color-mode="dark"][data-theme-complete="lime"],
+:root[data-color-mode="dark"] [data-theme-complete="lime"] {
+    --complete-text: #C4E69A;
+    --complete-badge-background: #344328;
+}
+
+:root[data-color-mode="dark"][data-theme-complete="light-yellow"],
+:root[data-color-mode="dark"] [data-theme-complete="light-yellow"] {
+    --complete-text: #F6DEA0;
+    --complete-badge-background: #483D24;
+}
+
+:root[data-color-mode="dark"][data-theme-warning="red"],
+:root[data-color-mode="dark"] [data-theme-warning="red"] {
+    --warning-color: #E98178;
+    --warning-background: #402729;
+    --warning-text: #F4A49D;
+}
+
+:root[data-color-mode="dark"][data-theme-warning="gray"],
+:root[data-color-mode="dark"] [data-theme-warning="gray"] {
+    --warning-color: #98A4B0;
+    --warning-background: #30373F;
+    --warning-text: #C0CDD7;
+}
+
+:root[data-color-mode="dark"][data-theme-warning="yellow"],
+:root[data-color-mode="dark"] [data-theme-warning="yellow"] {
+    --warning-color: #E5B954;
+    --warning-background: #493A22;
+    --warning-text: #F5D38A;
+}
+
+:root[data-color-mode="dark"][data-theme-warning="beige"],
+:root[data-color-mode="dark"] [data-theme-warning="beige"] {
+    --warning-color: #D1B18A;
+    --warning-background: #41352B;
+    --warning-text: #E7CDAA;
+}
+
+:root[data-color-mode="dark"][data-theme-warning="purple"],
+:root[data-color-mode="dark"] [data-theme-warning="purple"] {
+    --warning-color: #B79AE0;
+    --warning-background: #3C2F4D;
+    --warning-text: #D9C2F6;
+}
+
 body {
     font-family: 'Segoe UI', 'Hiragino Kaku Gothic ProN', sans-serif;
     background-color: var(--bg-color);

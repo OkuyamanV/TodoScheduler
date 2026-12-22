@@ -6,7 +6,7 @@ const template={id:'routine',name:'routine',start:'08:00',end:'13:00',hasTime:tr
 const rec=(id,date=today,props={})=>({...template,id,scheduledDate:date,...props});
 const dataOf=(todos,date='Sat Dec 05 2026')=>({date,todos});
 const week=(day,todos)=>Object.fromEntries(Array.from({length:7},(_,i)=>[i,i===day?todos:[]]));
-function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024}={}){
+function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024,osDark=null,legacyMedia=false}={}){
  // 既存の空データを前提にしたテストと、初回起動テストを区別する。
  if(!fresh && !Object.keys(saved).length) saved={notifyConfig:{}};
  let stamp=new Date(date).getTime(), timer=0, visible=[], futureVisible=[], failSave=false;
@@ -19,10 +19,12 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  const doc={documentElement:{attributes:{},setAttribute(k,v){this.attributes[k]=v}},title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,play:id=>{if(id!=='none')effects.push(id)}},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const mediaListeners=[];
+ const media={matches:osDark===true,...(legacyMedia?{addListener:fn=>mediaListeners.push(fn)}:{addEventListener:(type,fn)=>{if(type==='change')mediaListeners.push(fn)}})};
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width,...(osDark===null?{}:{matchMedia:q=>q==='(prefers-color-scheme: dark)'?media:{matches:width<=600}})},location:{hostname:"localhost",reload(){}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,play:id=>{if(id!=='none')effects.push(id)}},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
- for(const file of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
- return {run,highlights,scrolls,emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
+ for(const file of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
+ return {run,highlights,scrolls,mediaListeners,setOSDark:matches=>{media.matches=matches;for(const fn of mediaListeners)fn({matches})},emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
 test('local day key, leap year and invalid-date fallback',()=>{let {run}=setup();assert.equal(run('TaskDate.toKey(new Date("2026-12-04T16:00:00Z"))'),today);assert.equal(run('TaskDate.isValidKey("2024-02-29")'),true);assert.equal(run('TaskDate.isValidKey("2026-02-29")'),false);assert.equal(run('TaskDate.fromStoredDate("2026-02-30")'),today)});
@@ -2428,25 +2430,25 @@ for(const effect of ['sparkle','petal','firework'])test(effect+' settings: saved
     assert.equal(after.run('TodoStore.notifyConfig.fullCompleteEffectType'),effect);
 });
 
-const initialColors={main:'blue',complete:'light-blue',warning:'red'};
-const customColors={main:'pink',complete:'lime',warning:'gray'};
-const themeAttrs=colors=>Object.fromEntries(Object.entries(colors).map(([role,id])=>['data-theme-'+role,id]));
-test('theme: all 125 ID combinations normalize independently, save and reload',()=>{
+const initialColors={main:'blue',complete:'light-blue',warning:'red',mode:'light'};
+const customColors={main:'pink',complete:'lime',warning:'gray',mode:'dark'};
+const themeAttrs=(colors,resolved=colors.mode==='dark'?'dark':'light')=>({'data-color-mode':resolved,...Object.fromEntries(Object.entries(colors).filter(([role])=>role!=='mode').map(([role,id])=>['data-theme-'+role,id]))});
+test('theme: all 125 ID combinations in each of three modes normalize independently, save and reload',()=>{
  const h=setup({});
  const palettes=JSON.parse(h.run('JSON.stringify(ColorSettings.palettes)'));
  let combinations=0;
- for(const main of Object.keys(palettes.main))for(const complete of Object.keys(palettes.complete))for(const warning of Object.keys(palettes.warning)){
-  const config={main,complete,warning};
+ for(const mode of ['light','dark','system'])for(const main of Object.keys(palettes.main))for(const complete of Object.keys(palettes.complete))for(const warning of Object.keys(palettes.warning)){
+  const config={main,complete,warning,mode};
   h.run('TodoStore.saveColorConfig('+JSON.stringify(config)+')');
   assert.deepEqual(JSON.parse(h.entries.colorConfig),config);
   assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(config));combinations++;
  }
- assert.equal(combinations,125);
+ assert.equal(combinations,375);
  const reloaded=setup({colorConfig:JSON.parse(h.entries.colorConfig)});
  assert.deepEqual(reloaded.doc.documentElement.attributes,themeAttrs(JSON.parse(h.entries.colorConfig)));
 });
 test('theme: missing, invalid and corrupt stored values fall back independently without first-launch reset',()=>{
- for(const colorConfig of [null,42,[],{main:'pink',complete:'constructor',warning:'__proto__'}, {main:'unknown',complete:'lime'}]){
+ for(const colorConfig of [null,42,[],{main:'pink',complete:'constructor',warning:'__proto__'}, {main:'unknown',complete:'lime',mode:'bad'}, {...initialColors,mode:null}]){
   const h=setup({colorConfig});const expected={...initialColors,...(colorConfig?.main==='pink'?{main:'pink'}:{}),...(colorConfig?.complete==='lime'?{complete:'lime'}:{})};
   assert.deepEqual(JSON.parse(h.run('JSON.stringify(TodoStore.colorConfig)')),expected);
   assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(expected));assert.equal(h.records().length,0);
@@ -2457,7 +2459,7 @@ test('theme: missing, invalid and corrupt stored values fall back independently 
 test('theme: settings export, partial import, legacy backup, reset and storage rollback',()=>{
  const source=setup({colorConfig:customColors});const backup=exportData(source,['settings','future']);
  assert.deepEqual(backup.data.settings.colorConfig,customColors);
- const target=setup({colorConfig:{main:'yellow',complete:'light-purple',warning:'beige'}});
+ const target=setup({colorConfig:{main:'yellow',complete:'light-purple',warning:'beige',mode:'light'}});
  const previous=JSON.parse(target.entries.colorConfig);
  loadBackup(target,backup,['future']);assert.deepEqual(JSON.parse(target.entries.colorConfig),previous);
  target.failSave('colorConfig');assert.throws(()=>loadBackup(target,backup,['settings']),/保存に失敗/);
@@ -2466,6 +2468,9 @@ test('theme: settings export, partial import, legacy backup, reset and storage r
  const before={...target.entries};
  assert.throws(()=>target.run('DataManagement.apply("import",["settings"],'+JSON.stringify({...backup,data:{...backup.data,settings:{...backup.data.settings,colorConfig:initialColors}}})+',new Date(),()=>{throw Error("refresh failed")})'),/保存に失敗/);
  assert.deepEqual(target.entries,before);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(customColors));
+ const legacyTheme=structuredClone(backup);delete legacyTheme.data.settings.colorConfig.mode;
+ loadBackup(target,legacyTheme,['settings']);assert.deepEqual(JSON.parse(target.entries.colorConfig),{...customColors,mode:'light'});
+ assert.deepEqual(target.doc.documentElement.attributes,themeAttrs({...customColors,mode:'light'}));
  const legacy=structuredClone(backup);delete legacy.data.settings.colorConfig;
  loadBackup(target,legacy,['settings']);assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);
  assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));
@@ -2474,9 +2479,41 @@ test('theme: settings export, partial import, legacy backup, reset and storage r
 });
 test('theme: explicit invalid backup config rejected before any storage or appearance change',()=>{
  const h=setup({colorConfig:customColors});const backup=exportData(h,['settings']);const before={...h.entries};
- for(const bad of [null,[],{main:'pink',complete:'lime'},{...customColors,warning:'constructor'},{...customColors,main:'#aabbcc'}]){
+ for(const bad of [null,[],{main:'pink',complete:'lime'},{...customColors,warning:'constructor'},{...customColors,main:'#aabbcc'}, {...customColors,mode:'sepia'}, {...customColors,mode:null}, {...customColors,mode:'constructor'}]){
   const broken=structuredClone(backup);broken.data.settings.colorConfig=bad;
   assert.throws(()=>loadBackup(h,broken,['settings']),/色彩設定/);
   assert.deepEqual(h.entries,before);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(customColors));
  }
+});
+
+test('color mode: saved system follows OS live, fixed modes ignore changes and listeners are registered once',()=>{
+ for(const legacyMedia of [false,true]){
+  const h=setup({colorConfig:initialColors},undefined,{osDark:true,legacyMedia});
+  assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(initialColors));
+  assert.equal(h.mediaListeners.length,1);h.run('ColorSettings.watchSystemMode()');assert.equal(h.mediaListeners.length,1);
+  const system={...customColors,mode:'system'};
+  h.run('TodoStore.saveColorConfig('+JSON.stringify(system)+')');
+  assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'dark'));
+  const before={...h.entries},writes=h.writes.length;
+  h.setOSDark(false);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'light'));
+  h.setOSDark(true);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'dark'));
+  assert.deepEqual(h.entries,before);assert.equal(h.writes.length,writes);
+  h.run('TodoStore.saveColorConfig('+JSON.stringify(customColors)+')');
+  h.setOSDark(false);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(customColors));
+  h.run('TodoStore.saveColorConfig('+JSON.stringify(initialColors)+')');
+  h.setOSDark(true);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(initialColors));
+ }
+});
+test('color mode: system backup follows receiving device; full reset defaults to light',()=>{
+ const system={...customColors,mode:'system'};
+ const source=setup({colorConfig:system},undefined,{osDark:true});
+ const backup=exportData(source,['settings']);assert.deepEqual(backup.data.settings.colorConfig,system);
+ const target=setup({colorConfig:customColors,currentTodoList:dataOf([rec('untouched')])},undefined,{osDark:false});
+ loadBackup(target,backup,['settings']);assert.deepEqual(JSON.parse(target.entries.colorConfig),system);
+ assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(system,'light'));
+ assert.equal(target.records()[0].id,'untouched');target.setOSDark(true);
+ assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(system,'dark'));
+ target.run('DataManagement.apply("reset",[],null,new Date())');
+ assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);
+ assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.ok(!target.records().some(t=>t.id==='untouched'));
 });

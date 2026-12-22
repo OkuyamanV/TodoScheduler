@@ -1188,6 +1188,10 @@ const server=http.createServer((req,res)=>{
    const defaults={main:'blue',complete:'light-blue',warning:'red'};
    const mixed={main:'pink',complete:'lime',warning:'gray'};
    const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('colorConfig')));
+   const savedConfig=(colors,mode='light')=>({...colors,mode});
+   const mode=()=>page.evaluate(()=>document.documentElement.getAttribute('data-color-mode'));
+   const waitMode=expected=>page.waitForFunction(expected=>document.documentElement.getAttribute('data-color-mode')===expected,expected);
+   const swatchColors=()=>page.locator('.theme-swatch-dot').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
    const active=()=>page.evaluate(()=>Object.fromEntries(['main','complete','warning'].map(role=>[role,document.documentElement.getAttribute('data-theme-'+role)])));
    const logo=()=>page.locator('.logo').evaluate(el=>getComputedStyle(el).backgroundImage);
    const initialLogo=await logo();
@@ -1255,11 +1259,11 @@ const server=http.createServer((req,res)=>{
    }
    await selected(defaults);
    for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
-   await selected(mixed);assert.deepEqual(await active(),defaults);assert.deepEqual(await stored(),defaults);assert.equal(await logo(),initialLogo);
+   await selected(mixed);assert.deepEqual(await active(),defaults);assert.deepEqual(await stored(),savedConfig(defaults));assert.equal(await logo(),initialLogo);
    await control('notify-cancel').click();await openSettings();await selected(defaults);
    for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
    await toggle.click();await control('notify-save-btn').click();
-   assert.deepEqual(await stored(),mixed);assert.deepEqual(await active(),mixed);assert.notEqual(await logo(),initialLogo);
+   assert.deepEqual(await stored(),savedConfig(mixed));assert.deepEqual(await active(),mixed);assert.notEqual(await logo(),initialLogo);
    const expectedLogo=await logo();
    await page.reload({waitUntil:'domcontentloaded'});assert.deepEqual(await active(),mixed);assert.equal(await logo(),expectedLogo);
    // 125通りで役割別の色と同系グラデーション、固定色を検証する。
@@ -1305,11 +1309,84 @@ const server=http.createServer((req,res)=>{
     return {valid,count,logos:new Set(Object.values(logoByMain)).size};
    });
    assert.deepEqual(combos,{valid:true,count:125,logos:5});
-   await openSettings();await selected(mixed);await control('theme-reset').click();
+   await openSettings();await selected(mixed);assert.equal(await control('theme-reset').count(),0);
+   for(const [role,id] of Object.entries(defaults))await control('theme-'+role+'-'+id).click();
    await selected(defaults);assert.deepEqual(await active(),mixed);
    await control('notify-save-btn').click();assert.deepEqual(await active(),defaults);
-   assert.deepEqual(await stored(),defaults);assert.equal(await logo(),initialLogo);
-   console.log('PASS theme settings '+width+'px: five swatches per role, 125 combinations, draft/cancel/save/reload/reset and fixed colors');
+   assert.deepEqual(await stored(),savedConfig(defaults));assert.equal(await logo(),initialLogo);
+   // 固定ライトはOSのダーク設定に影響されない。
+   await page.emulateMedia({colorScheme:'dark'});assert.equal(await mode(),'light');
+   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 249, 250)');
+   await openSettings();const lightSwatches=await swatchColors();
+   assert.equal(await control('theme-mode-select').inputValue(),'light');
+   await control('theme-mode-select').selectOption('dark');assert.equal(await mode(),'light');
+   assert.deepEqual(await swatchColors(),lightSwatches);assert.deepEqual(await stored(),savedConfig(defaults));
+   await control('notify-cancel').click();await openSettings();assert.equal(await control('theme-mode-select').inputValue(),'light');
+   await control('theme-mode-select').selectOption('dark');
+   for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
+   await control('notify-save-btn').click();await waitMode('dark');
+   assert.deepEqual(await stored(),savedConfig(mixed,'dark'));assert.deepEqual(await active(),mixed);
+   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(21, 23, 25)');
+   assert.equal(await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),'dark');
+   await page.emulateMedia({colorScheme:'light'});assert.equal(await mode(),'dark');
+   await page.reload({waitUntil:'domcontentloaded'});await waitMode('dark');assert.deepEqual(await active(),mixed);
+   await openSettings();await selected(mixed);assert.equal(await control('theme-mode-select').inputValue(),'dark');
+   const darkSwatches=await swatchColors();assert.notDeepEqual(darkSwatches,lightSwatches);
+   await assertSwatchLayout(width);
+   // 全125組についてモード/選択肢のCSS、固定色、完了カードを実測する。
+   const darkCombos=await page.evaluate(()=>{
+    const root=document.documentElement,style=node=>getComputedStyle(node);
+    const token=(node,key)=>style(node).getPropertyValue(key).trim().toLowerCase();
+    const roles={main:'--primary-color',complete:'--complete-color',warning:'--warning-color'};
+    const expected=Object.fromEntries(Object.entries(ColorSettings.palettes).map(([role,palette])=>[role,Object.fromEntries(Object.keys(palette).map(id=>[id,token(document.getElementById('theme-'+role+'-'+id),roles[role])]))]));
+    const fixed=['--danger-color','--attention-color','--system-warning-color','--skip-color','--card-bg','--completed-task-background'];
+    const before=fixed.map(key=>token(root,key));
+    const fixture=document.createElement('div');fixture.hidden=true;
+    fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完全完了</button></div>';
+    document.body.append(fixture);
+    const textNodes=[...fixture.querySelectorAll('.badge-green,.complete-btn'),document.querySelector('#full-complete-modal h3'),document.querySelector('#all-full-complete-modal h3')];
+    const buttons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm')];
+    const rgb=hex=>'rgb('+hex.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
+    const luminance=hex=>hex.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
+    const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+    const logos={};let valid=true,count=0,minContrast=Infinity;
+    for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
+     const config={main,complete,warning,mode:'dark'};ColorSettings.apply(config);
+     for(const role of Object.keys(roles))valid&&=token(root,roles[role])===expected[role][config[role]];
+     valid&&=fixed.every((key,i)=>token(root,key)===before[i]);
+     valid&&=[...fixture.querySelectorAll('.completed-item')].every(row=>style(row).backgroundColor==='rgb(41, 45, 49)');
+     valid&&=textNodes.every(node=>style(node).color===rgb(token(root,'--complete-text')));
+     valid&&=buttons.every(node=>style(node).backgroundColor===rgb(token(root,'--complete-color'))&&style(node).color===rgb(token(root,'--complete-foreground')));
+     const gradient=style(document.querySelector('.logo')).backgroundImage;
+     if(!logos[main])logos[main]=gradient;valid&&=logos[main]===gradient;
+     for(const [fg,bg] of [['--primary-foreground','--primary-color'],['--primary-text','--primary-background'],['--complete-text','--card-bg'],['--complete-text','--complete-badge-background'],['--complete-foreground','--complete-color'],['--complete-foreground','--complete-interaction-color'],['--warning-text','--warning-background'],['--danger-foreground','--danger-color'],['--danger-color','--card-bg'],['--text-primary','--control-bg'],['--text-secondary','--completed-task-background'],['--system-warning-message','--system-warning-background']]){
+      minContrast=Math.min(minContrast,contrast(token(root,fg),token(root,bg)));
+     }
+     count++;
+    }
+    fixture.remove();ColorSettings.apply(TodoStore.colorConfig);
+    return {valid,count,logos:new Set(Object.values(logos)).size,minContrast};
+   });
+   assert.equal(darkCombos.valid,true);assert.equal(darkCombos.count,125);assert.equal(darkCombos.logos,5);
+   assert.ok(darkCombos.minContrast>=4.5,'dark palette text contrast: '+darkCombos.minContrast);
+   await control('theme-mode-select').selectOption('system');assert.equal(await mode(),'dark');
+   await control('notify-save-btn').click();await waitMode('light');
+   assert.deepEqual(await stored(),savedConfig(mixed,'system'));assert.deepEqual(await active(),mixed);
+   await openSettings();await control('theme-mode-select').selectOption('light');
+   await control('theme-main-blue').click();
+   await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
+   assert.deepEqual(await swatchColors(),darkSwatches);
+   assert.equal(await control('theme-mode-select').inputValue(),'light');
+   assert.equal(await control('theme-main-blue').getAttribute('aria-pressed'),'true');
+   assert.deepEqual(await active(),mixed);assert.deepEqual(await stored(),savedConfig(mixed,'system'));
+   await page.emulateMedia({colorScheme:'light'});await waitMode('light');assert.deepEqual(await swatchColors(),lightSwatches);
+   await control('notify-cancel').click();await openSettings();assert.equal(await control('theme-mode-select').inputValue(),'system');await selected(mixed);
+   await control('notify-cancel').click();await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
+   await page.reload({waitUntil:'domcontentloaded'});await waitMode('dark');assert.deepEqual(await stored(),savedConfig(mixed,'system'));
+   await openSettings();await control('theme-mode-select').selectOption('light');await control('notify-save-btn').click();await waitMode('light');
+   assert.deepEqual(await stored(),savedConfig(mixed));
+   assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#1a73e8');
+   console.log('PASS theme settings '+width+'px: five swatches per role, 125 combinations, draft/cancel/save/reload and fixed colors');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

@@ -33,6 +33,7 @@ const App = {
             TodoStore.isFirstLaunch = false;
         }
 
+        ColorSettings.watchSystemMode();
         ColorSettings.apply(TodoStore.colorConfig);
 
         // 各種機能（エフェクトエンジン、各モーダル）の初期化

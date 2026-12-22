@@ -3,7 +3,7 @@ let count=0;const test=(name,fn)=>{fn();count++;console.log('PASS',name)};
 const els=new Map(),get=id=>{if(!els.has(id)){let classes=new Set();els.set(id,{style:{},dataset:{},value:'',checked:false,innerHTML:'',textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),toggle(c,v){if(v??!classes.has(c))classes.add(c);else classes.delete(c)}},focus(){},dispatchEvent(){},closest(){return get('startBlock')}})}return els.get(id)};
 const context=vm.createContext({ModalManager:{open:id=>get(id).style.display='flex',close:id=>get(id).style.display='none',getTopModal:()=>({id:'todo-modal'}),captureSnapshot(){},isOpen:()=>true},localStorage:{getItem:()=>null,setItem(){}},document:{getElementById:get,querySelector:()=>get('startBlock')},setTimeout(){},Event:class{},App:{currentContext:{},updateView(){},scheduleNextTick(){}},DeleteModal:{open:t=>get('deleteText').textContent=t},FullCompleteModal:{open:t=>get('fullText').textContent=t},AllFullCompleteModal:{open:t=>get('allText').textContent=t}});
 const run=s=>vm.runInContext(s,context);
-for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/renderer.js','../docs/script/todoModal.js','../docs/script/taskManager.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
+for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/renderer.js','../docs/script/todoModal.js','../docs/script/taskManager.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
 run(`const today=TaskDate.toKey(),past=TaskDate.toKey(new Date(Date.now()-86400000)),older=TaskDate.toKey(new Date(Date.now()-2*86400000)); 
 const make=(id,date,props={})=>TaskFactory.create({id,name:id,scheduledDate:date,start:'07:00',end:'18:00',hasTime:true,taskType:'check',isCarryOver:true,...props});
 const old=make('old',past,{start:'19:00',end:'20:00',fromDailyId:'routine',notifyOverride:'end',endNotified:true}), earliest=make('earliest',older,{hasTime:false,end:'23:59'}), short=make('short',today,{hasTime:false,end:'23:59'}), full=make('full',today,{start:'06:00',end:'16:00'});
@@ -20,7 +20,7 @@ test('palette: UI color literals are centralized and warning, danger and complet
  const components=read('css/components.css'),modal=read('css/modal.css'),toast=read('css/toast.css');
  const index=read('index.html').replace(/<meta name="theme-color"[^>]+>/,'');
  const renderer=read('script/renderer.js');
- for(const [name,source] of [['base',base.replace(/(?:^:root(?:, \[data-theme-[^\]]+\])?|^\[data-theme-(?:main|complete|warning)="[a-z-]+"\])\s*\{[^}]+\}/gm,'')],['components',components],['modal',modal],['toast',toast],['index',index],['renderer',renderer]]){
+ for(const [name,source] of [['base',base.replace(/^(?::root(?:\[data-color-mode="(?:light|dark)"\])?(?:\[data-theme-[^\]]+\]|, \[data-theme-[^\]]+\])?|\[data-theme-(?:main|complete|warning)="[a-z-]+"\]|:root\[data-color-mode="dark"\]\[data-theme-[^\]]+\],\n:root\[data-color-mode="dark"\] \[data-theme-[^\]]+\])\s*\{[^}]+\}/gm,'')],['components',components],['modal',modal],['toast',toast],['index',index],['renderer',renderer]]){
   const code=source.replace(/\/\*[\s\S]*?\*\//g,'').replace(/<!--[\s\S]*?-->/g,'');
   assert.doesNotMatch(code,/#(?:[a-f0-9]{8}|[a-f0-9]{6}|[a-f0-9]{4}|[a-f0-9]{3})(?![\w-])|rgba?\(\s*\d+\s*,/i,name);
  }
@@ -40,7 +40,8 @@ test('completed Todo backgrounds are neutral for both on-time and overdue comple
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
  const neutral=base.match(/:root\s*\{([^}]+)\}/)[1];
  assert.match(neutral,/--completed-task-background: #f8f9fa;/);
- assert.equal([...base.matchAll(/--completed-task-background\s*:/g)].length,1);
+ assert.equal([...base.matchAll(/--completed-task-background\s*:/g)].length,2);
+ assert.match(base,/\:root\[data-color-mode="dark"\]\s*\{[^}]*--completed-task-background: #292D31;/);
  assert.doesNotMatch(base,/--complete-background\s*:/);
  const rule=selector=>css.slice(css.indexOf(selector),css.indexOf('}',css.indexOf(selector)));
  assert.match(rule('.todo-item.completed-item {'),/background: var\(--completed-task-background\)/);

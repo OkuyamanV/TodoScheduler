@@ -28,7 +28,7 @@ function setup(config, sectionStates, {keys=["taskManagement","notification","ta
  const root={attributes:{},setAttribute(k,v){this.attributes[k]=v},clientWidth:1280,style:{setProperty(){},removeProperty(){}},classList:{add(){},remove(){}}};
  const ctx=vm.createContext({window:{scrollX:0,scrollY:0,innerWidth:width,matchMedia:q=>({matches:width<=600}),getComputedStyle:()=>({getPropertyValue:()=> '16px'}),scrollTo(){}},localStorage:{getItem:k=>entries[k]??null,setItem:(k,v)=>{if(failSectionWrite&&k==='settingsSectionStates')throw Error('storage blocked');entries[k]=v}},document:{addEventListener(type,fn){if(!documentHandlers.has(type))documentHandlers.set(type,[]);documentHandlers.get(type).push(fn)},documentElement:root,body:{children:[overlay,confirm]},getElementById:get,get activeElement(){return activeElement}},Event:class{constructor(type){this.type=type}},App:{updateView(){updates.push('update')}},TodoNotifier:{isToastEnabled:()=>vm.runInContext('TodoStore.notifyConfig.showToast',ctx),applyToastSetting(previous){toastChanges.push([previous,vm.runInContext('TodoStore.notifyConfig.showToast',ctx)])}},SoundManager:{playPreview(){},playComplete(){}},EffectManager:{playPreview(id){effectEvents.push(id)},stopPreview(){effectEvents.push('stop')}}});
  const run=s=>vm.runInContext(s,ctx);
- for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/settingsModal.js']) run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
+ for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/settingsModal.js']) run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
  run('NotifySettingsModal.init();NotifySettingsModal.open()');
  const skip=get('skip-missed-tasks-toggle'),group=get('max-missed-task-days-group'),down=get('missed-task-days-decrease'),up=get('missed-task-days-increase'),value=get('missed-task-days-value'),stepper=get('max-missed-task-days-stepper');
  const changeSkip=v=>{skip.checked=v;skip.dispatchEvent({type:'change'})};
@@ -250,8 +250,10 @@ test('effect selections save independently, pass through closed panels and keep 
     assert.equal(h.get('btn-preview-full-complete-effect').disabled,true);assert.equal(h.dirty(),false);
 });
 
-const defaultColors={main:'blue',complete:'light-blue',warning:'red'};
-const mixedColors={main:'pink',complete:'lime',warning:'gray'};
+const defaultColors={main:'blue',complete:'light-blue',warning:'red',mode:'light'};
+const mixedColors={main:'pink',complete:'lime',warning:'gray',mode:'light'};
+const roleEntries=config=>Object.entries(config).filter(([role])=>role!=='mode');
+const changeMode=(h,mode)=>{const select=h.get('theme-mode-select');select.value=mode;select.dispatchEvent({type:'change'})};
 test('color settings: five swatches per role, current selection and section order',()=>{
  const h=setup(undefined,undefined,{keys:[...allKeys,'colorSettings','dataManagement'],colorConfig:mixedColors});
  const palettes=JSON.parse(h.run('JSON.stringify(ColorSettings.palettes)'));
@@ -266,27 +268,38 @@ test('color settings: five swatches per role, current selection and section orde
 });
 test('color settings: independent draft, cancel and explicit confirmation save',()=>{
  const h=setup(undefined,undefined,{colorConfig:defaultColors});
- for(const [role,id] of Object.entries(mixedColors)) h.get('theme-'+role+'-'+id).click();
+ for(const [role,id] of roleEntries(mixedColors)) h.get('theme-'+role+'-'+id).click();
  assert.equal(h.dirty(),true);
  assert.deepEqual(JSON.parse(h.entries.colorConfig),defaultColors);
  assert.deepEqual(h.root.attributes,{});
  h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');
  assert.equal(h.dirty(),false);
- for(const [role,id] of Object.entries(defaultColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+ for(const [role,id] of roleEntries(defaultColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
  h.get('theme-main-pink').click();h.get('theme-complete-lime').click();h.get('theme-warning-gray').click();
  h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();
  assert.deepEqual(JSON.parse(h.entries.colorConfig),mixedColors);
- assert.deepEqual(h.root.attributes,{'data-theme-main':'pink','data-theme-complete':'lime','data-theme-warning':'gray'});
+ assert.deepEqual(h.root.attributes,{'data-color-mode':'light','data-theme-main':'pink','data-theme-complete':'lime','data-theme-warning':'gray'});
  assert.equal(Object.hasOwn(JSON.parse(h.entries.notifyConfig),'colorConfig'),false);
  h.run('NotifySettingsModal.open()');assert.equal(h.dirty(),false);
 });
-test('color settings: reset changes draft only, save and reopen defaults',()=>{
+test('color settings: dropdown changes draft only, cancel and save preserve role presets',()=>{
  const h=setup(undefined,undefined,{colorConfig:mixedColors,keys:[...allKeys,'colorSettings']});
- header(h,'colorSettings').click();h.get('theme-reset').click();header(h,'colorSettings').click();
+ assert.equal(h.get('theme-mode-select').value,'light');
+ header(h,'colorSettings').click();changeMode(h,'dark');header(h,'colorSettings').click();
  assert.equal(h.dirty(),true);assert.deepEqual(JSON.parse(h.entries.colorConfig),mixedColors);
+ assert.deepEqual(h.root.attributes,{});
  h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');
+ assert.equal(h.get('theme-mode-select').value,'light');
  assert.equal(h.get('theme-main-pink').getAttribute('aria-pressed'),'true');
- h.get('theme-reset').click();h.get('notify-save-btn').click();h.run('NotifySettingsModal.open()');
- assert.deepEqual(JSON.parse(h.entries.colorConfig),defaultColors);assert.equal(h.dirty(),false);
- for(const [role,id] of Object.entries(defaultColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+ changeMode(h,'dark');h.get('notify-save-btn').click();h.run('NotifySettingsModal.open()');
+ assert.deepEqual(JSON.parse(h.entries.colorConfig),{...mixedColors,mode:'dark'});assert.equal(h.dirty(),false);
+ assert.equal(h.root.attributes['data-color-mode'],'dark');
+ assert.equal(h.get('theme-mode-select').value,'dark');
+ for(const [role,id] of roleEntries(mixedColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+ changeMode(h,'system');assert.equal(h.dirty(),true);changeMode(h,'dark');assert.equal(h.dirty(),false);
+ const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+ assert.doesNotMatch(html,/theme-reset|初期配色に戻す/);
+ assert.match(html,/<label[^>]*for="theme-mode-select">配色モード<\/label>/);
+ assert.match(html,/<option value="light">デフォルト<\/option>[\s\S]*<option value="dark">ダークモード<\/option>[\s\S]*<option value="system">OSに追従させる<\/option>/);
+ assert.ok(html.indexOf('id="theme-mode-select"')<html.indexOf('id="theme-main-choices"'));
 });

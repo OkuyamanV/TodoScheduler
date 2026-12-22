@@ -115,13 +115,14 @@ const NotifySettingsModal = {
                 };
             }
         }
-        document.getElementById('theme-reset').onclick = () => {
-            this.colorDraft = ColorSettings.normalize();
-            this.refreshColorSettings();
+        const modeSelect = document.getElementById('theme-mode-select');
+        modeSelect.onchange = () => {
+            this.colorDraft = { ...this.colorDraft, mode: modeSelect.value };
         };
     },
 
     refreshColorSettings() {
+        document.getElementById('theme-mode-select').value = this.colorDraft.mode;
         for (const [role, palette] of Object.entries(ColorSettings.palettes)) {
             for (const id of Object.keys(palette)) {
                 document.getElementById(`theme-${role}-${id}`).setAttribute('aria-pressed', String(this.colorDraft[role] === id));

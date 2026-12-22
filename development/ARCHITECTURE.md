@@ -28,7 +28,7 @@ TodoScheduler/
 └── AGENTS.md             # 開発時の基本ルール
 ```
 
-JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通のスクリプトで構成される。最後に `main.js` の `App.init()` が実行される。
+JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通のスクリプトで構成される。色彩設定だけは最初の描画前に `colorSettings.js` を読み込み、保存済み配色を適用する。最後に `main.js` の `App.init()` が実行される。
 依存先の追加・ファイルの分割時は、HTML のスクリプト順とテストの VM 読み込み順も確認する。
 
 ## 2. 主なモジュールと責務
@@ -38,14 +38,15 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | ファイル | 主なオブジェクト | 責務・入口 |
 | --- | --- | --- |
 | [main.js](../docs/script/main.js) | `App` | 起動、入力イベントの配線、編集コンテキスト、定期チェック、日替わり、スケジュール展開、ビュー更新 |
-| [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig`、`ColorSettings`、`TaskSort` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定・個別通知の正規化、表示用の並び替え |
+| [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig`、`TaskSort` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定・個別通知の正規化、表示用の並び替え |
+| [colorSettings.js](../docs/script/colorSettings.js) | `ColorSettings` | 配色モード、プリセットIDの正規化・適用、OSの配色変更購読 |
 | [taskManager.js](../docs/script/taskManager.js) | `TaskManager` | 保存・編集・削除・完了・復活、特定日の変更、スキップ期間保存、一括編集・元スケジュールとの同期 |
 | [headerChoice.js](../docs/script/headerChoice.js) | `HeaderChoice` | セクション見出しの共通選択メニュー、選択状態の反映、配置・フォーカス・キーボード操作 |
 | [renderer.js](../docs/script/renderer.js) | `TodoRenderer` | 現在・未来・日間・週間の描画、並べ替え、表示状態、必要時のスクロール |
 | [todoModal.js](../docs/script/todoModal.js) | `TodoModal` | Todo 入力フォーム、時刻ホイール、入力の連動、編集セッションの比較用データ |
 | [dialogs.js](../docs/script/dialogs.js) | `DayCopyModal`、`WeeklyEditModal`、`ScheduleSkipModal`、各確認モーダル | 出現曜日・一括編集の適用先、スキップ設定、削除・完全完了・未保存確認 |
 | [modalManager.js](../docs/script/modalManager.js) | `ModalManager` | モーダルの開閉、スタック、フォーカス、背面操作・スクロール、未保存変更の検出 |
-| [settingsModal.js](../docs/script/settingsModal.js) | `NotifySettingsModal` | タスク管理・通知・完了設定の入力、開閉状態、保存、音量プレビュー |
+| [settingsModal.js](../docs/script/settingsModal.js) | `NotifySettingsModal` | タスク管理・通知・完了・色彩設定の入力、開閉状態、保存、音量プレビュー |
 | [dataManagement.js](../docs/script/dataManagement.js) | `DataManagement` | バックアップ形式、入力検証、選択的な上書き/削除、初期化、複数キー保存と失敗時の復元 |
 | [dataManagementModal.js](../docs/script/dataManagementModal.js) | `DataManagementModal` | データ管理の共通選択・確認モーダル、JSONファイル読込/ダウンロード・操作結果案内 |
 | [notifier.js](../docs/script/notifier.js) | `TodoNotifier` | 通知条件・履歴・未確認状態・タブ点滅、通知要求と表示の委譲 |
@@ -74,7 +75,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | `currentTodoList` | `date`（旧来の Date.toDateString() 形式）、`todos`、`lastTaskExpansionAt`（Unix ms または null）、`weeklyDayCopyHistory` |
 | `taskConfig` | 未起動日をスキップするか、遡る最大日数 |
 | `notifyConfig` | トースト、開始・終了通知（マスターON/OFF・アプリ内・サウンドを独立）、4 種の再生音、マスター音量、完了・完全完了の音とエフェクト |
-| `colorConfig` | メイン・コンプリート・ワーニングのプリセットID（`main` / `complete` / `warning`） |
+| `colorConfig` | メイン・コンプリート・ワーニングのプリセットID（`main` / `complete` / `warning`）、配色モード（`mode`: light / dark / system） |
 | `settingsSectionStates` | 設定セクション別の開閉状態（設定値の保存・キャンセルとは独立） |
 
 データの生成・補間は `TaskFactory.create()` と `TodoStore.migrateScheduledDates()`、設定初期化は `TaskConfig`、`SoundSettings`、`ColorSettings` を参照。
@@ -112,7 +113,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 ### 3.4 データ管理・バックアップ
 
 - `DataManagement.export()` は保存済みの状態を読み取り、`application: "TodoScheduler"`、`version: 1`、ISO日時の `exportedAt`、選択項目のみの `data` を持つJSONを生成する。未選択のキーは省略し、選択された0件の項目は空配列として区別する。JSON内のTodo名は個人の予定情報を含むため、共有先に注意する。
-- `current/completed/future` は共有された実体配列を状態・予定日時・スキップ状態で分類。非表示の展開済み記録も適切な分類に含める。日間の `daily` はテンプレートと適用曜日、週間の `weekly` は曜日別テンプレートと当日の曜日復元履歴、`settings` はタスク管理・通知・セクション開閉設定。実体3分類と両スケジュールを選択した場合だけ `checkpoint`（日付・最終展開日時）を含む。
+- `current/completed/future` は共有された実体配列を状態・予定日時・スキップ状態で分類。非表示の展開済み記録も適切な分類に含める。日間の `daily` はテンプレートと適用曜日、週間の `weekly` は曜日別テンプレートと当日の曜日復元履歴、`settings` はタスク管理・通知・色彩・セクション開閉設定。実体3分類と両スケジュールを選択した場合だけ `checkpoint`（日付・最終展開日時）を含む。
 - `validate()/parse()` はファイル識別子・形式バージョン、日時・ID・状態・スキップ期間・通知設定・重複・既知の項目を検証し、取り込むデータを構築する。既存のHTML属性やインラインイベントにも使われるID・時刻は安全な形式に制限する。未知の形式を黙って変換しない。ファイル最大16MiB。新形式を追加する際は旧形式との移行方針とテストを追加する。
 - `prepare()` は保存前に状態を構築する。部分インポートは選択された分類を置き換え、選択していない実体とのID/出自・日付の衝突を検出すると全体を中止する。同期中の当日Todoは選択された元スケジュールの変更・削除に連動。元が存在しない／設定が一致しない部分取り込みの実体は出自IDを維持して同期を切り離す。完了済み・過去分・切り離し済み予約は従来同様保護する。
 - 部分削除・上書き時は、当日以降の出自付きTodoの再展開防止記録を必要に応じ削除状態で残す（未来の特定日変更の削除は通常予定に戻す）。完全完了数も削除対象。全実体・両スケジュールのインポートはバックアップの記録・チェックポイントを復元。異なる日に読み込む場合は通常の日替わり・持ち越し・スキップのルールが適用され、期限経過した表示データを永久保存する仕様ではない。
@@ -264,7 +265,7 @@ AudioContext の状態と音源読み込み状態は別であり、制限解除�
 - CSS は `base.css`（基礎・全体）/`components.css`（Todo・スケジュール・共通部品）/`modal.css`（モーダル）/`toast.css`（通知）に分離。スマホの主な切り替えは 600px 以下、週間グリッドなどには別ブレークポイントもある。色の共通値は `base.css` の `:root` に用途別のCSS変数として集約する。HTMLや描画時のインラインスタイルも同じ変数を参照する。
 - メイン（`--primary-*`）、コンプリート（`--complete-*`）、時間超過（`--warning-*`）の配色を独立させる。通常・完全完了のボタンとエフェクトはコンプリート系。完了ボタンの色付き操作時の影は `--complete-interaction-shadow-color`（操作色のsRGB 45%）から導出し、白い通常状態のグレー影は維持する。時間超過後の完了の左線・バッジはワーニング系、通常完了・時間超過後の完了とも、背景はテーマ3系統から独立したニュートラルの `--completed-task-background`（ライト配色では #f8f9fa）を使う。
 - 危険操作・入力エラー（`--danger-*`）は時間超過とは別の固定赤系。音声制限、確認が必要な予定・位置案内は固定黄系（`--system-warning-*`、`--attention-*`、`--highlight-*`）、スキップは固定グレー系（`--skip-*`）。基本の背景・文字・枠線・影等の変数はテーマ3系統から独立。
-- 既定は従来のライト配色を基本とし、コンプリートの水色は #7DC3F2・濃い青の操作文字色 #183A55 に調整する。通常は未指定だったネイティブ入力のアクセントも `--primary-native-accent: auto` で従来通りとする。テーマ設定では一つの色コードではなく用途別の色セットを上書きできる。設定UI・LocalStorageへの色保存は実装済み。ダークモード、favicon/manifest/meta theme-color等の連携は未実装。
+- 既定は従来のライト配色を基本とし、コンプリートの水色は #7DC3F2・濃い青の操作文字色 #183A55 に調整する。通常は未指定だったネイティブ入力のアクセントも `--primary-native-accent: auto` で従来通りとする。テーマ設定では一つの色コードではなく用途別の色セットを上書きできる。設定UI・LocalStorageへの色保存は実装済み。ダークモードは同じ配色変数の上書きで実装。favicon/manifest/meta theme-color等の連携は対象外。
 
 ## 9. 開発・検証の入口
 
@@ -289,7 +290,9 @@ Playwright の実ブラウザテストは `npm run test:browser`（別途 Playwr
 
 ## 色彩設定
 
-- `ColorSettings`（store.js）は3役割のプリセットID・表示名と初期値、未知のIDの正規化、ルートへの適用を管理する。設定値はIDだけを `colorConfig` に保存し、色の実値・派生色は base.css の役割別 `[data-theme-*]` セレクターに集約する。5×5×5通りを独立に選べる。既定のルート値は従来のライト配色を基本とし、コンプリートの水色・文字色は調整済みの値を使用する。
+- `ColorSettings`（colorSettings.js）は3役割のプリセットID・表示名と配色モードの初期値、未知のIDの正規化、ルートへの適用を管理する。設定値はモードとIDだけを `colorConfig` に保存し、色の実値・派生色は base.css の役割別 `[data-theme-*]` セレクターに集約する。5×5×5通りを両モードで共用する。既定のライト配色は従来値を維持する。
+- ルートの `data-color-mode` は実際に表示する light / dark のいずれか。dark の場合だけチャコール系の基本色・固定の意味色・役割別配色を上書きし、`color-scheme: dark` でネイティブ入力にも連動する。色見本はルートと共通のプリセット定義に従う。完了済みカードの背景は両モードでニュートラル。
 - 同じセレクターを色見本に適用するため、JavaScript側で色値をコピーしない。色名ラベルは `clamp(0.648rem, 3.24vw, 0.72rem)` で狭い表示幅に対応し、5列・色見本・選択操作の構造は維持する。タイトルのグラデーションはメインの3色のみから構成する。淡色での文字視認性のため、メイン・コンプリート・ワーニングの文字色トークンは背景や左線の色と区別する。時間内完了バッジ・完了/完全完了のメニュー・完全完了確認モーダルの見出しは `--complete-text` に統合する。色付きボタンの背景・操作色・文字色（`--complete-color` / `--complete-interaction-color` / `--complete-foreground`）は単独文字色と独立して管理する。
-- `App.init()` と保存・データ管理の状態適用時にルートの属性を更新する。`NotifySettingsModal` の色見本選択・初期配色に戻す操作はドラフトのみを変更し、スナップショット比較の対象に含める。保存で確定し、キャンセルで破棄。エフェクト色は既存の再生開始時の取得処理に従う。
-- JSONのアプリ設定エクスポート・インポート、リセット、保存失敗時の状態復元は `colorConfig` も対象。バージョン1の旧バックアップで項目がない場合は既定色を補い、明示された不正なIDは拒否する。アイコン、ブラウザのテーマ色、ダークモードは別改修。
+- 初回描画前のHTML head、`App.init()`、保存・データ管理の状態適用時にルートの属性を更新する。起動時に `prefers-color-scheme: dark` を購読し、保存済みモードが system の場合だけ変更を即時反映する。OS追従は実効モードを保存せず、非対応環境は light とする。OS変更時にLocalStorageや設定ドラフトは変更しない。
+- `NotifySettingsModal` の配色モードと色見本選択はドラフトのみを変更し、スナップショット比較の対象に含める。保存で確定し、キャンセルで破棄。色見本はドラフトのモードでなく実効モードに連動する。エフェクト色は既存の再生開始時の取得処理に従う。
+- JSONのアプリ設定エクスポート・インポート、リセット、保存失敗時の状態復元は `colorConfig` も対象。バージョン1の旧バックアップで色彩設定がない場合は既定色、配色モードだけない場合はライトを補い、明示された不正なIDやモードは拒否する。アイコン、ブラウザのテーマ色は対象外。

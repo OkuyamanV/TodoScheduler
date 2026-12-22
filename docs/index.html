@@ -11,6 +11,10 @@
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="theme-color" content="#1a73e8">
 
+    <!-- 初回描画前に保存済み配色を適用し、ダークモードの白いちらつきを抑える。 -->
+    <script src="script/colorSettings.js"></script>
+    <script>ColorSettings.apply(ColorSettings.load());</script>
+
     <link rel="stylesheet" href="css/base.css">
     <link rel="stylesheet" href="css/toast.css">
     <link rel="stylesheet" href="css/modal.css">
@@ -631,7 +635,7 @@
                         <button type="button" class="settings-section-toggle" data-section-id="colorSettings" id="settings-section-colorSettings-toggle" aria-expanded="false" aria-controls="settings-section-colorSettings-panel">
                             <span class="settings-section-label">
                                 <span class="settings-section-title">色彩設定</span>
-                                <span class="settings-section-description">メイン・コンプリート・ワーニングカラー</span>
+                                <span class="settings-section-description">配色モード・テーマカラー</span>
                             </span>
                             <svg class="settings-section-chevron" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                                 <path d="M4 6l4 4 4-4"></path>
@@ -641,6 +645,14 @@
                     <div class="settings-section-panel" id="settings-section-colorSettings-panel" inert>
                         <div class="settings-section-clip">
                             <div class="settings-section-content theme-settings">
+                                <div>
+                                    <label class="theme-role-label" for="theme-mode-select">配色モード</label>
+                                    <select id="theme-mode-select">
+                                        <option value="light">デフォルト</option>
+                                        <option value="dark">ダークモード</option>
+                                        <option value="system">OSに追従させる</option>
+                                    </select>
+                                </div>
                                 <div>
                                     <div class="theme-role-label" id="theme-main-label">メインカラー</div>
                                     <div class="theme-choices" id="theme-main-choices" role="group" aria-labelledby="theme-main-label"></div>
@@ -653,7 +665,6 @@
                                     <div class="theme-role-label" id="theme-warning-label">ワーニングカラー</div>
                                     <div class="theme-choices" id="theme-warning-choices" role="group" aria-labelledby="theme-warning-label"></div>
                                 </div>
-                                <button type="button" class="theme-reset" id="theme-reset">初期配色に戻す</button>
                             </div>
                         </div>
                     </div>

@@ -54,6 +54,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     const run=s=>vm.runInContext(s,ctx);
     run(fs.readFileSync(__dirname+'/../docs/script/effectDefinitions.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/soundDefinitions.js','utf8'));
+    run(fs.readFileSync(__dirname+'/../docs/script/colorSettings.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/store.js','utf8'));
     saves=0;
     run(fs.readFileSync(__dirname+'/../docs/script/modalManager.js','utf8'));

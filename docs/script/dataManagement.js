@@ -192,8 +192,9 @@ const DataManagement = {
         }
         // 旧版のバックアップには色彩設定が含まれない。含まれる場合は既知のIDのみ許可する。
         if (Object.hasOwn(value, 'colorConfig')) {
-            this.require(this.object(value.colorConfig) && Object.keys(ColorSettings.defaults).every(role =>
-                Object.hasOwn(value.colorConfig, role) && ColorSettings.isId(role, value.colorConfig[role])),
+            this.require(this.object(value.colorConfig) && Object.keys(ColorSettings.palettes).every(role =>
+                Object.hasOwn(value.colorConfig, role) && ColorSettings.isId(role, value.colorConfig[role])) &&
+                (!Object.hasOwn(value.colorConfig, 'mode') || ColorSettings.isMode(value.colorConfig.mode)),
                 '色彩設定が正しくありません。');
         }
         const colorConfig = ColorSettings.normalize(value.colorConfig);
