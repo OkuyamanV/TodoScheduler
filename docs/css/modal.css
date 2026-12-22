@@ -296,7 +296,7 @@ select {
 }
 
     .val-item.selected {
-        color: var(--primary-color);
+        color: var(--primary-text);
         font-weight: bold;
         font-size: 1.4rem;
     }
@@ -346,7 +346,7 @@ select {
     .day-btn.active {
         background-color: var(--primary-background) !important;
         border-color: var(--primary-color) !important;
-        color: var(--primary-color) !important;
+        color: var(--primary-text) !important;
     }
 
 /* 週間Todoの編集内容を他曜日に適用するモーダル */
@@ -524,6 +524,102 @@ select {
     min-width: 0;
 }
 
+/* 色彩設定：5色を1行に収め、枠とチェックで選択状態を伝える。 */
+.theme-settings {
+    display: grid;
+    gap: 16px;
+}
+
+.theme-role-label {
+    font-size: 0.9rem;
+    font-weight: bold;
+    margin-bottom: 6px;
+}
+
+.theme-choices {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.theme-swatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 5px 0;
+    min-width: 0;
+    min-height: 54px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--control-bg);
+    color: var(--text-body);
+    font: inherit;
+    font-size: 0.72rem;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+}
+
+/* 色名だけを狭い画面で縮小する。標準16pxのルートで320pxは90%、
+   約356px以上は従来サイズ。文字拡大時などには折り返しを残す。 */
+.theme-swatch > span:last-child {
+    font-size: clamp(0.648rem, 3.24vw, 0.72rem);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.theme-swatch[data-theme-main] { --swatch-color: var(--primary-color); }
+.theme-swatch[data-theme-complete] { --swatch-color: var(--complete-color); }
+.theme-swatch[data-theme-warning] { --swatch-color: var(--warning-color); }
+
+.theme-swatch-dot {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--border-color);
+    border-radius: 50%;
+    background: var(--swatch-color);
+    box-sizing: border-box;
+}
+
+.theme-swatch[aria-pressed="true"] {
+    border-color: var(--text-primary);
+    box-shadow: inset 0 0 0 1px var(--text-primary);
+    font-weight: bold;
+}
+
+.theme-swatch[aria-pressed="true"] .theme-swatch-dot::after {
+    content: "✓";
+    width: 16px;
+    height: 16px;
+    display: grid;
+    place-items: center;
+    background: var(--control-bg);
+    color: var(--text-primary);
+    border-radius: 50%;
+    font-size: 0.75rem;
+}
+
+.theme-swatch:focus-visible, .theme-reset:focus-visible {
+    outline: 2px solid var(--text-primary);
+    outline-offset: -3px;
+}
+
+.theme-reset {
+    justify-self: end;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--control-bg);
+    color: var(--primary-text);
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .settings-section-toggle,
     .settings-section-chevron,
@@ -652,7 +748,7 @@ select {
     border: none;
     border-radius: 6px;
     background: transparent;
-    color: var(--primary-color);
+    color: var(--primary-text);
     box-sizing: border-box;
     flex: 0 0 44px;
     cursor: pointer;

@@ -17,11 +17,11 @@
     .todo-item.completed-item {
         grid-template-columns: 85px 1fr 145px;
         border-left-color: var(--complete-color);
-        background: var(--complete-background);
+        background: var(--completed-task-background);
     }
 
         .todo-item.completed-item.overdue-completed {
-            background-color: var(--complete-background);
+            background-color: var(--completed-task-background);
             border-left-color: var(--warning-color);
         }
 
@@ -166,18 +166,18 @@
 }
 
     .todo-badge.badge-blue {
-        color: var(--primary-color);
+        color: var(--primary-text);
         background: var(--primary-background);
     }
 
     .todo-badge.badge-red {
-        color: var(--warning-color);
+        color: var(--warning-text);
         background: var(--warning-background);
     }
 
     /* 時間内完了タスク用の新バッジ */
     .todo-badge.badge-green {
-        color: var(--complete-badge-text);
+        color: var(--complete-text);
         background: var(--complete-badge-background);
     }
 
@@ -213,7 +213,7 @@
 
 .day-column.current-day-column .day-header {
     background-color: var(--primary-emphasis-background);
-    color: var(--primary-color);
+    color: var(--primary-text);
     font-weight: bold;
 }
 
@@ -277,7 +277,7 @@
 
 .daily-todo-type {
     font-size: 0.8rem;
-    color: var(--primary-color);
+    color: var(--primary-text);
     background: var(--primary-background);
     padding: 5px 0;
     border-radius: 4px;
@@ -327,6 +327,12 @@
         .dropdown button:hover {
             background-color: var(--surface-muted);
         }
+
+/* 完了・完全完了のメニュー文字色は他のコンプリート系テキストと共通。 */
+.dropdown button.complete-btn {
+    color: var(--complete-text);
+    font-weight: bold;
+}
 
 /* 破壊的な操作を他の操作から分離する。メニューの横幅は増やさない。 */
 .dropdown button.delete-btn {
@@ -867,7 +873,7 @@
 
 .future-todo-type {
     background: var(--card-bg);
-    color: var(--primary-color);
+    color: var(--primary-text);
     font-size: 0.8rem;
     font-weight: bold;
     text-align: center;

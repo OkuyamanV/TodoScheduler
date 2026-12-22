@@ -1071,7 +1071,7 @@ const server=http.createServer((req,res)=>{
     const root=document.documentElement;
     const fixture=document.createElement('div');
     fixture.id='palette-fixture';fixture.style.display='none';
-    fixture.innerHTML='<div class="todo-item normal"></div><div class="todo-item overdue"></div><div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-red"></div><div class="todo-badge badge-green"></div><div class="future-todo-row schedule-skipped"></div><div class="future-todo-row source-missing"></div><button class="delete-btn"></button><button class="primary-btn data-danger-action"></button><div class="toast-item"></div><div class="toast-item toast-warning"></div>';
+    fixture.innerHTML='<div class="todo-item normal"></div><div class="todo-item overdue"></div><div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-red"></div><div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完了</button><button class="complete-btn">完全完了</button></div><div class="future-todo-row schedule-skipped"></div><div class="future-todo-row source-missing"></div><button class="delete-btn"></button><button class="primary-btn data-danger-action"></button><div class="toast-item"></div><div class="toast-item toast-warning"></div>';
     document.body.append(fixture);
     const read=(selector,prop)=>getComputedStyle(document.querySelector(selector))[prop];
     const f=(selector,prop)=>read('#palette-fixture '+selector,prop);
@@ -1082,8 +1082,11 @@ const server=http.createServer((req,res)=>{
       done:f('.completed-item:not(.overdue-completed)','borderLeftColor'),
       doneBg:f('.completed-item:not(.overdue-completed)','backgroundColor'),
       late:f('.overdue','borderLeftColor'),lateBg:f('.overdue','backgroundColor'),
-      lateDone:f('.overdue-completed','borderLeftColor'),lateBadge:f('.badge-red','color'),
+      lateDone:f('.overdue-completed','borderLeftColor'),lateDoneBg:f('.overdue-completed','backgroundColor'),lateBadge:f('.badge-red','color'),
       doneBadge:f('.badge-green','color'),doneBadgeBg:f('.badge-green','backgroundColor'),
+      completeMenu:f('.dropdown .complete-btn','color'),fullCompleteMenu:f('.dropdown .complete-btn:last-child','color'),
+      confirmText:read('#full-complete-modal h3','color'),allConfirmText:read('#all-full-complete-modal h3','color'),
+      confirmForeground:read('#full-complete-confirm','color'),allConfirmForeground:read('#all-full-complete-confirm','color'),
       doneConfirm:read('#full-complete-confirm','backgroundColor'),
       danger:f('.delete-btn','color'),dangerAction:f('.data-danger-action','backgroundColor'),
       deleteConfirm:read('#delete-confirm','backgroundColor'),error:read('#todo-error-msg','color'),
@@ -1100,7 +1103,7 @@ const server=http.createServer((req,res)=>{
     apply({'--primary-color':'#ab13ac','--primary-background':'#eed8ee','--primary-emphasis-background':'#cda8cd',
       '--primary-logo-start':'#810481','--primary-logo-middle':'#ab13ac','--primary-logo-end':'#d7a1d7','--primary-native-accent':'#ab13ac'});
     const main=colors();
-    apply({'--complete-color':'#2da868','--complete-background':'#d9f1e0','--complete-badge-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
+    apply({'--complete-color':'#2da868','--complete-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
     const complete=colors();
     EffectManager.playPreview('petal');
     const petal=EffectManager.particles.find(p=>p.preview&&p.type==='petal').el.querySelector('path').getAttribute('fill');
@@ -1110,27 +1113,37 @@ const server=http.createServer((req,res)=>{
     apply({'--warning-color':'#718090','--warning-background':'#e1e5e9'});
     const warning=colors();
     // 基本配色もテーマ色から独立して変更できることを確認。
-    apply({'--card-bg':'#292935'});
+    apply({'--card-bg':'#292935','--completed-task-background':'#313140'});
     const neutral=colors();
     return {before,main,complete,warning,neutral,petal,firework};
    });
    const {before,main,complete,warning,neutral,petal,firework}=result;
    assert.match(before.logo,/rgb\(0, 82, 212\).*rgb\(67, 100, 247\).*rgb\(111, 177, 252\)/);
    assert.equal(before.button,'rgb(26, 115, 232)');assert.equal(before.normal,'rgb(232, 240, 254)');
-   assert.equal(before.done,'rgb(112, 182, 238)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
+   assert.equal(before.done,'rgb(125, 195, 242)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
    assert.equal(before.late,'rgb(217, 48, 37)');assert.equal(before.lateBg,'rgb(252, 232, 230)');
    assert.equal(before.nativeAccent,'auto');
+   assert.equal(before.doneBadge,'rgb(48, 122, 187)');
+   assert.equal(before.confirmForeground,'rgb(24, 58, 85)');
+   for(const stage of [before,main,complete,warning,neutral]){
+     for(const key of ['completeMenu','fullCompleteMenu','confirmText','allConfirmText'])assert.equal(stage[key],stage.doneBadge,key);
+     for(const key of ['confirmForeground','allConfirmForeground'])assert.equal(stage[key],before.confirmForeground,key);
+   }
    assert.equal(main.button,'rgb(171, 19, 172)');assert.equal(main.header,main.button);assert.equal(main.toast,main.button);
    assert.equal(main.explicitAccent,main.button);assert.equal(main.nativeAccent,main.button);
    assert.equal(main.normal,'rgb(238, 216, 238)');assert.match(main.logo,/rgb\(129, 4, 129\)/);
    assert.equal(main.done,before.done);assert.equal(main.late,before.late);
    assert.equal(complete.done,'rgb(45, 168, 104)');assert.equal(complete.doneConfirm,complete.done);
-   assert.equal(complete.doneBg,'rgb(217, 241, 224)');assert.equal(complete.doneBadge,'rgb(19, 124, 81)');
+   assert.equal(complete.doneBg,before.doneBg);assert.equal(complete.doneBadge,'rgb(19, 124, 81)');
    assert.equal(complete.doneBadgeBg,'rgb(204, 238, 221)');assert.equal(complete.normal,main.normal);
    assert.equal(petal,'rgb(45, 168, 104)');assert.equal(firework,'45, 168, 104');
    assert.equal(warning.late,'rgb(113, 128, 144)');assert.equal(warning.lateDone,warning.late);assert.equal(warning.lateBadge,warning.late);
    assert.equal(warning.lateBg,'rgb(225, 229, 233)');assert.equal(warning.done,complete.done);assert.equal(warning.button,main.button);
    assert.equal(neutral.modal,'rgb(41, 41, 53)');assert.equal(neutral.future,neutral.modal);
+   for(const stage of [before,main,complete,warning]){
+     assert.equal(stage.doneBg,'rgb(248, 249, 250)');assert.equal(stage.lateDoneBg,stage.doneBg);
+   }
+   assert.equal(neutral.doneBg,'rgb(49, 49, 64)');assert.equal(neutral.lateDoneBg,neutral.doneBg);
    for(const stage of [before,main,complete,warning,neutral]){
      for(const key of ['danger','dangerAction','deleteConfirm','error'])assert.equal(stage[key],'rgb(217, 48, 37)',key);
      for(const key of ['attention','systemWarning'])assert.equal(stage[key],'rgb(217, 170, 50)',key);
@@ -1157,12 +1170,146 @@ const server=http.createServer((req,res)=>{
     await compareShadow('0 2px 0 rgba(60,64,67,.35), 0 3px 5px rgba(60,64,67,.15)');
     const shade=alpha=>'color-mix(in srgb, color-mix(in srgb, '+color+' 45%, black) '+alpha+'%, transparent)';
     await check.hover();await page.waitForTimeout(180);
+    assert.equal(await check.evaluate(el=>getComputedStyle(el).color),'rgb(24, 58, 85)');
     await compareShadow('0 2px 0 '+shade(35)+', 0 3px 5px '+shade(15));
     await page.mouse.down();await page.waitForTimeout(180);
+    assert.equal(await check.evaluate(el=>getComputedStyle(el).color),'rgb(24, 58, 85)');
     await compareShadow('0 1px 1px '+shade(18));
     await page.mouse.up();
    }
    console.log('PASS color foundation '+width+'px: default palette and independent main/complete/warning/fixed/neutral colors');
+  });
+  for(const width of [320,390,1024])await runCase('theme settings '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const control=id=>page.locator('#'+id);
+   const defaults={main:'blue',complete:'light-blue',warning:'red'};
+   const mixed={main:'pink',complete:'lime',warning:'gray'};
+   const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('colorConfig')));
+   const active=()=>page.evaluate(()=>Object.fromEntries(['main','complete','warning'].map(role=>[role,document.documentElement.getAttribute('data-theme-'+role)])));
+   const logo=()=>page.locator('.logo').evaluate(el=>getComputedStyle(el).backgroundImage);
+   const initialLogo=await logo();
+   const toggle=control('settings-section-colorSettings-toggle');
+   const openSettings=async()=>{
+    await control('notify-setup').click();
+    if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+   };
+   const selected=async config=>{
+    for(const [role,id] of Object.entries(config)){
+     assert.equal(await control('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+     assert.equal(await page.locator('#theme-'+role+'-choices [aria-pressed="true"]').count(),1);
+    }
+   };
+   await openSettings();await selected(defaults);
+   // 5列の位置、色名の実描画幅/行数、文字サイズの下限・上限を確認。
+   // 選択時に太字になるため、未選択/選択の両CSS状態で全15色を実測する。
+   const assertSwatchLayout=async(viewportWidth)=>{
+    const metrics=await page.evaluate(()=>{
+     const buttons=[...document.querySelectorAll('.theme-choices .theme-swatch')];
+     const saved=buttons.map(b=>b.getAttribute('aria-pressed'));
+     const read=()=>{
+      const rootFont=parseFloat(getComputedStyle(document.documentElement).fontSize);
+      return {rootFont,rows:[...document.querySelectorAll('.theme-choices')].map(el=>({
+       width:el.clientWidth,scroll:el.scrollWidth,buttons:[...el.children].map(b=>{
+        const r=b.getBoundingClientRect(),label=b.lastElementChild,style=getComputedStyle(label),dot=b.firstElementChild.getBoundingClientRect();
+        const range=document.createRange();range.selectNodeContents(label);
+        const labelRect=label.getBoundingClientRect();
+        const lineTops=[...range.getClientRects()].map(rect=>Math.round(rect.top));
+        return {name:label.textContent,left:r.left,right:r.right,width:b.clientWidth,scroll:b.scrollWidth,top:r.top,color:getComputedStyle(b.firstElementChild).backgroundColor,
+         font:parseFloat(style.fontSize),lineHeight:parseFloat(style.lineHeight),labelHeight:labelRect.height,labelWidth:label.clientWidth,labelScroll:label.scrollWidth,lines:new Set(lineTops).size,dotWidth:dot.width,dotHeight:dot.height};
+       })
+      }))};
+     };
+     try{
+      buttons.forEach(b=>b.setAttribute('aria-pressed','false'));const normal=read();
+      buttons.forEach(b=>b.setAttribute('aria-pressed','true'));const bold=read();
+      return {normal,bold};
+     }finally{buttons.forEach((b,i)=>b.setAttribute('aria-pressed',saved[i]));}
+    });
+    for(const [state,layout] of Object.entries(metrics)){
+     const expectedFont=Math.min(.72*layout.rootFont,Math.max(.648*layout.rootFont,.0324*viewportWidth));
+     assert.equal(layout.rows.length,3);
+     for(const row of layout.rows){
+      assert.equal(row.buttons.length,5);assert.ok(row.scroll<=row.width+1);
+      assert.equal(new Set(row.buttons.map(b=>b.color)).size,5);
+      for(const b of row.buttons){
+       const hint=state+' '+viewportWidth+'px '+b.name;
+       assert.ok(b.left>=0&&b.right<=viewportWidth+1&&b.scroll<=b.width+1&&Math.abs(b.top-row.buttons[0].top)<1,hint+' bounds');
+       assert.ok(Math.abs(b.font-expectedFont)<.06,hint+' font size '+b.font+' vs '+expectedFont);
+       assert.ok(b.lines===1&&b.labelHeight<=b.lineHeight+.5&&b.labelScroll<=b.labelWidth+1,hint+' wraps or overflows: '+JSON.stringify(b));
+       assert.equal(b.dotWidth,24);assert.equal(b.dotHeight,24);
+      }
+     }
+    }
+   };
+   await assertSwatchLayout(width);
+   if(width===320){
+    for(const narrow of [321,340,356]){
+     await page.setViewportSize({width:narrow,height:760});
+     await assertSwatchLayout(narrow);
+    }
+    await page.setViewportSize({width,height:760});
+    await assertSwatchLayout(width);
+   }
+   await selected(defaults);
+   for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
+   await selected(mixed);assert.deepEqual(await active(),defaults);assert.deepEqual(await stored(),defaults);assert.equal(await logo(),initialLogo);
+   await control('notify-cancel').click();await openSettings();await selected(defaults);
+   for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
+   await toggle.click();await control('notify-save-btn').click();
+   assert.deepEqual(await stored(),mixed);assert.deepEqual(await active(),mixed);assert.notEqual(await logo(),initialLogo);
+   const expectedLogo=await logo();
+   await page.reload({waitUntil:'domcontentloaded'});assert.deepEqual(await active(),mixed);assert.equal(await logo(),expectedLogo);
+   // 125通りで役割別の色と同系グラデーション、固定色を検証する。
+   const combos=await page.evaluate(()=>{
+    const root=document.documentElement;
+    const value=(node,token)=>getComputedStyle(node).getPropertyValue(token).trim();
+    const roles={main:'--primary-color',complete:'--complete-color',warning:'--warning-color'};
+    const expected=Object.fromEntries(Object.entries(ColorSettings.palettes).map(([role,palette])=>[role,Object.fromEntries(Object.keys(palette).map(id=>[id,value(document.getElementById('theme-'+role+'-'+id),roles[role])]))]));
+    const saved=TodoStore.colorConfig;
+    const fixed=['--danger-color','--attention-color','--system-warning-color','--skip-color','--card-bg','--completed-task-background'];
+    const fixedBefore=fixed.map(token=>value(root,token));
+    const fixture=document.createElement('div');fixture.hidden=true;
+    fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div>';
+    document.body.append(fixture);
+    const completedRows=[...fixture.children];
+    const textFixture=document.createElement('div');textFixture.hidden=true;
+    textFixture.innerHTML='<div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完了</button><button class="complete-btn">完全完了</button></div>';
+    document.body.append(textFixture);
+    const textNodes=[...textFixture.querySelectorAll('.badge-green, .complete-btn'),document.querySelector('#full-complete-modal h3'),document.querySelector('#all-full-complete-modal h3')];
+    const confirmButtons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm')];
+    const expectedComplete={
+      'light-blue':['rgb(48, 122, 187)','rgb(125, 195, 242)','rgb(24, 58, 85)'],
+      'light-pink':['rgb(178, 85, 137)','rgb(239, 191, 215)','rgb(85, 41, 62)'],
+      'light-purple':['rgb(129, 101, 173)','rgb(195, 173, 238)','rgb(65, 43, 105)'],
+      'lime':['rgb(97, 128, 47)','rgb(182, 217, 130)','rgb(52, 76, 25)'],
+      'light-yellow':['rgb(146, 112, 24)','rgb(241, 216, 136)','rgb(90, 66, 16)']
+    };
+    const logoByMain={};let valid=true,count=0;
+    for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
+     const config={main,complete,warning};ColorSettings.apply(config);
+     for(const [role,id] of Object.entries(config))valid&&=value(root,roles[role])===expected[role][id];
+     valid&&=fixed.every((token,i)=>value(root,token)===fixedBefore[i]);
+     valid&&=completedRows.every(row=>getComputedStyle(row).backgroundColor==='rgb(248, 249, 250)');
+     const [text,bg,fg]=expectedComplete[complete];
+     valid&&=textNodes.every(node=>getComputedStyle(node).color===text);
+     valid&&=confirmButtons.every(node=>getComputedStyle(node).backgroundColor===bg&&getComputedStyle(node).color===fg);
+     const gradient=getComputedStyle(document.querySelector('.logo')).backgroundImage;
+     if(!logoByMain[main])logoByMain[main]=gradient;
+     valid&&=logoByMain[main]===gradient;
+     count++;
+    }
+    fixture.remove();textFixture.remove();ColorSettings.apply(saved);
+    return {valid,count,logos:new Set(Object.values(logoByMain)).size};
+   });
+   assert.deepEqual(combos,{valid:true,count:125,logos:5});
+   await openSettings();await selected(mixed);await control('theme-reset').click();
+   await selected(defaults);assert.deepEqual(await active(),mixed);
+   await control('notify-save-btn').click();assert.deepEqual(await active(),defaults);
+   assert.deepEqual(await stored(),defaults);assert.equal(await logo(),initialLogo);
+   console.log('PASS theme settings '+width+'px: five swatches per role, 125 combinations, draft/cancel/save/reload/reset and fixed colors');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

@@ -5,34 +5,151 @@
     -webkit-tap-highlight-color: transparent;
 }
 
-/* 色彩管理：既定のライト配色を用途別に保持する。
-   テーマ色と固定の警告・危険色、基本配色は独立して上書きできる。 */
-:root {
-    /* メイン */
+/* 色彩管理：用途別の5プリセット。ルートと色見本で同じ定義を使用する。
+   既定値は従来のライト配色。色名・IDは ColorSettings と対応する。 */
+:root, [data-theme-main="blue"] {
     --primary-color: #1a73e8;
     --primary-background: #e8f0fe;
     --primary-emphasis-background: #d2e3fc;
     --primary-foreground: #ffffff;
+    --primary-text: var(--primary-color);
     --primary-logo-start: #0052D4;
     --primary-logo-middle: #4364F7;
     --primary-logo-end: #6FB1FC;
-    --primary-native-accent: auto; /* 未指定だった標準入力は従来のOS/ブラウザ色を維持 */
+    --primary-native-accent: auto; /* 従来のOS/ブラウザ色を維持 */
+}
 
-    /* コンプリート */
-    --complete-color: #70b6ee;
-    --complete-background: #f8f9fa;
+[data-theme-main="pink"] {
+    --primary-color: #BF527F;
+    --primary-background: #F7E7EE;
+    --primary-emphasis-background: #EECADC;
+    --primary-foreground: #ffffff;
+    --primary-text: #9D365F;
+    --primary-logo-start: #A63C70;
+    --primary-logo-middle: #BF527F;
+    --primary-logo-end: #DC91B2;
+    --primary-native-accent: var(--primary-color);
+}
+
+[data-theme-main="purple"] {
+    --primary-color: #8055BC;
+    --primary-background: #EEE7F9;
+    --primary-emphasis-background: #DCD0F1;
+    --primary-foreground: #ffffff;
+    --primary-text: #674199;
+    --primary-logo-start: #624099;
+    --primary-logo-middle: #8055BC;
+    --primary-logo-end: #B59ADD;
+    --primary-native-accent: var(--primary-color);
+}
+
+[data-theme-main="green"] {
+    --primary-color: #31865C;
+    --primary-background: #E3F3E9;
+    --primary-emphasis-background: #C9E7D5;
+    --primary-foreground: #ffffff;
+    --primary-text: #236A4B;
+    --primary-logo-start: #236A4B;
+    --primary-logo-middle: #31865C;
+    --primary-logo-end: #77BC9C;
+    --primary-native-accent: var(--primary-color);
+}
+
+[data-theme-main="yellow"] {
+    --primary-color: #D2A51B;
+    --primary-background: #FFF5D6;
+    --primary-emphasis-background: #F5E4A6;
+    --primary-foreground: #3B2B0A;
+    --primary-text: #795B09;
+    --primary-logo-start: #A17A0D;
+    --primary-logo-middle: #D2A51B;
+    --primary-logo-end: #E3BE4F;
+    --primary-native-accent: var(--primary-color);
+}
+
+:root, [data-theme-complete="light-blue"] {
+    --complete-color: #7DC3F2;
     --complete-interaction-color: #7ac5f7;
-    /* 色付きの完了ボタンの影はベースRGBの45%（黒55%）にする。 */
-    --complete-interaction-shadow-color: color-mix(in srgb, var(--complete-interaction-color) 45%, black);
-    --complete-foreground: #ffffff;
-    --complete-badge-text: #2a81d4;
+    --complete-foreground: #183A55;
+    --complete-text: #307ABB;
     --complete-badge-background: #eef6ff;
     --complete-shadow-rgb: 111, 188, 240;
     --complete-effect-rgb: 190, 225, 255;
+}
 
-    /* ワーニング：時間超過専用（削除・入力エラーとは独立） */
+[data-theme-complete="light-pink"] {
+    --complete-color: #EFBFD7;
+    --complete-interaction-color: #E48AB7;
+    --complete-foreground: #55293E;
+    --complete-text: #B25589;
+    --complete-badge-background: #FCEDF5;
+    --complete-shadow-rgb: 228, 138, 183;
+    --complete-effect-rgb: 239, 191, 215;
+}
+
+[data-theme-complete="light-purple"] {
+    --complete-color: #C3ADEE;
+    --complete-interaction-color: #AC9AD8;
+    --complete-foreground: #412B69;
+    --complete-text: #8165AD;
+    --complete-badge-background: #F5F0FC;
+    --complete-shadow-rgb: 172, 154, 216;
+    --complete-effect-rgb: 195, 173, 238;
+}
+
+[data-theme-complete="lime"] {
+    --complete-color: #B6D982;
+    --complete-interaction-color: #A7D26C;
+    --complete-foreground: #344C19;
+    --complete-text: #61802F;
+    --complete-badge-background: #F3F9E8;
+    --complete-shadow-rgb: 167, 210, 108;
+    --complete-effect-rgb: 182, 217, 130;
+}
+
+[data-theme-complete="light-yellow"] {
+    --complete-color: #F1D888;
+    --complete-interaction-color: #ECC96B;
+    --complete-foreground: #5A4210;
+    --complete-text: #927018;
+    --complete-badge-background: #FFFAE9;
+    --complete-shadow-rgb: 236, 201, 107;
+    --complete-effect-rgb: 241, 216, 136;
+}
+
+:root, [data-theme-warning="red"] {
     --warning-color: #d93025;
     --warning-background: #fce8e6;
+    --warning-text: var(--warning-color);
+}
+
+[data-theme-warning="gray"] {
+    --warning-color: #77838F;
+    --warning-background: #E8EAEC;
+    --warning-text: #4E5B67;
+}
+
+[data-theme-warning="yellow"] {
+    --warning-color: #D4A138;
+    --warning-background: #FCF0D3;
+    --warning-text: #805C13;
+}
+
+[data-theme-warning="beige"] {
+    --warning-color: #B89A75;
+    --warning-background: #F4EBE0;
+    --warning-text: #745838;
+}
+
+[data-theme-warning="purple"] {
+    --warning-color: #8864B9;
+    --warning-background: #EEE6F8;
+    --warning-text: #63438F;
+}
+
+:root {
+    /* 色付きの完了ボタンの影はベースRGBの45%（黒55%）にする。 */
+    --complete-interaction-shadow-color: color-mix(in srgb, var(--complete-interaction-color) 45%, black);
 
     /* デンジャー：破壊的な操作・入力エラー */
     --danger-color: #d93025;
@@ -55,6 +172,7 @@
 
     /* ニュートラル：背景・文字・境界線・非活性・影・スキップ */
     --bg-color: #f8f9fa;
+    --completed-task-background: #f8f9fa; /* 完了済みの背景はテーマ色と独立 */
     --card-bg: #ffffff;
     --control-bg: #ffffff;
     --surface-muted: #f1f3f4;
@@ -124,7 +242,7 @@ header {
     font-size: 1.8rem;
     letter-spacing: 1px;
     font-weight: bold;
-    color: var(--primary-color);
+    color: var(--primary-text);
     white-space: nowrap; /* ロゴの途中の改行を完全防止 */
     flex-shrink: 0; /* 横幅が押し潰されるのを防止 */
 }
@@ -297,7 +415,7 @@ h2 {
 }
 
 .header-choice-menu button[aria-checked="true"] {
-    color: var(--primary-color);
+    color: var(--primary-text);
     font-weight: bold;
 }
 
