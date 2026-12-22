@@ -350,13 +350,16 @@
 
 /* ダークのメイン/コンプリートの操作ボタンと区切り線は元の色に
    カード背景 #212428 をsRGBで25%混ぜる。左線・色見本・
-   チェックボタンの操作色/前景色・エフェクト色は従来のまま。 */
+   チェックボタンの操作色/前景色は従来のまま。
+   エフェクト色だけはライトのRGBに黒を20%混ぜた後、
+   HSLの彩度を20ポイント上げた色を使う。 */
 
 :root[data-color-mode="dark"][data-theme-complete="light-blue"],
 :root[data-color-mode="dark"] [data-theme-complete="light-blue"] {
     --complete-action-background: #669BC0;
     --complete-text: #9AD1FF;
     --complete-badge-background: #234257;
+    --complete-effect-rgb: 137, 181, 219;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="light-pink"],
@@ -364,6 +367,7 @@
     --complete-action-background: #BC98AB;
     --complete-text: #F2B2D3;
     --complete-badge-background: #462C3B;
+    --complete-effect-rgb: 208, 136, 172;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="light-purple"],
@@ -371,6 +375,7 @@
     --complete-action-background: #9B8BBD;
     --complete-text: #D8C2FA;
     --complete-badge-background: #3C304E;
+    --complete-effect-rgb: 150, 120, 209;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="lime"],
@@ -378,6 +383,7 @@
     --complete-action-background: #91AC6C;
     --complete-text: #C4E69A;
     --complete-badge-background: #344328;
+    --complete-effect-rgb: 150, 197, 81;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="light-yellow"],
@@ -385,6 +391,7 @@
     --complete-action-background: #BDAB70;
     --complete-text: #F6DEA0;
     --complete-badge-background: #483D24;
+    --complete-effect-rgb: 214, 184, 88;
 }
 
 :root[data-color-mode="dark"][data-theme-warning="red"],

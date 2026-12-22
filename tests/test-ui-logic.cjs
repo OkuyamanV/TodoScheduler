@@ -96,6 +96,20 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
   green:['#4BA77F','#70B994','#9CD4B6'],
   yellow:['#C9A23A','#D2B556','#E4CD83'],
  };
+ const expectedLightEffects={
+  'light-blue':'190, 225, 255',
+  'light-pink':'239, 191, 215',
+  'light-purple':'195, 173, 238',
+  'lime':'182, 217, 130',
+  'light-yellow':'241, 216, 136',
+ };
+ const expectedDarkEffects={
+  'light-blue':'137, 181, 219',
+  'light-pink':'208, 136, 172',
+  'light-purple':'150, 120, 209',
+  'lime':'150, 197, 81',
+  'light-yellow':'214, 184, 88',
+ };
  for(const [role,palette,prefix] of [['main',['blue','pink','purple','green','yellow'],'primary'],['complete',['light-blue','light-pink','light-purple','lime','light-yellow'],'complete']]){
   for(const id of palette){
    const selector='[data-theme-'+role+'="'+id+'"] {';
@@ -108,6 +122,10 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
    assert.equal(bg,mix(color,neutral['--card-bg']),id);
    assert.ok((lum(bg)+.05)/(lum(fg)+.05)>=4.5,id+' contrast');
    if(role==='main')assert.deepEqual(['start','middle','end'].map(key=>dark['--primary-logo-'+key]),expectedLogos[id],id+' logo');
+   else{
+    assert.equal(light['--complete-effect-rgb'],expectedLightEffects[id],id+' light effect');
+    assert.equal(dark['--complete-effect-rgb'],expectedDarkEffects[id],id+' dark effect');
+   }
   }
  }
  assert.match(base,/\.section-header\s*\{[^}]*border-bottom: 2px solid var\(--primary-action-background\)/);

@@ -1192,6 +1192,9 @@ const server=http.createServer((req,res)=>{
    const mode=()=>page.evaluate(()=>document.documentElement.getAttribute('data-color-mode'));
    const waitMode=expected=>page.waitForFunction(expected=>document.documentElement.getAttribute('data-color-mode')===expected,expected);
    const swatchColors=()=>page.locator('.theme-swatch-dot').evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).backgroundColor));
+   const playedEffectColor=()=>page.evaluate(()=>{
+    EffectManager.playPreview('confetti');const rgb=EffectManager.themeColorRGB;EffectManager.stopPreview();return rgb;
+   });
    const active=()=>page.evaluate(()=>Object.fromEntries(['main','complete','warning'].map(role=>[role,document.documentElement.getAttribute('data-theme-'+role)])));
    const logo=()=>page.locator('.logo').evaluate(el=>getComputedStyle(el).backgroundImage);
    const initialLogo=await logo();
@@ -1291,12 +1294,20 @@ const server=http.createServer((req,res)=>{
       'lime':['rgb(97, 128, 47)','rgb(182, 217, 130)','rgb(52, 76, 25)'],
       'light-yellow':['rgb(146, 112, 24)','rgb(241, 216, 136)','rgb(90, 66, 16)']
     };
+    const expectedEffects={
+     'light-blue':'190, 225, 255',
+     'light-pink':'239, 191, 215',
+     'light-purple':'195, 173, 238',
+     'lime':'182, 217, 130',
+     'light-yellow':'241, 216, 136',
+    };
     const logoByMain={};let valid=true,count=0;
     for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
      const config={main,complete,warning};ColorSettings.apply(config);
      for(const [role,id] of Object.entries(config))valid&&=value(root,roles[role])===expected[role][id];
      valid&&=fixed.every((token,i)=>value(root,token)===fixedBefore[i]);
      valid&&=completedRows.every(row=>getComputedStyle(row).backgroundColor==='rgb(248, 249, 250)');
+     valid&&=value(root,'--complete-effect-rgb')===expectedEffects[complete];
      const [text,bg,fg]=expectedComplete[complete];
      valid&&=textNodes.every(node=>getComputedStyle(node).color===text);
      valid&&=confirmButtons.every(node=>getComputedStyle(node).backgroundColor===bg&&getComputedStyle(node).color===fg);
@@ -1365,6 +1376,13 @@ const server=http.createServer((req,res)=>{
      green:['#4BA77F','#70B994','#9CD4B6'],
      yellow:['#C9A23A','#D2B556','#E4CD83'],
     };
+    const expectedEffects={
+     'light-blue':'137, 181, 219',
+     'light-pink':'208, 136, 172',
+     'light-purple':'150, 120, 209',
+     'lime':'150, 197, 81',
+     'light-yellow':'214, 184, 88',
+    };
     const logos={};let valid=true,count=0,minContrast=Infinity;
     for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
      const config={main,complete,warning,mode:'dark'};ColorSettings.apply(config);
@@ -1372,6 +1390,7 @@ const server=http.createServer((req,res)=>{
      valid&&=fixed.every((key,i)=>token(root,key)===before[i]);
      valid&&=[...fixture.querySelectorAll('.completed-item')].every(row=>style(row).backgroundColor==='rgb(41, 45, 49)');
      valid&&=textNodes.every(node=>style(node).color===rgb(token(root,'--complete-text')));
+     valid&&=token(root,'--complete-effect-rgb')===expectedEffects[complete];
      for(const prefix of ['primary','complete'])valid&&=token(root,'--'+prefix+'-action-background')===mix(token(root,'--'+prefix+'-color'),token(root,'--card-bg'));
      const mainAction=rgb(token(root,'--primary-action-background')),completeAction=rgb(token(root,'--complete-action-background'));
      valid&&=mainButtons.every(node=>style(node).backgroundColor===mainAction&&style(node).color===rgb(token(root,'--primary-action-foreground')));
@@ -1394,14 +1413,17 @@ const server=http.createServer((req,res)=>{
    await control('theme-mode-select').selectOption('system');assert.equal(await mode(),'dark');
    await control('notify-save-btn').click();await waitMode('light');
    assert.deepEqual(await stored(),savedConfig(mixed,'system'));assert.deepEqual(await active(),mixed);
+   assert.equal(await playedEffectColor(),'182, 217, 130');
    await openSettings();await control('theme-mode-select').selectOption('light');
    await control('theme-main-blue').click();
    await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
    assert.deepEqual(await swatchColors(),darkSwatches);
+   assert.equal(await playedEffectColor(),'150, 197, 81');
    assert.equal(await control('theme-mode-select').inputValue(),'light');
    assert.equal(await control('theme-main-blue').getAttribute('aria-pressed'),'true');
    assert.deepEqual(await active(),mixed);assert.deepEqual(await stored(),savedConfig(mixed,'system'));
    await page.emulateMedia({colorScheme:'light'});await waitMode('light');assert.deepEqual(await swatchColors(),lightSwatches);
+   assert.equal(await playedEffectColor(),'182, 217, 130');
    await control('notify-cancel').click();await openSettings();assert.equal(await control('theme-mode-select').inputValue(),'system');await selected(mixed);
    await control('notify-cancel').click();await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
    await page.reload({waitUntil:'domcontentloaded'});await waitMode('dark');assert.deepEqual(await stored(),savedConfig(mixed,'system'));
