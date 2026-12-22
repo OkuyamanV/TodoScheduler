@@ -1120,7 +1120,7 @@ const server=http.createServer((req,res)=>{
    const {before,main,complete,warning,neutral,petal,firework}=result;
    assert.match(before.logo,/rgb\(0, 82, 212\).*rgb\(67, 100, 247\).*rgb\(111, 177, 252\)/);
    assert.equal(before.button,'rgb(26, 115, 232)');assert.equal(before.normal,'rgb(232, 240, 254)');
-   assert.equal(before.done,'rgb(111, 188, 240)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
+   assert.equal(before.done,'rgb(147, 205, 244)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
    assert.equal(before.late,'rgb(217, 48, 37)');assert.equal(before.lateBg,'rgb(252, 232, 230)');
    assert.equal(before.nativeAccent,'auto');
    assert.equal(before.doneBadge,'rgb(48, 122, 187)');
@@ -1239,7 +1239,7 @@ const server=http.createServer((req,res)=>{
     const textNodes=[...textFixture.querySelectorAll('.badge-green, .complete-btn'),document.querySelector('#full-complete-modal h3'),document.querySelector('#all-full-complete-modal h3')];
     const confirmButtons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm')];
     const expectedComplete={
-      'light-blue':['rgb(48, 122, 187)','rgb(111, 188, 240)','rgb(24, 58, 85)'],
+      'light-blue':['rgb(48, 122, 187)','rgb(147, 205, 244)','rgb(24, 58, 85)'],
       'light-pink':['rgb(178, 85, 137)','rgb(239, 191, 215)','rgb(85, 41, 62)'],
       'light-purple':['rgb(129, 101, 173)','rgb(195, 173, 238)','rgb(65, 43, 105)'],
       'lime':['rgb(97, 128, 47)','rgb(182, 217, 130)','rgb(52, 76, 25)'],

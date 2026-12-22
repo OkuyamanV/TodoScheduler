@@ -53,7 +53,7 @@ test('complete text palette: badges, headings and action menus share text; fille
  const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
  const base=read('css/base.css'),css=read('css/components.css'),index=read('index.html'),renderer=read('script/renderer.js');
  const expected={
-  'light-blue':['#307ABB','#6FBCF0','#183A55','#7AC5F7'],
+  'light-blue':['#307ABB','#93CDF4','#183A55','#7AC5F7'],
   'light-pink':['#B25589','#EFBFD7','#55293E','#E48AB7'],
   'light-purple':['#8165AD','#C3ADEE','#412B69','#AC9AD8'],
   'lime':['#61802F','#B6D982','#344C19','#A7D26C'],
