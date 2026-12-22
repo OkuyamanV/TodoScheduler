@@ -1296,10 +1296,10 @@ const server=http.createServer((req,res)=>{
     };
     const expectedEffects={
      'light-blue':'190, 225, 255',
-     'light-pink':'239, 191, 215',
-     'light-purple':'195, 173, 238',
-     'lime':'182, 217, 130',
-     'light-yellow':'241, 216, 136',
+     'light-pink':'244, 210, 227',
+     'light-purple':'213, 198, 243',
+     'lime':'204, 228, 168',
+     'light-yellow':'245, 228, 172',
     };
     const logoByMain={};let valid=true,count=0;
     for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
@@ -1413,7 +1413,7 @@ const server=http.createServer((req,res)=>{
    await control('theme-mode-select').selectOption('system');assert.equal(await mode(),'dark');
    await control('notify-save-btn').click();await waitMode('light');
    assert.deepEqual(await stored(),savedConfig(mixed,'system'));assert.deepEqual(await active(),mixed);
-   assert.equal(await playedEffectColor(),'182, 217, 130');
+   assert.equal(await playedEffectColor(),'204, 228, 168');
    await openSettings();await control('theme-mode-select').selectOption('light');
    await control('theme-main-blue').click();
    await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
@@ -1423,7 +1423,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await control('theme-main-blue').getAttribute('aria-pressed'),'true');
    assert.deepEqual(await active(),mixed);assert.deepEqual(await stored(),savedConfig(mixed,'system'));
    await page.emulateMedia({colorScheme:'light'});await waitMode('light');assert.deepEqual(await swatchColors(),lightSwatches);
-   assert.equal(await playedEffectColor(),'182, 217, 130');
+   assert.equal(await playedEffectColor(),'204, 228, 168');
    await control('notify-cancel').click();await openSettings();assert.equal(await control('theme-mode-select').inputValue(),'system');await selected(mixed);
    await control('notify-cancel').click();await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
    await page.reload({waitUntil:'domcontentloaded'});await waitMode('dark');assert.deepEqual(await stored(),savedConfig(mixed,'system'));

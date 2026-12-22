@@ -67,6 +67,8 @@
     --primary-native-accent: var(--primary-color);
 }
 
+/* ライトのエフェクト色は水色の既存値を維持し、他4色はボタン背景色に
+   白をsRGBで30%混ぜ、ボタンの上でも粒子の輪郭を判別しやすくする。 */
 :root, [data-theme-complete="light-blue"] {
     --complete-color: #7DC3F2;
     --complete-interaction-color: #7ac5f7;
@@ -84,7 +86,7 @@
     --complete-text: #B25589;
     --complete-badge-background: #FCEDF5;
     --complete-shadow-rgb: 228, 138, 183;
-    --complete-effect-rgb: 239, 191, 215;
+    --complete-effect-rgb: 244, 210, 227;
 }
 
 [data-theme-complete="light-purple"] {
@@ -94,7 +96,7 @@
     --complete-text: #8165AD;
     --complete-badge-background: #F5F0FC;
     --complete-shadow-rgb: 172, 154, 216;
-    --complete-effect-rgb: 195, 173, 238;
+    --complete-effect-rgb: 213, 198, 243;
 }
 
 [data-theme-complete="lime"] {
@@ -104,7 +106,7 @@
     --complete-text: #61802F;
     --complete-badge-background: #F3F9E8;
     --complete-shadow-rgb: 167, 210, 108;
-    --complete-effect-rgb: 182, 217, 130;
+    --complete-effect-rgb: 204, 228, 168;
 }
 
 [data-theme-complete="light-yellow"] {
@@ -114,7 +116,7 @@
     --complete-text: #927018;
     --complete-badge-background: #FFFAE9;
     --complete-shadow-rgb: 236, 201, 107;
-    --complete-effect-rgb: 241, 216, 136;
+    --complete-effect-rgb: 245, 228, 172;
 }
 
 :root, [data-theme-warning="red"] {
@@ -351,8 +353,8 @@
 /* ダークのメイン/コンプリートの操作ボタンと区切り線は元の色に
    カード背景 #212428 をsRGBで25%混ぜる。左線・色見本・
    チェックボタンの操作色/前景色は従来のまま。
-   エフェクト色だけはライトのRGBに黒を20%混ぜた後、
-   HSLの彩度を20ポイント上げた色を使う。 */
+   エフェクト色は初期のエフェクトRGBに黒を20%混ぜた後、
+   HSLの彩度を20ポイント上げたダーク専用色を維持する。 */
 
 :root[data-color-mode="dark"][data-theme-complete="light-blue"],
 :root[data-color-mode="dark"] [data-theme-complete="light-blue"] {

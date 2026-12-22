@@ -98,10 +98,10 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
  };
  const expectedLightEffects={
   'light-blue':'190, 225, 255',
-  'light-pink':'239, 191, 215',
-  'light-purple':'195, 173, 238',
-  'lime':'182, 217, 130',
-  'light-yellow':'241, 216, 136',
+  'light-pink':'244, 210, 227',
+  'light-purple':'213, 198, 243',
+  'lime':'204, 228, 168',
+  'light-yellow':'245, 228, 172',
  };
  const expectedDarkEffects={
   'light-blue':'137, 181, 219',
