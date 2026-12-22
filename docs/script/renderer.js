@@ -49,7 +49,7 @@ const TodoRenderer = {
         const sectionHeader = document.querySelector('#section-current .section-header');
         if (sectionHeader) {
             if (viewMode === 'completed') {
-                sectionHeader.style.borderBottomColor = 'var(--complete-color)';
+                sectionHeader.style.borderBottomColor = 'var(--complete-action-background)';
             } else {
                 sectionHeader.style.borderBottomColor = '';
             }
@@ -139,7 +139,7 @@ const TodoRenderer = {
 
             // 完了済みのタスクが1つ以上ある場合にボタンを表示する
             if (sorted.length >= 1) {
-                const allCompleteBtnHtml = `<button class="add-btn" style="background: var(--complete-color); color: var(--complete-foreground); border: none; margin-top: 15px; font-weight: bold; border-radius: 6px; box-shadow: 0 2px 4px rgba(var(--complete-shadow-rgb), 0.4);" onclick="App.confirmAllFullComplete()">✓ 全てのタスクを完全完了</button>`;
+                const allCompleteBtnHtml = `<button class="add-btn" style="background: var(--complete-action-background); color: var(--complete-action-foreground); border: none; margin-top: 15px; font-weight: bold; border-radius: 6px; box-shadow: 0 2px 4px rgba(var(--complete-shadow-rgb), 0.4);" onclick="App.confirmAllFullComplete()">✓ 全てのタスクを完全完了</button>`;
                 listEl.innerHTML += allCompleteBtnHtml;
             }
 

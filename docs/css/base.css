@@ -148,6 +148,13 @@
 }
 
 :root {
+    /* 面積の大きい操作ボタン・区切り線は、状態を示す左線や色見本と分離する。
+       ライトでは従来の色をそのまま使用する。 */
+    --primary-action-background: var(--primary-color);
+    --primary-action-foreground: var(--primary-foreground);
+    --complete-action-background: var(--complete-color);
+    --complete-action-foreground: var(--complete-foreground);
+
     /* 色付きの完了ボタンの影はベースRGBの45%（黒55%）にする。 */
     --complete-interaction-shadow-color: color-mix(in srgb, var(--complete-interaction-color) 45%, black);
 
@@ -214,6 +221,10 @@
 :root[data-color-mode="dark"] {
     color-scheme: dark;
 
+    /* 25%暗色のボタンには濃い前景色を使用する。 */
+    --primary-action-foreground: #10151A;
+    --complete-action-foreground: #10151A;
+
     /* 固定の意味色はテーマ色と独立したまま、暗い背景向けに調整する。 */
     --danger-color: #F28B82;
     --danger-foreground: #3C1816;
@@ -268,97 +279,110 @@
 :root[data-color-mode="dark"][data-theme-main="blue"],
 :root[data-color-mode="dark"] [data-theme-main="blue"] {
     --primary-color: #6CA9F9;
+    --primary-action-background: #5988C5;
     --primary-background: #223B56;
     --primary-emphasis-background: #2D4A68;
     --primary-foreground: #172D46;
     --primary-text: #9AD1FF;
-    --primary-logo-start: #79B4FF;
-    --primary-logo-middle: #96C6FF;
-    --primary-logo-end: #B5D9FF;
+    --primary-logo-start: #3F83DD;
+    --primary-logo-middle: #5B9DEB;
+    --primary-logo-end: #7EB5F6;
     --primary-native-accent: var(--primary-color);
 }
 
 :root[data-color-mode="dark"][data-theme-main="pink"],
 :root[data-color-mode="dark"] [data-theme-main="pink"] {
     --primary-color: #E27AA5;
+    --primary-action-background: #B26586;
+    --primary-action-foreground: #0B0E12;
     --primary-background: #422A37;
     --primary-emphasis-background: #553344;
     --primary-foreground: #3D1D2E;
     --primary-text: #F3ACCB;
-    --primary-logo-start: #E991B7;
-    --primary-logo-middle: #F0A9C7;
-    --primary-logo-end: #F8C9DE;
+    --primary-logo-start: #BD7998;
+    --primary-logo-middle: #C28CA4;
+    --primary-logo-end: #C9A5B6;
     --primary-native-accent: var(--primary-color);
 }
 
 :root[data-color-mode="dark"][data-theme-main="purple"],
 :root[data-color-mode="dark"] [data-theme-main="purple"] {
     --primary-color: #AF8CDF;
+    --primary-action-background: #8C72B1;
+    --primary-action-foreground: #0B0E12;
     --primary-background: #392E4B;
     --primary-emphasis-background: #49385E;
     --primary-foreground: #2B1D43;
     --primary-text: #D6C0F5;
-    --primary-logo-start: #BB9AE9;
-    --primary-logo-middle: #D0B5F5;
-    --primary-logo-end: #E4D2FF;
+    --primary-logo-start: #9980BF;
+    --primary-logo-middle: #AA95C8;
+    --primary-logo-end: #B9ACD0;
     --primary-native-accent: var(--primary-color);
 }
 
 :root[data-color-mode="dark"][data-theme-main="green"],
 :root[data-color-mode="dark"] [data-theme-main="green"] {
     --primary-color: #70B994;
+    --primary-action-background: #5C9479;
     --primary-background: #243D33;
     --primary-emphasis-background: #305043;
     --primary-foreground: #173B2B;
     --primary-text: #A1DBC0;
-    --primary-logo-start: #83CBA6;
-    --primary-logo-middle: #A1DDBE;
-    --primary-logo-end: #C4EBD7;
+    --primary-logo-start: #6DA68A;
+    --primary-logo-middle: #85B49D;
+    --primary-logo-end: #A0BFB1;
     --primary-native-accent: var(--primary-color);
 }
 
 :root[data-color-mode="dark"][data-theme-main="yellow"],
 :root[data-color-mode="dark"] [data-theme-main="yellow"] {
     --primary-color: #E4C359;
+    --primary-action-background: #B39B4D;
     --primary-background: #453B22;
     --primary-emphasis-background: #574926;
     --primary-foreground: #3B2B0A;
     --primary-text: #F4DB91;
-    --primary-logo-start: #E9C969;
-    --primary-logo-middle: #F3DB94;
-    --primary-logo-end: #FFEBB2;
+    --primary-logo-start: #BDA55B;
+    --primary-logo-middle: #C5B37C;
+    --primary-logo-end: #CEBF94;
     --primary-native-accent: var(--primary-color);
 }
 
-/* 淡い完了ボタン・濃い前景色・操作色・エフェクト色は共通。
-   単独の文字とバッジ背景のみ暗い面向けに調整する。 */
+/* ダークのメイン/コンプリートの操作ボタンと区切り線は元の色に
+   カード背景 #212428 をsRGBで25%混ぜる。左線・色見本・
+   チェックボタンの操作色/前景色・エフェクト色は従来のまま。 */
 
 :root[data-color-mode="dark"][data-theme-complete="light-blue"],
 :root[data-color-mode="dark"] [data-theme-complete="light-blue"] {
+    --complete-action-background: #669BC0;
     --complete-text: #9AD1FF;
     --complete-badge-background: #234257;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="light-pink"],
 :root[data-color-mode="dark"] [data-theme-complete="light-pink"] {
+    --complete-action-background: #BC98AB;
     --complete-text: #F2B2D3;
     --complete-badge-background: #462C3B;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="light-purple"],
 :root[data-color-mode="dark"] [data-theme-complete="light-purple"] {
+    --complete-action-background: #9B8BBD;
     --complete-text: #D8C2FA;
     --complete-badge-background: #3C304E;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="lime"],
 :root[data-color-mode="dark"] [data-theme-complete="lime"] {
+    --complete-action-background: #91AC6C;
     --complete-text: #C4E69A;
     --complete-badge-background: #344328;
 }
 
 :root[data-color-mode="dark"][data-theme-complete="light-yellow"],
 :root[data-color-mode="dark"] [data-theme-complete="light-yellow"] {
+    --complete-action-background: #BDAB70;
     --complete-text: #F6DEA0;
     --complete-badge-background: #483D24;
 }
@@ -492,7 +516,7 @@ main {
 }
 
 h2 {
-    border-bottom: 2px solid var(--primary-color);
+    border-bottom: 2px solid var(--primary-action-background);
     padding-bottom: 10px;
     margin-top: 0;
 }
@@ -501,7 +525,7 @@ h2 {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    border-bottom: 2px solid var(--primary-color);
+    border-bottom: 2px solid var(--primary-action-background);
     padding-bottom: 10px;
     margin-bottom: 15px;
     gap: 10px;

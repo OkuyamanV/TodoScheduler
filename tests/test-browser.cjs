@@ -1345,7 +1345,16 @@ const server=http.createServer((req,res)=>{
     fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完全完了</button></div>';
     document.body.append(fixture);
     const textNodes=[...fixture.querySelectorAll('.badge-green,.complete-btn'),document.querySelector('#full-complete-modal h3'),document.querySelector('#all-full-complete-modal h3')];
-    const buttons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm')];
+    // 実際の完了リストの一括ボタンと見出しも、描画を保存状態と分離して検証する。
+    const currentList=document.getElementById('current-list'),oldNodes=[...currentList.childNodes];
+    const completedHeader=document.querySelector('#section-current .section-header');
+    const oldBorder=completedHeader.style.borderBottomColor;
+    const currentTitle=document.getElementById('current-section-title'),oldTitle=currentTitle.textContent;
+    TodoRenderer.renderCurrent([TaskFactory.create({id:'palette-test',name:'配色検証',scheduledDate:TaskDate.toKey(),start:'09:00',end:'10:00',isCompleted:true,completedTime:'10:00'})],'start','completed');
+    const buttons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm'),currentList.querySelector('.add-btn')];
+    const mainButtons=[document.getElementById('notify-setup'),document.getElementById('notify-save-btn')];
+    const mainHeader=document.querySelector('#section-future .section-header');
+    const mix=(hex,card)=>'#'+hex.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*.75+parseInt(card.slice(i*2+1,i*2+3),16)*.25).toString(16).padStart(2,'0')).join('');
     const rgb=hex=>'rgb('+hex.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
     const luminance=hex=>hex.slice(1).match(/../g).map(n=>parseInt(n,16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((s,c,i)=>s+c*[.2126,.7152,.0722][i],0);
     const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
@@ -1356,15 +1365,21 @@ const server=http.createServer((req,res)=>{
      valid&&=fixed.every((key,i)=>token(root,key)===before[i]);
      valid&&=[...fixture.querySelectorAll('.completed-item')].every(row=>style(row).backgroundColor==='rgb(41, 45, 49)');
      valid&&=textNodes.every(node=>style(node).color===rgb(token(root,'--complete-text')));
-     valid&&=buttons.every(node=>style(node).backgroundColor===rgb(token(root,'--complete-color'))&&style(node).color===rgb(token(root,'--complete-foreground')));
+     for(const prefix of ['primary','complete'])valid&&=token(root,'--'+prefix+'-action-background')===mix(token(root,'--'+prefix+'-color'),token(root,'--card-bg'));
+     const mainAction=rgb(token(root,'--primary-action-background')),completeAction=rgb(token(root,'--complete-action-background'));
+     valid&&=mainButtons.every(node=>style(node).backgroundColor===mainAction&&style(node).color===rgb(token(root,'--primary-action-foreground')));
+     valid&&=buttons.every(node=>style(node).backgroundColor===completeAction&&style(node).color===rgb(token(root,'--complete-action-foreground')));
+     valid&&=style(mainHeader).borderBottomColor===mainAction&&style(completedHeader).borderBottomColor===completeAction;
+     valid&&=style(currentList.querySelector('.completed-item')).borderLeftColor===rgb(token(root,'--complete-color'));
      const gradient=style(document.querySelector('.logo')).backgroundImage;
+     if(main==='blue')valid&&=gradient.includes('rgb(63, 131, 221)')&&gradient.includes('rgb(91, 157, 235)')&&gradient.includes('rgb(126, 181, 246)');
      if(!logos[main])logos[main]=gradient;valid&&=logos[main]===gradient;
-     for(const [fg,bg] of [['--primary-foreground','--primary-color'],['--primary-text','--primary-background'],['--complete-text','--card-bg'],['--complete-text','--complete-badge-background'],['--complete-foreground','--complete-color'],['--complete-foreground','--complete-interaction-color'],['--warning-text','--warning-background'],['--danger-foreground','--danger-color'],['--danger-color','--card-bg'],['--text-primary','--control-bg'],['--text-secondary','--completed-task-background'],['--system-warning-message','--system-warning-background']]){
+     for(const [fg,bg] of [['--primary-foreground','--primary-color'],['--primary-action-foreground','--primary-action-background'],['--complete-action-foreground','--complete-action-background'],['--primary-text','--primary-background'],['--complete-text','--card-bg'],['--complete-text','--complete-badge-background'],['--complete-foreground','--complete-color'],['--complete-foreground','--complete-interaction-color'],['--warning-text','--warning-background'],['--danger-foreground','--danger-color'],['--danger-color','--card-bg'],['--text-primary','--control-bg'],['--text-secondary','--completed-task-background'],['--system-warning-message','--system-warning-background']]){
       minContrast=Math.min(minContrast,contrast(token(root,fg),token(root,bg)));
      }
      count++;
     }
-    fixture.remove();ColorSettings.apply(TodoStore.colorConfig);
+    fixture.remove();currentList.replaceChildren(...oldNodes);completedHeader.style.borderBottomColor=oldBorder;currentTitle.textContent=oldTitle;ColorSettings.apply(TodoStore.colorConfig);
     return {valid,count,logos:new Set(Object.values(logos)).size,minContrast};
    });
    assert.equal(darkCombos.valid,true);assert.equal(darkCombos.count,125);assert.equal(darkCombos.logos,5);

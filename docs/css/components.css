@@ -364,8 +364,8 @@
 }
 
 .primary-btn {
-    background: var(--primary-color);
-    color: var(--primary-foreground);
+    background: var(--primary-action-background);
+    color: var(--primary-action-foreground);
     border: none;
     padding: 10px 20px;
     border-radius: 4px;
@@ -381,8 +381,8 @@
 }
 
 #notify-setup {
-    background: var(--primary-color);
-    color: var(--primary-foreground);
+    background: var(--primary-action-background);
+    color: var(--primary-action-foreground);
     border: none;
     padding: 10px 20px;
     border-radius: 4px;

@@ -70,12 +70,49 @@ test('complete text palette: badges, headings and action menus share text; fille
  assert.match(css,/\.todo-badge\.badge-green\s*\{[^}]*color: var\(--complete-text\)/);
  assert.match(css,/\.dropdown button\.complete-btn\s*\{[^}]*color: var\(--complete-text\);[^}]*font-weight: bold/);
  assert.equal([...index.matchAll(/<h3 style="color: var\(--complete-text\); font-weight: bold;">(?:全て)?完全完了しますか？/g)].length,2);
- assert.equal([...index.matchAll(/id="(?:all-)?full-complete-confirm"[^>]*background: var\(--complete-color\); color: var\(--complete-foreground\)/g)].length,2);
- assert.match(renderer,/class="add-btn" style="background: var\(--complete-color\); color: var\(--complete-foreground\)/);
+ assert.equal([...index.matchAll(/id="(?:all-)?full-complete-confirm"[^>]*background: var\(--complete-action-background\); color: var\(--complete-action-foreground\)/g)].length,2);
+ assert.match(renderer,/class="add-btn" style="background: var\(--complete-action-background\); color: var\(--complete-action-foreground\)/);
  assert.equal([...renderer.matchAll(/class="complete-btn" onclick="App\.(?:confirmFullComplete|completeTodo)\(/g)].length,2);
  assert.match(css,/\.todo-badge\.badge-red\s*\{[^}]*color: var\(--warning-text\)/);
  assert.match(css,/\.check-btn:hover\s*\{[^}]*color: var\(--complete-foreground\)/);
  assert.match(css,/\.check-btn:active\s*\{[^}]*color: var\(--complete-foreground\)/);
+});
+test('dark filled actions and section lines: 25% muted accent, independent of left lines, swatches and interaction colors',()=>{
+ const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
+ const base=read('css/base.css'),css=read('css/components.css'),renderer=read('script/renderer.js');
+ const root=base.match(/:root\s*\{([^}]+)\}/)[1];
+ for(const role of ['primary','complete']){
+  assert.match(root,new RegExp('--'+role+'-action-background: var\\(--'+role+'-color\\);'));
+  assert.match(root,new RegExp('--'+role+'-action-foreground: var\\(--'+role+'-foreground\\);'));
+ }
+ const variables=rule=>Object.fromEntries([...rule.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m=>[m[1],m[2].toUpperCase()]));
+ const neutral=variables(base.match(/:root\[data-color-mode="dark"\]\s*\{([^}]+)\}/)[1]);
+ const mix=(hex,card)=>'#'+hex.slice(1).match(/../g).map((c,i)=>Math.round(parseInt(c,16)*.75+parseInt(card.slice(1+2*i,3+2*i),16)*.25).toString(16).padStart(2,'0')).join('').toUpperCase();
+ const lum=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+ for(const [role,palette,prefix] of [['main',['blue','pink','purple','green','yellow'],'primary'],['complete',['light-blue','light-pink','light-purple','lime','light-yellow'],'complete']]){
+  for(const id of palette){
+   const selector='[data-theme-'+role+'="'+id+'"] {';
+   const light=variables(base.slice(base.indexOf(selector),base.indexOf('}',base.indexOf(selector))));
+   const darkStart=base.indexOf(':root[data-color-mode="dark"] '+selector);
+   const dark=variables(base.slice(darkStart,base.indexOf('}',darkStart)));
+   const color=dark['--'+prefix+'-color']??light['--'+prefix+'-color'];
+   const bg=dark['--'+prefix+'-action-background'];
+   const fg=dark['--'+prefix+'-action-foreground']??neutral['--'+prefix+'-action-foreground'];
+   assert.equal(bg,mix(color,neutral['--card-bg']),id);
+   assert.ok((lum(bg)+.05)/(lum(fg)+.05)>=4.5,id+' contrast');
+   if(id==='blue')assert.deepEqual(['start','middle','end'].map(key=>dark['--primary-logo-'+key]),['#3F83DD','#5B9DEB','#7EB5F6']);
+  }
+ }
+ assert.match(base,/\.section-header\s*\{[^}]*border-bottom: 2px solid var\(--primary-action-background\)/);
+ for(const selector of ['.primary-btn {','#notify-setup {']){
+  const rule=css.slice(css.indexOf(selector),css.indexOf('}',css.indexOf(selector)));
+  assert.match(rule,/background: var\(--primary-action-background\);/);
+  assert.match(rule,/color: var\(--primary-action-foreground\);/);
+ }
+ assert.match(renderer,/sectionHeader\.style\.borderBottomColor = 'var\(--complete-action-background\)'/);
+ assert.match(css,/\.todo-item\s*\{[^}]*border-left: 5px solid var\(--primary-color\)/);
+ assert.match(read('css/modal.css'),/\.theme-swatch\[data-theme-main\] \{ --swatch-color: var\(--primary-color\)/);
+ assert.match(read('css/modal.css'),/\.theme-swatch\[data-theme-complete\] \{ --swatch-color: var\(--complete-color\)/);
 });
 test('theme swatch labels scale from 90% to the original size without changing swatch geometry',()=>{
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');
