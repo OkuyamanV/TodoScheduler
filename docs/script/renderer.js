@@ -129,7 +129,7 @@ const TodoRenderer = {
                                 <span class="menu-dots" onclick="App.toggleMenu('completed-${t.id}')">⋮</span>
                                 <div class="dropdown" id="menu-completed-${t.id}">
                                     <button onclick="App.revertToIncomplete('${t.id}')">未完了にする</button>
-                                    <button class="complete-btn" style="color: var(--complete-color); font-weight: bold;" onclick="App.confirmFullComplete('${t.id}')">完全完了</button>
+                                    <button class="complete-btn" onclick="App.confirmFullComplete('${t.id}')">完全完了</button>
                                 </div>
                             </div>
                         </div>
@@ -180,7 +180,7 @@ const TodoRenderer = {
                                 <span class="menu-dots" onclick="App.toggleMenu('incomplete-${t.id}')">⋮</span>
                                 <div class="dropdown" id="menu-incomplete-${t.id}">
                                     <button onclick="App.editCurrentTodo('${t.id}')">編集</button>
-                                    <button class="complete-btn" style="color: var(--complete-color); font-weight: bold;" onclick="App.completeTodo('${t.id}')">完了</button>
+                                    <button class="complete-btn" onclick="App.completeTodo('${t.id}')">完了</button>
                                     <button class="delete-btn" onclick="App.deleteCurrentTodo('${t.id}')">削除</button>
                                 </div>
                             </div>

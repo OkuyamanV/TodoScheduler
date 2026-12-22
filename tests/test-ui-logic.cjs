@@ -49,6 +49,31 @@ test('completed Todo backgrounds are neutral for both on-time and overdue comple
  assert.match(rule('.todo-item.completed-item.overdue-completed {'),/border-left-color: var\(--warning-color\)/);
  assert.match(rule('.todo-item.overdue {'),/background-color: var\(--warning-background\)/);
 });
+test('complete text palette: badges, headings and action menus share text; filled buttons keep their original colors',()=>{
+ const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
+ const base=read('css/base.css'),css=read('css/components.css'),index=read('index.html'),renderer=read('script/renderer.js');
+ const expected={
+  'light-blue':['#307ABB','#70B6EE','#FFFFFF','#7AC5F7'],
+  'light-pink':['#B25589','#EFBFD7','#55293E','#E48AB7'],
+  'light-purple':['#8165AD','#C3ADEE','#412B69','#AC9AD8'],
+  'lime':['#61802F','#B6D982','#344C19','#A7D26C'],
+  'light-yellow':['#927018','#F1D888','#5A4210','#ECC96B']
+ };
+ for(const [id,values] of Object.entries(expected)){
+  const sel='[data-theme-complete="'+id+'"] {';
+  const rule=base.slice(base.indexOf(sel),base.indexOf('}',base.indexOf(sel)));
+  const tokens=['--complete-text','--complete-color','--complete-foreground','--complete-interaction-color'];
+  for(const [i,key] of tokens.entries())assert.equal(rule.match(new RegExp(key+':\\s*([^;]+);'))?.[1].toUpperCase(),values[i],id+' '+key);
+ }
+ assert.doesNotMatch(base+'\n'+css,/--complete-badge-text/);
+ assert.match(css,/\.todo-badge\.badge-green\s*\{[^}]*color: var\(--complete-text\)/);
+ assert.match(css,/\.dropdown button\.complete-btn\s*\{[^}]*color: var\(--complete-text\);[^}]*font-weight: bold/);
+ assert.equal([...index.matchAll(/<h3 style="color: var\(--complete-text\); font-weight: bold;">(?:全て)?完全完了しますか？/g)].length,2);
+ assert.equal([...index.matchAll(/id="(?:all-)?full-complete-confirm"[^>]*background: var\(--complete-color\); color: var\(--complete-foreground\)/g)].length,2);
+ assert.match(renderer,/class="add-btn" style="background: var\(--complete-color\); color: var\(--complete-foreground\)/);
+ assert.equal([...renderer.matchAll(/class="complete-btn" onclick="App\.(?:confirmFullComplete|completeTodo)\(/g)].length,2);
+ assert.match(css,/\.todo-badge\.badge-red\s*\{[^}]*color: var\(--warning-text\)/);
+});
 test('complete button shadow: normal stays neutral, colored hover and press use 45% complete interaction RGB',()=>{
  const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
@@ -102,7 +127,7 @@ test('incomplete menus have edit, complete, delete in that order with semantic c
  assert.ok(menu);
  const buttons=Array.from(menu.matchAll(/<button[^>]*>([^<]*)<\/button>/g),m=>m[1]);
  assert.deepEqual(buttons,['編集','完了','削除']);
- assert.ok(menu.includes('class="complete-btn" style="color: var(--complete-color); font-weight: bold;" onclick="App.completeTodo(\''+id+'\')">完了'));
+ assert.ok(menu.includes('class="complete-btn" onclick="App.completeTodo(\''+id+'\')">完了'));
  }
  assert.equal((h.match(/class="check-btn"/g)||[]).length,2);
  assert.ok(!html('completed','start','[short]').includes('App.completeTodo('));

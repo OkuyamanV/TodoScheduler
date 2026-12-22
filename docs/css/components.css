@@ -177,7 +177,7 @@
 
     /* 時間内完了タスク用の新バッジ */
     .todo-badge.badge-green {
-        color: var(--complete-badge-text);
+        color: var(--complete-text);
         background: var(--complete-badge-background);
     }
 
@@ -327,6 +327,12 @@
         .dropdown button:hover {
             background-color: var(--surface-muted);
         }
+
+/* 完了・完全完了のメニュー文字色は他のコンプリート系テキストと共通。 */
+.dropdown button.complete-btn {
+    color: var(--complete-text);
+    font-weight: bold;
+}
 
 /* 破壊的な操作を他の操作から分離する。メニューの横幅は増やさない。 */
 .dropdown button.delete-btn {

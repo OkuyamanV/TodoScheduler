@@ -71,8 +71,7 @@
     --complete-color: #70b6ee;
     --complete-interaction-color: #7ac5f7;
     --complete-foreground: #ffffff;
-    --complete-text: var(--complete-color);
-    --complete-badge-text: #2a81d4;
+    --complete-text: #307ABB;
     --complete-badge-background: #eef6ff;
     --complete-shadow-rgb: 111, 188, 240;
     --complete-effect-rgb: 190, 225, 255;
@@ -82,8 +81,7 @@
     --complete-color: #EFBFD7;
     --complete-interaction-color: #E48AB7;
     --complete-foreground: #55293E;
-    --complete-text: #9C4575;
-    --complete-badge-text: #9C4575;
+    --complete-text: #B25589;
     --complete-badge-background: #FCEDF5;
     --complete-shadow-rgb: 228, 138, 183;
     --complete-effect-rgb: 239, 191, 215;
@@ -93,8 +91,7 @@
     --complete-color: #C3ADEE;
     --complete-interaction-color: #AC9AD8;
     --complete-foreground: #412B69;
-    --complete-text: #695098;
-    --complete-badge-text: #695098;
+    --complete-text: #8165AD;
     --complete-badge-background: #F5F0FC;
     --complete-shadow-rgb: 172, 154, 216;
     --complete-effect-rgb: 195, 173, 238;
@@ -104,8 +101,7 @@
     --complete-color: #B6D982;
     --complete-interaction-color: #A7D26C;
     --complete-foreground: #344C19;
-    --complete-text: #577B28;
-    --complete-badge-text: #577B28;
+    --complete-text: #61802F;
     --complete-badge-background: #F3F9E8;
     --complete-shadow-rgb: 167, 210, 108;
     --complete-effect-rgb: 182, 217, 130;
@@ -115,8 +111,7 @@
     --complete-color: #F1D888;
     --complete-interaction-color: #ECC96B;
     --complete-foreground: #5A4210;
-    --complete-text: #806012;
-    --complete-badge-text: #806012;
+    --complete-text: #927018;
     --complete-badge-background: #FFFAE9;
     --complete-shadow-rgb: 236, 201, 107;
     --complete-effect-rgb: 241, 216, 136;

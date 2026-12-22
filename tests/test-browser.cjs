@@ -1071,7 +1071,7 @@ const server=http.createServer((req,res)=>{
     const root=document.documentElement;
     const fixture=document.createElement('div');
     fixture.id='palette-fixture';fixture.style.display='none';
-    fixture.innerHTML='<div class="todo-item normal"></div><div class="todo-item overdue"></div><div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-red"></div><div class="todo-badge badge-green"></div><div class="future-todo-row schedule-skipped"></div><div class="future-todo-row source-missing"></div><button class="delete-btn"></button><button class="primary-btn data-danger-action"></button><div class="toast-item"></div><div class="toast-item toast-warning"></div>';
+    fixture.innerHTML='<div class="todo-item normal"></div><div class="todo-item overdue"></div><div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-red"></div><div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完了</button><button class="complete-btn">完全完了</button></div><div class="future-todo-row schedule-skipped"></div><div class="future-todo-row source-missing"></div><button class="delete-btn"></button><button class="primary-btn data-danger-action"></button><div class="toast-item"></div><div class="toast-item toast-warning"></div>';
     document.body.append(fixture);
     const read=(selector,prop)=>getComputedStyle(document.querySelector(selector))[prop];
     const f=(selector,prop)=>read('#palette-fixture '+selector,prop);
@@ -1084,6 +1084,9 @@ const server=http.createServer((req,res)=>{
       late:f('.overdue','borderLeftColor'),lateBg:f('.overdue','backgroundColor'),
       lateDone:f('.overdue-completed','borderLeftColor'),lateDoneBg:f('.overdue-completed','backgroundColor'),lateBadge:f('.badge-red','color'),
       doneBadge:f('.badge-green','color'),doneBadgeBg:f('.badge-green','backgroundColor'),
+      completeMenu:f('.dropdown .complete-btn','color'),fullCompleteMenu:f('.dropdown .complete-btn:last-child','color'),
+      confirmText:read('#full-complete-modal h3','color'),allConfirmText:read('#all-full-complete-modal h3','color'),
+      confirmForeground:read('#full-complete-confirm','color'),allConfirmForeground:read('#all-full-complete-confirm','color'),
       doneConfirm:read('#full-complete-confirm','backgroundColor'),
       danger:f('.delete-btn','color'),dangerAction:f('.data-danger-action','backgroundColor'),
       deleteConfirm:read('#delete-confirm','backgroundColor'),error:read('#todo-error-msg','color'),
@@ -1100,7 +1103,7 @@ const server=http.createServer((req,res)=>{
     apply({'--primary-color':'#ab13ac','--primary-background':'#eed8ee','--primary-emphasis-background':'#cda8cd',
       '--primary-logo-start':'#810481','--primary-logo-middle':'#ab13ac','--primary-logo-end':'#d7a1d7','--primary-native-accent':'#ab13ac'});
     const main=colors();
-    apply({'--complete-color':'#2da868','--complete-badge-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
+    apply({'--complete-color':'#2da868','--complete-text':'#137c51','--complete-badge-background':'#cceedd','--complete-effect-rgb':'45, 168, 104'});
     const complete=colors();
     EffectManager.playPreview('petal');
     const petal=EffectManager.particles.find(p=>p.preview&&p.type==='petal').el.querySelector('path').getAttribute('fill');
@@ -1120,6 +1123,12 @@ const server=http.createServer((req,res)=>{
    assert.equal(before.done,'rgb(112, 182, 238)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
    assert.equal(before.late,'rgb(217, 48, 37)');assert.equal(before.lateBg,'rgb(252, 232, 230)');
    assert.equal(before.nativeAccent,'auto');
+   assert.equal(before.doneBadge,'rgb(48, 122, 187)');
+   assert.equal(before.confirmForeground,'rgb(255, 255, 255)');
+   for(const stage of [before,main,complete,warning,neutral]){
+     for(const key of ['completeMenu','fullCompleteMenu','confirmText','allConfirmText'])assert.equal(stage[key],stage.doneBadge,key);
+     for(const key of ['confirmForeground','allConfirmForeground'])assert.equal(stage[key],before.confirmForeground,key);
+   }
    assert.equal(main.button,'rgb(171, 19, 172)');assert.equal(main.header,main.button);assert.equal(main.toast,main.button);
    assert.equal(main.explicitAccent,main.button);assert.equal(main.nativeAccent,main.button);
    assert.equal(main.normal,'rgb(238, 216, 238)');assert.match(main.logo,/rgb\(129, 4, 129\)/);
@@ -1222,18 +1231,33 @@ const server=http.createServer((req,res)=>{
     fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div>';
     document.body.append(fixture);
     const completedRows=[...fixture.children];
+    const textFixture=document.createElement('div');textFixture.hidden=true;
+    textFixture.innerHTML='<div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完了</button><button class="complete-btn">完全完了</button></div>';
+    document.body.append(textFixture);
+    const textNodes=[...textFixture.querySelectorAll('.badge-green, .complete-btn'),document.querySelector('#full-complete-modal h3'),document.querySelector('#all-full-complete-modal h3')];
+    const confirmButtons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm')];
+    const expectedComplete={
+      'light-blue':['rgb(48, 122, 187)','rgb(112, 182, 238)','rgb(255, 255, 255)'],
+      'light-pink':['rgb(178, 85, 137)','rgb(239, 191, 215)','rgb(85, 41, 62)'],
+      'light-purple':['rgb(129, 101, 173)','rgb(195, 173, 238)','rgb(65, 43, 105)'],
+      'lime':['rgb(97, 128, 47)','rgb(182, 217, 130)','rgb(52, 76, 25)'],
+      'light-yellow':['rgb(146, 112, 24)','rgb(241, 216, 136)','rgb(90, 66, 16)']
+    };
     const logoByMain={};let valid=true,count=0;
     for(const main of Object.keys(expected.main))for(const complete of Object.keys(expected.complete))for(const warning of Object.keys(expected.warning)){
      const config={main,complete,warning};ColorSettings.apply(config);
      for(const [role,id] of Object.entries(config))valid&&=value(root,roles[role])===expected[role][id];
      valid&&=fixed.every((token,i)=>value(root,token)===fixedBefore[i]);
      valid&&=completedRows.every(row=>getComputedStyle(row).backgroundColor==='rgb(248, 249, 250)');
+     const [text,bg,fg]=expectedComplete[complete];
+     valid&&=textNodes.every(node=>getComputedStyle(node).color===text);
+     valid&&=confirmButtons.every(node=>getComputedStyle(node).backgroundColor===bg&&getComputedStyle(node).color===fg);
      const gradient=getComputedStyle(document.querySelector('.logo')).backgroundImage;
      if(!logoByMain[main])logoByMain[main]=gradient;
      valid&&=logoByMain[main]===gradient;
      count++;
     }
-    fixture.remove();ColorSettings.apply(saved);
+    fixture.remove();textFixture.remove();ColorSettings.apply(saved);
     return {valid,count,logos:new Set(Object.values(logoByMain)).size};
    });
    assert.deepEqual(combos,{valid:true,count:125,logos:5});
