@@ -49,11 +49,11 @@ test('completed Todo backgrounds are neutral for both on-time and overdue comple
  assert.match(rule('.todo-item.completed-item.overdue-completed {'),/border-left-color: var\(--warning-color\)/);
  assert.match(rule('.todo-item.overdue {'),/background-color: var\(--warning-background\)/);
 });
-test('complete text palette: badges, headings and action menus share text; filled buttons keep their original colors',()=>{
+test('complete text palette: badges, headings and action menus share text; filled buttons use separate palette colors',()=>{
  const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
  const base=read('css/base.css'),css=read('css/components.css'),index=read('index.html'),renderer=read('script/renderer.js');
  const expected={
-  'light-blue':['#307ABB','#70B6EE','#FFFFFF','#7AC5F7'],
+  'light-blue':['#307ABB','#6FBCF0','#183A55','#7AC5F7'],
   'light-pink':['#B25589','#EFBFD7','#55293E','#E48AB7'],
   'light-purple':['#8165AD','#C3ADEE','#412B69','#AC9AD8'],
   'lime':['#61802F','#B6D982','#344C19','#A7D26C'],
@@ -73,6 +73,8 @@ test('complete text palette: badges, headings and action menus share text; fille
  assert.match(renderer,/class="add-btn" style="background: var\(--complete-color\); color: var\(--complete-foreground\)/);
  assert.equal([...renderer.matchAll(/class="complete-btn" onclick="App\.(?:confirmFullComplete|completeTodo)\(/g)].length,2);
  assert.match(css,/\.todo-badge\.badge-red\s*\{[^}]*color: var\(--warning-text\)/);
+ assert.match(css,/\.check-btn:hover\s*\{[^}]*color: var\(--complete-foreground\)/);
+ assert.match(css,/\.check-btn:active\s*\{[^}]*color: var\(--complete-foreground\)/);
 });
 test('complete button shadow: normal stays neutral, colored hover and press use 45% complete interaction RGB',()=>{
  const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');

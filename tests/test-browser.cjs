@@ -1120,11 +1120,11 @@ const server=http.createServer((req,res)=>{
    const {before,main,complete,warning,neutral,petal,firework}=result;
    assert.match(before.logo,/rgb\(0, 82, 212\).*rgb\(67, 100, 247\).*rgb\(111, 177, 252\)/);
    assert.equal(before.button,'rgb(26, 115, 232)');assert.equal(before.normal,'rgb(232, 240, 254)');
-   assert.equal(before.done,'rgb(112, 182, 238)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
+   assert.equal(before.done,'rgb(111, 188, 240)');assert.equal(before.doneBg,'rgb(248, 249, 250)');
    assert.equal(before.late,'rgb(217, 48, 37)');assert.equal(before.lateBg,'rgb(252, 232, 230)');
    assert.equal(before.nativeAccent,'auto');
    assert.equal(before.doneBadge,'rgb(48, 122, 187)');
-   assert.equal(before.confirmForeground,'rgb(255, 255, 255)');
+   assert.equal(before.confirmForeground,'rgb(24, 58, 85)');
    for(const stage of [before,main,complete,warning,neutral]){
      for(const key of ['completeMenu','fullCompleteMenu','confirmText','allConfirmText'])assert.equal(stage[key],stage.doneBadge,key);
      for(const key of ['confirmForeground','allConfirmForeground'])assert.equal(stage[key],before.confirmForeground,key);
@@ -1170,8 +1170,10 @@ const server=http.createServer((req,res)=>{
     await compareShadow('0 2px 0 rgba(60,64,67,.35), 0 3px 5px rgba(60,64,67,.15)');
     const shade=alpha=>'color-mix(in srgb, color-mix(in srgb, '+color+' 45%, black) '+alpha+'%, transparent)';
     await check.hover();await page.waitForTimeout(180);
+    assert.equal(await check.evaluate(el=>getComputedStyle(el).color),'rgb(24, 58, 85)');
     await compareShadow('0 2px 0 '+shade(35)+', 0 3px 5px '+shade(15));
     await page.mouse.down();await page.waitForTimeout(180);
+    assert.equal(await check.evaluate(el=>getComputedStyle(el).color),'rgb(24, 58, 85)');
     await compareShadow('0 1px 1px '+shade(18));
     await page.mouse.up();
    }
@@ -1237,7 +1239,7 @@ const server=http.createServer((req,res)=>{
     const textNodes=[...textFixture.querySelectorAll('.badge-green, .complete-btn'),document.querySelector('#full-complete-modal h3'),document.querySelector('#all-full-complete-modal h3')];
     const confirmButtons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm')];
     const expectedComplete={
-      'light-blue':['rgb(48, 122, 187)','rgb(112, 182, 238)','rgb(255, 255, 255)'],
+      'light-blue':['rgb(48, 122, 187)','rgb(111, 188, 240)','rgb(24, 58, 85)'],
       'light-pink':['rgb(178, 85, 137)','rgb(239, 191, 215)','rgb(85, 41, 62)'],
       'light-purple':['rgb(129, 101, 173)','rgb(195, 173, 238)','rgb(65, 43, 105)'],
       'lime':['rgb(97, 128, 47)','rgb(182, 217, 130)','rgb(52, 76, 25)'],

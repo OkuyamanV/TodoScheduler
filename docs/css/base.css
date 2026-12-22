@@ -68,9 +68,9 @@
 }
 
 :root, [data-theme-complete="light-blue"] {
-    --complete-color: #70b6ee;
+    --complete-color: #6FBCF0;
     --complete-interaction-color: #7ac5f7;
-    --complete-foreground: #ffffff;
+    --complete-foreground: #183A55;
     --complete-text: #307ABB;
     --complete-badge-background: #eef6ff;
     --complete-shadow-rgb: 111, 188, 240;
