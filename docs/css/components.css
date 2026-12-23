@@ -898,7 +898,7 @@
     vertical-align: middle;
 }
 
-/* 元のスケジュールが適用されなくなった予約は、常時黄色で注意を促す。 */
+/* 元のスケジュールが適用されなくなった予約は、ワーニングカラーで注意を促す。 */
 .future-todo-row.source-missing {
     background: var(--attention-background);
     border-left-color: var(--attention-color);
@@ -908,7 +908,7 @@
     color: var(--attention-text);
 }
 
-/* 確認ボタンからの位置案内。枠の追加でレイアウトを変えない。 */
+/* 確認ボタンからの位置案内。スキップ中も左線・枠・発光だけをワーニングカラーにする。 */
 .future-todo-row.todo-highlighted {
     z-index: 2;
     border-left-color: var(--highlight-color);
