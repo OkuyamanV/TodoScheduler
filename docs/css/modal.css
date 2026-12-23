@@ -531,6 +531,7 @@ select {
 }
 
 .theme-role-label {
+    display: block;
     font-size: 0.9rem;
     font-weight: bold;
     margin-bottom: 6px;
@@ -603,21 +604,9 @@ select {
     font-size: 0.75rem;
 }
 
-.theme-swatch:focus-visible, .theme-reset:focus-visible {
+.theme-swatch:focus-visible {
     outline: 2px solid var(--text-primary);
     outline-offset: -3px;
-}
-
-.theme-reset {
-    justify-self: end;
-    padding: 8px 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--control-bg);
-    color: var(--primary-text);
-    font: inherit;
-    font-size: 0.85rem;
-    cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {

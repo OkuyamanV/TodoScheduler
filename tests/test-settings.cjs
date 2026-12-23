@@ -1,7 +1,7 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict');
 let count=0;
 const test=(name,fn)=>{fn();count++;console.log('PASS',name)};
-function setup(config, sectionStates, {keys=["taskManagement","notification","taskCompletion"], failSectionWrite=false,width=1280,notifyConfig,colorConfig}={}){
+function setup(config, sectionStates, {keys=["taskManagement","notification","taskCompletion"], failSectionWrite=false,width=1280,notifyConfig,colorConfig,osDark=false}={}){
  const entries={};if(notifyConfig!==undefined)entries.notifyConfig=JSON.stringify(notifyConfig);if(config)entries.taskConfig=JSON.stringify(config);
  if(colorConfig!==undefined)entries.colorConfig=JSON.stringify(colorConfig);
  if(sectionStates!==undefined)entries.settingsSectionStates=sectionStates;
@@ -26,10 +26,13 @@ function setup(config, sectionStates, {keys=["taskManagement","notification","ta
  overlay.isConnected=true;overlay.closest=()=>null;
  const confirm=get("save-confirm-modal");confirm.id="save-confirm-modal";confirm.classList.toggle("modal-overlay",true);confirm.style.removeProperty=k=>{if(k==="z-index")delete confirm.style.zIndex};confirm.removeAttribute=k=>confirm.setAttribute(k,null);confirm.isConnected=true;confirm.closest=()=>null;confirm.querySelector=()=>null;
  const root={attributes:{},setAttribute(k,v){this.attributes[k]=v},clientWidth:1280,style:{setProperty(){},removeProperty(){}},classList:{add(){},remove(){}}};
- const ctx=vm.createContext({window:{scrollX:0,scrollY:0,innerWidth:width,matchMedia:q=>({matches:width<=600}),getComputedStyle:()=>({getPropertyValue:()=> '16px'}),scrollTo(){}},localStorage:{getItem:k=>entries[k]??null,setItem:(k,v)=>{if(failSectionWrite&&k==='settingsSectionStates')throw Error('storage blocked');entries[k]=v}},document:{addEventListener(type,fn){if(!documentHandlers.has(type))documentHandlers.set(type,[]);documentHandlers.get(type).push(fn)},documentElement:root,body:{children:[overlay,confirm]},getElementById:get,get activeElement(){return activeElement}},Event:class{constructor(type){this.type=type}},App:{updateView(){updates.push('update')}},TodoNotifier:{isToastEnabled:()=>vm.runInContext('TodoStore.notifyConfig.showToast',ctx),applyToastSetting(previous){toastChanges.push([previous,vm.runInContext('TodoStore.notifyConfig.showToast',ctx)])}},SoundManager:{playPreview(){},playComplete(){}},EffectManager:{playPreview(id){effectEvents.push(id)},stopPreview(){effectEvents.push('stop')}}});
+ let onOSChange;
+ const media={matches:osDark,addEventListener(type,fn){assert.equal(type,'change');onOSChange=fn}};
+ const setOSDark=matches=>{media.matches=matches;onOSChange?.({matches})};
+ const ctx=vm.createContext({window:{scrollX:0,scrollY:0,innerWidth:width,matchMedia:q=>q==='(prefers-color-scheme: dark)'?media:({matches:width<=600}),getComputedStyle:()=>({getPropertyValue:()=> '16px'}),scrollTo(){}},localStorage:{getItem:k=>entries[k]??null,setItem:(k,v)=>{if(failSectionWrite&&k==='settingsSectionStates')throw Error('storage blocked');entries[k]=v}},document:{addEventListener(type,fn){if(!documentHandlers.has(type))documentHandlers.set(type,[]);documentHandlers.get(type).push(fn)},documentElement:root,body:{children:[overlay,confirm]},getElementById:get,get activeElement(){return activeElement}},Event:class{constructor(type){this.type=type}},App:{updateView(){updates.push('update')}},TodoNotifier:{isToastEnabled:()=>vm.runInContext('TodoStore.notifyConfig.showToast',ctx),applyToastSetting(previous){toastChanges.push([previous,vm.runInContext('TodoStore.notifyConfig.showToast',ctx)])}},SoundManager:{playPreview(){},playComplete(){}},EffectManager:{playPreview(id){effectEvents.push(id)},stopPreview(){effectEvents.push('stop')}}});
  const run=s=>vm.runInContext(s,ctx);
- for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/settingsModal.js']) run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
- run('NotifySettingsModal.init();NotifySettingsModal.open()');
+ for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/settingsModal.js']) run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
+ run('ColorSettings.watchSystemMode();NotifySettingsModal.init();NotifySettingsModal.open()');
  const skip=get('skip-missed-tasks-toggle'),group=get('max-missed-task-days-group'),down=get('missed-task-days-decrease'),up=get('missed-task-days-increase'),value=get('missed-task-days-value'),stepper=get('max-missed-task-days-stepper');
  const changeSkip=v=>{skip.checked=v;skip.dispatchEvent({type:'change'})};
  function swipe(dx,dy,{cancel=false,verticalFirst=false,multi=false,cancelable=true}={}){
@@ -47,7 +50,7 @@ function setup(config, sectionStates, {keys=["taskManagement","notification","ta
    for(const fn of documentHandlers.get(type)||[])fn(event);
    target.dispatchEvent(event);
  };
- return {initialNotifyConfig:entries.notifyConfig,toastChanges,effectEvents,dirty:()=>run('ModalManager.hasUnsavedChanges("notify-settings-modal")'),get,run,entries,updates,root,skip,group,up,down,value,changeSkip,swipe,volumePointer,headers,active:()=>activeElement,days:()=>run('NotifySettingsModal.missedTaskDays'),saved:()=>JSON.parse(run('JSON.stringify(TodoStore.taskConfig)'))};
+ return {setOSDark,initialNotifyConfig:entries.notifyConfig,toastChanges,effectEvents,dirty:()=>run('ModalManager.hasUnsavedChanges("notify-settings-modal")'),get,run,entries,updates,root,skip,group,up,down,value,changeSkip,swipe,volumePointer,headers,active:()=>activeElement,days:()=>run('NotifySettingsModal.missedTaskDays'),saved:()=>JSON.parse(run('JSON.stringify(TodoStore.taskConfig)'))};
 }
 test('new default 1 / skip ON hides row, no storage change',()=>{let h=setup();assert.equal(h.skip.checked,true);assert.equal(h.days(),1);assert.equal(h.group.classList.contains('hidden'),true);assert.equal(h.entries.taskConfig,undefined);h.changeSkip(false);assert.equal(h.group.classList.contains('hidden'),false);assert.equal(h.down.disabled,true);assert.equal(h.up.disabled,false);assert.equal(h.value.textContent,'1日')});
 test('arrows change exactly one day and clamp both boundaries',()=>{let h=setup({skipMissedTasks:false,maxMissedTaskDays:1});h.down.click();assert.equal(h.days(),1);h.up.click();assert.equal(h.days(),2);for(let i=0;i<8;i++)h.up.click();assert.equal(h.days(),6);assert.equal(h.up.disabled,true);assert.equal(h.down.disabled,false);for(let i=0;i<8;i++)h.down.click();assert.equal(h.days(),1);assert.equal(h.down.disabled,true);assert.equal(h.value.textContent,'1日')});
@@ -179,7 +182,6 @@ test('migration preserves existing sound settings and explicit ON/OFF, repairs i
 test('unsaved toast toggle dirty; cancel restores previous value and has no runtime effect',()=>{let h=setup();h.get('notify-toast-toggle').checked=false;assert.equal(h.dirty(),true);assert.equal(h.run('TodoStore.notifyConfig.showToast'),true);h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');assert.equal(h.get('notify-toast-toggle').checked,true);assert.equal(h.dirty(),false);assert.deepEqual(h.toastChanges,[])});
 test('save via confirmation applies toggle before update; reopen uses saved preference',()=>{let h=setup();h.get('notify-toast-toggle').checked=false;h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();assert.deepEqual(h.toastChanges,[[true,false]]);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,false);assert.equal(h.updates.length,1);h.run('NotifySettingsModal.open()');assert.equal(h.get('notify-toast-toggle').checked,false);assert.equal(h.dirty(),false);h.get('notify-toast-toggle').checked=true;h.get('notify-save-btn').click();assert.deepEqual(h.toastChanges,[[true,false],[false,true]])});
 test('toast switch is in notification section and has accessible label; existing switches intact',()=>{const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');const section=html.slice(html.indexOf('id="settings-section-notification-panel"'),html.indexOf('id="settings-section-taskCompletion-toggle"'));assert.match(section,/id="notify-toast-toggle" aria-labelledby="notify-toast-label"/);assert.match(section,/id="notify-toast-label">アプリ画面内に通知を表示/);assert.match(section,/id="notify-start-toggle"/);assert.match(section,/id="notify-end-toggle"/)});
-console.log(count+' settings test groups passed');
 
 test('legacy none migrates to sound disabled with valid retained sound option',()=>{
  const h=setup(undefined,undefined,{notifyConfig:{startSound:'none',endSound:'piano3',startNotify:false}});
@@ -250,8 +252,12 @@ test('effect selections save independently, pass through closed panels and keep 
     assert.equal(h.get('btn-preview-full-complete-effect').disabled,true);assert.equal(h.dirty(),false);
 });
 
-const defaultColors={main:'blue',complete:'light-blue',warning:'red'};
-const mixedColors={main:'pink',complete:'lime',warning:'gray'};
+const defaultColors={main:'blue',complete:'light-blue',warning:'red',mode:'light'};
+const mixedColors={main:'pink',complete:'lime',warning:'gray',mode:'light'};
+const roleEntries=config=>Object.entries(config).filter(([role])=>role!=='mode');
+const shownColors=h=>({main:h.root.attributes['data-theme-main'],complete:h.root.attributes['data-theme-complete'],warning:h.root.attributes['data-theme-warning'],mode:h.root.attributes['data-color-mode']});
+const savedColors=h=>JSON.parse(h.run('JSON.stringify(TodoStore.colorConfig)'));
+const changeMode=(h,mode)=>{const select=h.get('theme-mode-select');select.value=mode;select.dispatchEvent({type:'change'})};
 test('color settings: five swatches per role, current selection and section order',()=>{
  const h=setup(undefined,undefined,{keys:[...allKeys,'colorSettings','dataManagement'],colorConfig:mixedColors});
  const palettes=JSON.parse(h.run('JSON.stringify(ColorSettings.palettes)'));
@@ -264,29 +270,75 @@ test('color settings: five swatches per role, current selection and section orde
  assert.ok(html.indexOf('id="settings-section-taskCompletion-toggle"')<html.indexOf('id="settings-section-colorSettings-toggle"'));
  assert.ok(html.indexOf('id="settings-section-colorSettings-toggle"')<html.indexOf('id="settings-section-dataManagement-toggle"'));
 });
-test('color settings: independent draft, cancel and explicit confirmation save',()=>{
+test('color settings: live preview without persistence, cancel and explicit confirmation save',()=>{
  const h=setup(undefined,undefined,{colorConfig:defaultColors});
- for(const [role,id] of Object.entries(mixedColors)) h.get('theme-'+role+'-'+id).click();
+ for(const [role,id] of roleEntries(mixedColors)) h.get('theme-'+role+'-'+id).click();
  assert.equal(h.dirty(),true);
  assert.deepEqual(JSON.parse(h.entries.colorConfig),defaultColors);
- assert.deepEqual(h.root.attributes,{});
- h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');
+ assert.deepEqual(shownColors(h),mixedColors);assert.deepEqual(savedColors(h),defaultColors);
+ h.get('notify-cancel').click();assert.deepEqual(shownColors(h),defaultColors);h.run('NotifySettingsModal.open()');
  assert.equal(h.dirty(),false);
- for(const [role,id] of Object.entries(defaultColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+ for(const [role,id] of roleEntries(defaultColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
  h.get('theme-main-pink').click();h.get('theme-complete-lime').click();h.get('theme-warning-gray').click();
  h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();
  assert.deepEqual(JSON.parse(h.entries.colorConfig),mixedColors);
- assert.deepEqual(h.root.attributes,{'data-theme-main':'pink','data-theme-complete':'lime','data-theme-warning':'gray'});
+ assert.deepEqual(h.root.attributes,{'data-color-mode':'light','data-theme-main':'pink','data-theme-complete':'lime','data-theme-warning':'gray'});
  assert.equal(Object.hasOwn(JSON.parse(h.entries.notifyConfig),'colorConfig'),false);
  h.run('NotifySettingsModal.open()');assert.equal(h.dirty(),false);
 });
-test('color settings: reset changes draft only, save and reopen defaults',()=>{
+test('color settings: dropdown previews mode, cancel and save preserve role presets',()=>{
  const h=setup(undefined,undefined,{colorConfig:mixedColors,keys:[...allKeys,'colorSettings']});
- header(h,'colorSettings').click();h.get('theme-reset').click();header(h,'colorSettings').click();
+ assert.equal(h.get('theme-mode-select').value,'light');
+ header(h,'colorSettings').click();changeMode(h,'dark');header(h,'colorSettings').click();
  assert.equal(h.dirty(),true);assert.deepEqual(JSON.parse(h.entries.colorConfig),mixedColors);
- h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');
+ assert.deepEqual(shownColors(h),{...mixedColors,mode:'dark'});assert.deepEqual(savedColors(h),mixedColors);
+ h.get('notify-cancel').click();assert.deepEqual(shownColors(h),mixedColors);h.run('NotifySettingsModal.open()');
+ assert.equal(h.get('theme-mode-select').value,'light');
  assert.equal(h.get('theme-main-pink').getAttribute('aria-pressed'),'true');
- h.get('theme-reset').click();h.get('notify-save-btn').click();h.run('NotifySettingsModal.open()');
- assert.deepEqual(JSON.parse(h.entries.colorConfig),defaultColors);assert.equal(h.dirty(),false);
- for(const [role,id] of Object.entries(defaultColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+ changeMode(h,'dark');h.get('notify-save-btn').click();h.run('NotifySettingsModal.open()');
+ assert.deepEqual(JSON.parse(h.entries.colorConfig),{...mixedColors,mode:'dark'});assert.equal(h.dirty(),false);
+ assert.equal(h.root.attributes['data-color-mode'],'dark');
+ assert.equal(h.get('theme-mode-select').value,'dark');
+ for(const [role,id] of roleEntries(mixedColors))assert.equal(h.get('theme-'+role+'-'+id).getAttribute('aria-pressed'),'true');
+ changeMode(h,'system');assert.equal(h.dirty(),true);changeMode(h,'dark');assert.equal(h.dirty(),false);
+ const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+ assert.doesNotMatch(html,/theme-reset|初期配色に戻す/);
+ assert.match(html,/<label[^>]*for="theme-mode-select">配色モード<\/label>/);
+ assert.match(html,/<option value="light">ライトモード<\/option>[\s\S]*<option value="dark">ダークモード<\/option>[\s\S]*<option value="system">OSに追従させる<\/option>/);
+ assert.ok(html.indexOf('id="theme-mode-select"')<html.indexOf('id="theme-main-choices"'));
 });
+test('color settings: unsaved confirmation keeps preview on return and restores on discard',()=>{
+ const h=setup(undefined,undefined,{colorConfig:defaultColors});
+ h.get('theme-complete-light-pink').click();changeMode(h,'dark');
+ const draft={...defaultColors,complete:'light-pink',mode:'dark'};
+ h.run('ModalManager.requestClose("notify-settings-modal")');
+ assert.deepEqual(shownColors(h),draft);assert.equal(h.run('ModalManager.getTopModal().id'),'save-confirm-modal');
+ h.get('save-confirm-cancel').click();
+ assert.deepEqual(shownColors(h),draft);assert.ok(h.dirty());assert.deepEqual(savedColors(h),defaultColors);
+ h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-discard').click();
+ assert.deepEqual(shownColors(h),defaultColors);assert.deepEqual(JSON.parse(h.entries.colorConfig),defaultColors);
+ assert.equal(h.run('ColorSettings.previewConfig'),null);
+});
+test('color settings: draft system follows OS, fixed draft ignores OS, and cancel resolves latest saved mode',()=>{
+ const h=setup(undefined,undefined,{colorConfig:defaultColors});
+ changeMode(h,'system');h.get('theme-main-pink').click();
+ h.setOSDark(true);assert.deepEqual(shownColors(h),{...defaultColors,main:'pink',mode:'dark'});
+ h.setOSDark(false);assert.deepEqual(shownColors(h),{...defaultColors,main:'pink'});
+ assert.deepEqual(savedColors(h),defaultColors);assert.deepEqual(JSON.parse(h.entries.colorConfig),defaultColors);
+ h.get('notify-save-btn').click();const system={...defaultColors,main:'pink',mode:'system'};
+ assert.deepEqual(savedColors(h),system);assert.equal(h.run('ColorSettings.previewConfig'),null);
+ h.run('NotifySettingsModal.open()');h.setOSDark(true);assert.equal(h.dirty(),false);assert.equal(shownColors(h).mode,'dark');
+ changeMode(h,'light');h.get('theme-warning-gray').click();
+ h.setOSDark(false);h.setOSDark(true);
+ assert.deepEqual(shownColors(h),{...defaultColors,main:'pink',warning:'gray'});assert.deepEqual(savedColors(h),system);
+ h.get('notify-cancel').click();assert.deepEqual(shownColors(h),{...defaultColors,main:'pink',mode:'dark'});
+ h.setOSDark(false);assert.deepEqual(shownColors(h),{...defaultColors,main:'pink'});
+});
+test('color settings: end of a clean preview restores newly applied saved data',()=>{
+ const h=setup(undefined,undefined,{colorConfig:defaultColors});
+ assert.equal(h.dirty(),false);h.run('TodoStore.saveColorConfig({main:"green",complete:"light-yellow",warning:"beige",mode:"dark"});NotifySettingsModal.close()');
+ const imported={main:'green',complete:'light-yellow',warning:'beige',mode:'dark'};
+ assert.deepEqual(shownColors(h),imported);assert.deepEqual(savedColors(h),imported);assert.equal(h.run('ColorSettings.previewConfig'),null);
+ h.run('NotifySettingsModal.open()');assert.equal(h.dirty(),false);assert.equal(h.get('theme-mode-select').value,'dark');
+});
+console.log(count+' settings test groups passed');

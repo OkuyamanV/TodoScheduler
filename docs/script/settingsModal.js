@@ -110,18 +110,24 @@ const NotifySettingsModal = {
             ).join('');
             for (const id of Object.keys(palette)) {
                 document.getElementById(`theme-${role}-${id}`).onclick = () => {
-                    this.colorDraft = { ...this.colorDraft, [role]: id };
-                    this.refreshColorSettings();
+                    this.updateColorDraft({ [role]: id });
                 };
             }
         }
-        document.getElementById('theme-reset').onclick = () => {
-            this.colorDraft = ColorSettings.normalize();
-            this.refreshColorSettings();
+        const modeSelect = document.getElementById('theme-mode-select');
+        modeSelect.onchange = () => {
+            this.updateColorDraft({ mode: modeSelect.value });
         };
     },
 
+    updateColorDraft(changes) {
+        this.colorDraft = ColorSettings.normalize({ ...this.colorDraft, ...changes });
+        this.refreshColorSettings();
+        ColorSettings.preview(this.colorDraft);
+    },
+
     refreshColorSettings() {
+        document.getElementById('theme-mode-select').value = this.colorDraft.mode;
         for (const [role, palette] of Object.entries(ColorSettings.palettes)) {
             for (const id of Object.keys(palette)) {
                 document.getElementById(`theme-${role}-${id}`).setAttribute('aria-pressed', String(this.colorDraft[role] === id));
@@ -419,10 +425,12 @@ const NotifySettingsModal = {
         this.refreshColorSettings();
 
         // モーダルを表示
-        ModalManager.open('notify-settings-modal', { onClose: () => {
+        if (!ModalManager.open('notify-settings-modal', { onClose: () => {
             this.cancelVolumeGesture();
             EffectManager.stopPreview();
-        } });
+            ColorSettings.endPreview();
+        } })) return;
+        ColorSettings.preview(this.colorDraft);
         ModalManager.captureSnapshot('notify-settings-modal', () => this.getSnapshot(), {
             title: '設定画面を閉じますか？',
             onSave: () => this.handleSave()

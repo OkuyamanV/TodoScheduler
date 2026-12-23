@@ -482,42 +482,6 @@ const TaskConfig = {
     }
 };
 
-/* 色彩設定は用途別のプリセットIDのみを保存する。実際の色は base.css で定義。 */
-const ColorSettings = {
-    palettes: Object.freeze({
-        main: Object.freeze({ blue: '青', pink: 'ピンク', purple: '紫', green: '緑', yellow: '黄色' }),
-        complete: Object.freeze({ 'light-blue': '水色', 'light-pink': '薄ピンク', 'light-purple': '薄紫', lime: '黄緑', 'light-yellow': '薄黄色' }),
-        warning: Object.freeze({ red: '赤', gray: 'グレー', yellow: '黄色', beige: '薄茶', purple: '紫' })
-    }),
-    defaults: Object.freeze({ main: 'blue', complete: 'light-blue', warning: 'red' }),
-
-    isId(role, id) {
-        return Object.hasOwn(this.palettes, role) && typeof id === 'string' &&
-            Object.hasOwn(this.palettes[role], id);
-    },
-
-    normalize(value) {
-        return Object.fromEntries(Object.entries(this.defaults).map(([role, fallback]) =>
-            [role, this.isId(role, value?.[role]) ? value[role] : fallback]));
-    },
-
-    load() {
-        try {
-            return this.normalize(JSON.parse(localStorage.getItem('colorConfig')));
-        } catch {
-            return this.normalize();
-        }
-    },
-
-    apply(value) {
-        const config = this.normalize(value);
-        if (typeof document === 'undefined') return;
-        for (const [role, id] of Object.entries(config)) {
-            document.documentElement?.setAttribute?.(`data-theme-${role}`, id);
-        }
-    }
-};
-
 /* ============================
    TodoStore: アプリケーションのデータ管理（LocalStorageとの通信と状態保持）
    目的: 週間、日間、現在のTodoデータ、および設定情報の保存と読み込みを行う
