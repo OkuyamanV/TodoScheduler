@@ -8,6 +8,7 @@ const ColorSettings = {
     modes: Object.freeze(['light', 'dark', 'system']),
     defaults: Object.freeze({ main: 'blue', complete: 'light-blue', warning: 'red', mode: 'light' }),
     systemPreference: null,
+    previewConfig: null,
 
     isMode(mode) {
         return this.modes.includes(mode);
@@ -43,14 +44,27 @@ const ColorSettings = {
         this.systemPreference = this.getSystemPreference();
         if (!this.systemPreference) return;
         const onChange = () => {
-            // 未保存の設定画面ではなく、確定済みの設定のみ参照する。
-            if (TodoStore.colorConfig.mode === 'system') this.apply(TodoStore.colorConfig);
+            // 設定を開いている間は、保存値ではなくプレビュー中のモードに従う。
+            const config = this.previewConfig ?? TodoStore.colorConfig;
+            if (config.mode === 'system') this.apply(config);
         };
         if (typeof this.systemPreference.addEventListener === 'function') {
             this.systemPreference.addEventListener('change', onChange);
         } else {
             this.systemPreference.addListener?.(onChange);
         }
+    },
+
+    // 保存データには触れず、表示だけを変更する。
+    preview(value) {
+        this.previewConfig = this.normalize(value);
+        this.apply(this.previewConfig);
+    },
+
+    endPreview() {
+        this.previewConfig = null;
+        // 保存・破棄・インポートのいずれでも、その時点の確定値に戻す。
+        this.apply(TodoStore.colorConfig);
     },
 
     apply(value) {

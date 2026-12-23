@@ -110,15 +110,20 @@ const NotifySettingsModal = {
             ).join('');
             for (const id of Object.keys(palette)) {
                 document.getElementById(`theme-${role}-${id}`).onclick = () => {
-                    this.colorDraft = { ...this.colorDraft, [role]: id };
-                    this.refreshColorSettings();
+                    this.updateColorDraft({ [role]: id });
                 };
             }
         }
         const modeSelect = document.getElementById('theme-mode-select');
         modeSelect.onchange = () => {
-            this.colorDraft = { ...this.colorDraft, mode: modeSelect.value };
+            this.updateColorDraft({ mode: modeSelect.value });
         };
+    },
+
+    updateColorDraft(changes) {
+        this.colorDraft = ColorSettings.normalize({ ...this.colorDraft, ...changes });
+        this.refreshColorSettings();
+        ColorSettings.preview(this.colorDraft);
     },
 
     refreshColorSettings() {
@@ -420,10 +425,12 @@ const NotifySettingsModal = {
         this.refreshColorSettings();
 
         // モーダルを表示
-        ModalManager.open('notify-settings-modal', { onClose: () => {
+        if (!ModalManager.open('notify-settings-modal', { onClose: () => {
             this.cancelVolumeGesture();
             EffectManager.stopPreview();
-        } });
+            ColorSettings.endPreview();
+        } })) return;
+        ColorSettings.preview(this.colorDraft);
         ModalManager.captureSnapshot('notify-settings-modal', () => this.getSnapshot(), {
             title: '設定画面を閉じますか？',
             onSave: () => this.handleSave()
