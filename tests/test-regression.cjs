@@ -5,6 +5,8 @@ const legacyNotification=mode=>({useDefault:mode==='default',...Object.fromEntri
 const template={id:'routine',name:'routine',start:'08:00',end:'13:00',hasTime:true,taskType:'check',isCarryOver:true};
 const rec=(id,date=today,props={})=>({...template,id,scheduledDate:date,...props});
 const dataOf=(todos,date='Sat Dec 05 2026')=>({date,todos});
+// DOMモックのCSS計算結果。実際のCSSとの一致はブラウザテストでも検証する。
+const actionColors={light:{blue:'#1a73e8',pink:'#BF527F',purple:'#8055BC',green:'#31865C',yellow:'#D2A51B'},dark:{blue:'#5988C5',pink:'#B26586',purple:'#8C72B1',green:'#5C9479',yellow:'#B39B4D'}};
 const week=(day,todos)=>Object.fromEntries(Array.from({length:7},(_,i)=>[i,i===day?todos:[]]));
 function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024,osDark=null,legacyMedia=false}={}){
  // 既存の空データを前提にしたテストと、初回起動テストを区別する。
@@ -20,15 +22,19 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  let faviconHref='images/favicon.png',reloads=0;
  favicon.getAttribute=k=>k==='href'?faviconHref:null;
  favicon.setAttribute=(k,v)=>{if(k==='href'){faviconHref=v;faviconWrites.push(v)}};
+ const themeMeta=get('app-theme-color'),themeWrites=[];
+ let themeColor='#1a73e8';
+ themeMeta.getAttribute=k=>k==='content'?themeColor:null;
+ themeMeta.setAttribute=(k,v)=>{if(k==='content'){themeColor=v;themeWrites.push(v)}};
  const doc={documentElement:{attributes:{},setAttribute(k,v){this.attributes[k]=v}},title:'TodoScheduler',getElementById:get,querySelector:()=>({value:'start'}),querySelectorAll:s=>s==='.toast-item'?[...nodes]:[],addEventListener:(type,fn)=>(docListeners[type]??=[]).push(fn),createElement:()=>el()};
  Object.entries({'input-todo-name':'edited','input-has-time':'true','input-task-type':'check','input-notify-override':'default','current-view-mode':'incomplete'}).forEach(([id,value])=>get(id).value=value);
  get('input-is-carry-over').checked=true;
  const mediaListeners=[];
  const media={matches:osDark===true,...(legacyMedia?{addListener:fn=>mediaListeners.push(fn)}:{addEventListener:(type,fn)=>{if(type==='change')mediaListeners.push(fn)}})};
- const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width,...(osDark===null?{}:{matchMedia:q=>q==='(prefers-color-scheme: dark)'?media:{matches:width<=600}})},location:{hostname:"localhost",reload(){reloads++}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,play:id=>{if(id!=='none')effects.push(id)}},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
+ const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width,getComputedStyle:root=>({getPropertyValue:k=>k==='--primary-action-background'?actionColors[root.attributes['data-color-mode']][root.attributes['data-theme-main']]:''}),...(osDark===null?{}:{matchMedia:q=>q==='(prefers-color-scheme: dark)'?media:{matches:width<=600}})},location:{hostname:"localhost",reload(){reloads++}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,play:id=>{if(id!=='none')effects.push(id)}},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
  for(const file of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
- return {run,highlights,scrolls,mediaListeners,faviconWrites,faviconHref:()=>faviconHref,reloads:()=>reloads,setOSDark:matches=>{media.matches=matches;for(const fn of mediaListeners)fn({matches})},emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
+ return {run,highlights,scrolls,mediaListeners,themeWrites,themeColor:()=>themeColor,faviconWrites,faviconHref:()=>faviconHref,reloads:()=>reloads,setOSDark:matches=>{media.matches=matches;for(const fn of mediaListeners)fn({matches})},emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
 test('local day key, leap year and invalid-date fallback',()=>{let {run}=setup();assert.equal(run('TaskDate.toKey(new Date("2026-12-04T16:00:00Z"))'),today);assert.equal(run('TaskDate.isValidKey("2024-02-29")'),true);assert.equal(run('TaskDate.isValidKey("2026-02-29")'),false);assert.equal(run('TaskDate.fromStoredDate("2026-02-30")'),today)});
@@ -2446,12 +2452,12 @@ test('theme: all 125 ID combinations in each of three modes normalize independen
   const config={main,complete,warning,mode};
   h.run('TodoStore.saveColorConfig('+JSON.stringify(config)+')');
   assert.deepEqual(JSON.parse(h.entries.colorConfig),config);
-  assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(config));assert.equal(h.faviconHref(),faviconFor(main));combinations++;
+  assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(config));assert.equal(h.faviconHref(),faviconFor(main));assert.equal(h.themeColor(),actionColors[mode==='dark'?'dark':'light'][main]);combinations++;
  }
  assert.equal(combinations,375);
  assert.equal(h.faviconWrites.length,14); // 15 main-color runs; initial blue is already present.
  const reloaded=setup({colorConfig:JSON.parse(h.entries.colorConfig)});
- assert.deepEqual(reloaded.doc.documentElement.attributes,themeAttrs(JSON.parse(h.entries.colorConfig)));
+ assert.deepEqual(reloaded.doc.documentElement.attributes,themeAttrs(JSON.parse(h.entries.colorConfig)));assert.equal(reloaded.themeColor(),h.themeColor());
  for(const main of Object.keys(palettes.main)){const loaded=setup({colorConfig:{...initialColors,main}});assert.equal(loaded.faviconHref(),faviconFor(main));}
 });
 test('theme: missing, invalid and corrupt stored values fall back independently without first-launch reset',()=>{
@@ -2469,21 +2475,21 @@ test('theme: settings export, partial import, legacy backup, reset and storage r
  assert.deepEqual(backup.data.settings.colorConfig,customColors);
  const target=setup({colorConfig:{main:'yellow',complete:'light-purple',warning:'beige',mode:'light'}});
  const previous=JSON.parse(target.entries.colorConfig);
- loadBackup(target,backup,['future']);assert.deepEqual(JSON.parse(target.entries.colorConfig),previous);assert.equal(target.faviconHref(),faviconFor(previous.main));
+ loadBackup(target,backup,['future']);assert.deepEqual(JSON.parse(target.entries.colorConfig),previous);assert.equal(target.faviconHref(),faviconFor(previous.main));assert.equal(target.themeColor(),actionColors[previous.mode][previous.main]);
  target.failSave('colorConfig');assert.throws(()=>loadBackup(target,backup,['settings']),/保存に失敗/);
- assert.deepEqual(JSON.parse(target.entries.colorConfig),previous);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(previous));assert.equal(target.faviconHref(),faviconFor(previous.main));
- target.failSave(false);loadBackup(target,backup,['settings']);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(customColors));assert.equal(target.faviconHref(),faviconFor(customColors.main));
+ assert.deepEqual(JSON.parse(target.entries.colorConfig),previous);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(previous));assert.equal(target.faviconHref(),faviconFor(previous.main));assert.equal(target.themeColor(),actionColors[previous.mode][previous.main]);
+ target.failSave(false);loadBackup(target,backup,['settings']);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(customColors));assert.equal(target.faviconHref(),faviconFor(customColors.main));assert.equal(target.themeColor(),actionColors[customColors.mode][customColors.main]);
  const before={...target.entries};
  assert.throws(()=>target.run('DataManagement.apply("import",["settings"],'+JSON.stringify({...backup,data:{...backup.data,settings:{...backup.data.settings,colorConfig:initialColors}}})+',new Date(),()=>{throw Error("refresh failed")})'),/保存に失敗/);
- assert.deepEqual(target.entries,before);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(customColors));assert.equal(target.faviconHref(),faviconFor(customColors.main));
+ assert.deepEqual(target.entries,before);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(customColors));assert.equal(target.faviconHref(),faviconFor(customColors.main));assert.equal(target.themeColor(),actionColors[customColors.mode][customColors.main]);
  const legacyTheme=structuredClone(backup);delete legacyTheme.data.settings.colorConfig.mode;
  loadBackup(target,legacyTheme,['settings']);assert.deepEqual(JSON.parse(target.entries.colorConfig),{...customColors,mode:'light'});
  assert.deepEqual(target.doc.documentElement.attributes,themeAttrs({...customColors,mode:'light'}));
  const legacy=structuredClone(backup);delete legacy.data.settings.colorConfig;
  loadBackup(target,legacy,['settings']);assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);
- assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));
+ assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));assert.equal(target.themeColor(),actionColors.light.blue);
  loadBackup(target,backup,['settings']);target.run('DataManagement.apply("reset",[],null,new Date())');
- assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));
+ assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));assert.equal(target.themeColor(),actionColors.light.blue);
 });
 test('theme: explicit invalid backup config rejected before any storage or appearance change',()=>{
  const h=setup({colorConfig:customColors});const backup=exportData(h,['settings']);const before={...h.entries};
@@ -2500,7 +2506,7 @@ test('favicon: committed main change retains notifications and never reloads',()
  const sounds=h.sounds.slice(),nodes=h.nodes.map(n=>n.id);
  for(const main of ['pink','purple','green','yellow','blue']){
   h.run('TodoStore.saveColorConfig('+JSON.stringify({...initialColors,main})+');App.updateView();App.tick()');
-  assert.equal(h.faviconHref(),faviconFor(main));
+  assert.equal(h.faviconHref(),faviconFor(main));assert.equal(h.themeColor(),actionColors.light[main]);
   assert.equal(h.run('TodoNotifier.notifiedStartIds.has("favicon-start")'),true);
   assert.deepEqual(h.sounds,sounds);assert.deepEqual(h.nodes.map(n=>n.id),nodes);
  }
@@ -2515,14 +2521,27 @@ test('color mode: saved system follows OS live, fixed modes ignore changes and l
   h.run('TodoStore.saveColorConfig('+JSON.stringify(system)+')');
   assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'dark'));
   const before={...h.entries},writes=h.writes.length,iconWrites=h.faviconWrites.length;
-  h.setOSDark(false);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'light'));
-  h.setOSDark(true);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'dark'));
+  h.setOSDark(false);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'light'));assert.equal(h.themeColor(),actionColors.light[system.main]);
+  h.setOSDark(true);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(system,'dark'));assert.equal(h.themeColor(),actionColors.dark[system.main]);
   assert.deepEqual(h.entries,before);assert.equal(h.writes.length,writes);assert.equal(h.faviconWrites.length,iconWrites);
   h.run('TodoStore.saveColorConfig('+JSON.stringify(customColors)+')');
   h.setOSDark(false);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(customColors));
   h.run('TodoStore.saveColorConfig('+JSON.stringify(initialColors)+')');
   h.setOSDark(true);assert.deepEqual(h.doc.documentElement.attributes,themeAttrs(initialColors));
  }
+});
+test('browser theme color: unchanged values are not rewritten; preview defers OS change to close',()=>{
+ const h=setup({colorConfig:{...customColors,mode:'system'}},undefined,{osDark:false});
+ assert.equal(h.themeColor(),actionColors.light.pink);
+ const writes=h.themeWrites.length;
+ h.run('TodoStore.saveColorConfig({...TodoStore.colorConfig,warning:"purple",complete:"light-blue"})');
+ assert.equal(h.themeWrites.length,writes);
+ h.run('ColorSettings.preview({...TodoStore.colorConfig,main:"green",mode:"dark"})');
+ h.setOSDark(true);assert.equal(h.themeColor(),actionColors.light.pink);
+ assert.equal(h.doc.documentElement.attributes['data-theme-main'],'green');assert.equal(h.themeWrites.length,writes);
+ h.run('ColorSettings.endPreview()');
+ assert.equal(h.themeColor(),actionColors.dark.pink);assert.equal(h.themeWrites.length,writes+1);
+ assert.equal(h.reloads(),0);
 });
 test('color mode: system backup follows receiving device; full reset defaults to light',()=>{
  const system={...customColors,mode:'system'};
@@ -2535,5 +2554,5 @@ test('color mode: system backup follows receiving device; full reset defaults to
  assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(system,'dark'));
  target.run('DataManagement.apply("reset",[],null,new Date())');
  assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);
- assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));assert.ok(!target.records().some(t=>t.id==='untouched'));
+ assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));assert.equal(target.themeColor(),actionColors.light.blue);assert.ok(!target.records().some(t=>t.id==='untouched'));
 });

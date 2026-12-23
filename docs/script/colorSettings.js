@@ -47,6 +47,8 @@ const ColorSettings = {
             // 設定を開いている間は、保存値ではなくプレビュー中のモードに従う。
             const config = this.previewConfig ?? TodoStore.colorConfig;
             if (config.mode === 'system') this.apply(config);
+            // 設定画面のプレビュー色はブラウザUIに反映しない。閉じる時に最新のOS設定で同期。
+            if (!this.previewConfig && config.mode === 'system') this.syncBrowserThemeColor();
         };
         if (typeof this.systemPreference.addEventListener === 'function') {
             this.systemPreference.addEventListener('change', onChange);
@@ -65,17 +67,29 @@ const ColorSettings = {
         this.previewConfig = null;
         // 保存・破棄・インポートのいずれでも、その時点の確定値に戻す。
         this.apply(TodoStore.colorConfig);
+        this.syncBrowserThemeColor();
     },
 
-    // faviconは確定したメインカラーだけに連動し、プレビューでは変更しない。
+    // faviconとブラウザUI色は確定値に連動し、プレビューでは変更しない。
     applyCommitted(value) {
         this.apply(value);
+        this.syncBrowserThemeColor();
         if (typeof document === 'undefined') return;
         const link = document.getElementById('app-favicon');
         if (!link) return;
         const { main } = this.normalize(value);
         const href = main === 'blue' ? 'images/favicon.png' : `images/favicon-${main}.png`;
         if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    },
+
+    // 設定ボタンと共通の色を使う。manifestやページの再読み込みは不要。
+    syncBrowserThemeColor() {
+        if (typeof document === 'undefined' || typeof window === 'undefined') return;
+        const meta = document.getElementById('app-theme-color');
+        if (!meta || typeof window.getComputedStyle !== 'function') return;
+        const color = window.getComputedStyle(document.documentElement)
+            .getPropertyValue('--primary-action-background').trim();
+        if (color && meta.getAttribute('content') !== color) meta.setAttribute('content', color);
     },
 
     apply(value) {
