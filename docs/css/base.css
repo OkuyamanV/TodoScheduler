@@ -164,20 +164,23 @@
     --danger-color: #d93025;
     --danger-foreground: #ffffff;
 
-    /* アテンション：確認が必要な予定、位置案内、システム警告 */
-    --attention-color: #D9AA32;
-    --attention-background: #FFF5D9;
-    --attention-text: #795414;
-    --attention-hover: #FFEDB8;
-    --highlight-color: #E0AF20;
-    --highlight-glow: rgba(255, 204, 45, 0.78);
+    /* 要確認予定・確認案内と位置案内はワーニングカラーに連動する。 */
+    --attention-color: var(--warning-color);
+    --attention-background: var(--warning-background);
+    --attention-text: var(--warning-text);
+    /* トーストは淡い色面でも長文・操作文字の視認性を維持する。 */
+    --attention-toast-text: color-mix(in srgb, var(--attention-text) 85%, black);
+    --attention-hover: color-mix(in srgb, var(--attention-background) 90%, var(--attention-color));
+    --highlight-color: var(--warning-color);
+    --highlight-glow: color-mix(in srgb, var(--highlight-color) 78%, transparent);
     --highlight-ring: #ffffff;
-    --system-warning-color: #D9AA32;
-    --system-warning-background: #FFF5D9;
-    --system-warning-text: #916514;
-    --system-warning-message: #725318;
-    --system-warning-hover: #FFEFBE;
-    --attention-validation-text: #b06000;
+
+    /* システムの状態・設定注意はテーマ色と独立した固定グレー。 */
+    --system-warning-color: #A0A8B2;
+    --system-warning-background: #EBEDF0;
+    --system-warning-text: #46515D;
+    --system-warning-message: #53606C;
+    --system-warning-hover: #DEE2E6;
 
     /* ニュートラル：背景・文字・境界線・非活性・影・スキップ */
     --bg-color: #f8f9fa;
@@ -230,19 +233,14 @@
     /* 固定の意味色はテーマ色と独立したまま、暗い背景向けに調整する。 */
     --danger-color: #F28B82;
     --danger-foreground: #3C1816;
-    --attention-color: #E7C46B;
-    --attention-background: #3B3320;
-    --attention-text: #E7C46B;
-    --attention-hover: #4D4127;
-    --highlight-color: #E7C46B;
-    --highlight-glow: rgba(231, 196, 107, 0.65);
+    --attention-toast-text: var(--attention-text);
+    --highlight-glow: color-mix(in srgb, var(--highlight-color) 65%, transparent);
     --highlight-ring: #212428;
-    --system-warning-color: #C6A354;
-    --system-warning-background: #3B3320;
-    --system-warning-text: #E7C46B;
-    --system-warning-message: #D3BD89;
-    --system-warning-hover: #4D4127;
-    --attention-validation-text: #F2CB78;
+    --system-warning-color: #9AA5B0;
+    --system-warning-background: #30353B;
+    --system-warning-text: #E0E3E7;
+    --system-warning-message: #C0C8D0;
+    --system-warning-hover: #3C4147;
 
     /* チャコールを基調とした階層的な背景。完了済みは引き続きニュートラル。 */
     --bg-color: #151719;

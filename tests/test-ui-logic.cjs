@@ -139,6 +139,25 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
  assert.match(read('css/modal.css'),/\.theme-swatch\[data-theme-main\] \{ --swatch-color: var\(--primary-color\)/);
  assert.match(read('css/modal.css'),/\.theme-swatch\[data-theme-complete\] \{ --swatch-color: var\(--complete-color\)/);
 });
+test('schedule review and highlight follow warning while system gray, skipped gray and danger red stay independent',()=>{
+ const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
+ const base=read('css/base.css'),components=read('css/components.css'),toast=read('css/toast.css'),modal=read('css/modal.css');
+ const rule=(css,selector)=>css.slice(css.indexOf(selector),css.indexOf('}',css.indexOf(selector))+1);
+ for(const property of ['color','background','text'])assert.ok(base.includes('--attention-'+property+': var(--warning-'+property+');'));
+ assert.match(base,/--highlight-color: var\(--warning-color\)/);
+ for(const opacity of [78,65])assert.ok(base.includes('--highlight-glow: color-mix(in srgb, var(--highlight-color) '+opacity+'%, transparent);'));
+ assert.match(rule(components,'.future-todo-row.source-missing {'),/background: var\(--attention-background\);[\s\S]*border-left-color: var\(--attention-color\);/);
+ assert.match(rule(components,'.future-todo-row.source-missing .future-todo-type {'),/color: var\(--attention-text\)/);
+ assert.match(rule(components,'.future-todo-row.schedule-skipped {'),/background: var\(--skip-background\);[\s\S]*border-left-color: var\(--skip-color\);/);
+ assert.match(rule(components,'.future-todo-row.todo-highlighted {'),/border-left-color: var\(--highlight-color\);[\s\S]*0 0 0 2px var\(--highlight-ring\), 0 0 0 3px var\(--highlight-color\),[\s\S]*0 0 10px 3px var\(--highlight-glow\)/);
+ assert.doesNotMatch(rule(components,'.future-todo-row.todo-highlighted {'),/background:/);
+ assert.ok(components.indexOf('.future-todo-row.todo-highlighted {')>components.indexOf('.future-todo-row.schedule-skipped {'));
+ assert.match(rule(toast,'.toast-item.toast-attention {'),/background: var\(--attention-background\);[\s\S]*border-left-color: var\(--attention-color\);[\s\S]*color: var\(--attention-toast-text\)/);
+ assert.match(rule(modal,'.notification-warning {'),/var\(--system-warning-text\)/);
+ const dark=rule(base,':root[data-color-mode="dark"] {');
+ for(const [token,color] of [['system-warning-background','#30353B'],['system-warning-color','#9AA5B0'],['danger-color','#F28B82'],['skip-color','#9AA5B0']])assert.ok(dark.includes('--'+token+': '+color+';'));
+ for(const token of ['attention-color','attention-background','attention-text','highlight-color'])assert.doesNotMatch(dark,new RegExp('--'+token+':'));
+});
 test('theme swatch labels scale from 90% to the original size without changing swatch geometry',()=>{
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');
  const button=css.match(/\.theme-swatch\s*\{([^}]+)\}/)[1];

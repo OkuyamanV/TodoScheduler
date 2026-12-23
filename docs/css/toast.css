@@ -147,7 +147,7 @@
 .toast-item.toast-attention {
     background: var(--attention-background);
     border-left-color: var(--attention-color);
-    color: var(--attention-text);
+    color: var(--attention-toast-text);
 }
 
 .toast-header button.toast-close {
@@ -174,7 +174,7 @@
     min-height: 36px;
     font: inherit;
     font-weight: bold;
-    color: var(--attention-text);
+    color: var(--attention-toast-text);
     background: var(--card-bg);
     cursor: pointer;
 }

@@ -1146,7 +1146,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(neutral.doneBg,'rgb(49, 49, 64)');assert.equal(neutral.lateDoneBg,neutral.doneBg);
    for(const stage of [before,main,complete,warning,neutral]){
      for(const key of ['danger','dangerAction','deleteConfirm','error'])assert.equal(stage[key],'rgb(217, 48, 37)',key);
-     for(const key of ['attention','systemWarning'])assert.equal(stage[key],'rgb(217, 170, 50)',key);
+     assert.equal(stage.attention,stage.late);assert.equal(stage.systemWarning,'rgb(160, 168, 178)');
      assert.equal(stage.skipped,'rgb(135, 145, 156)');
    }
    // 色付きボタンの影だけがコンプリート色の45%に連動する（形状と透明度は従来通り）。
@@ -1244,6 +1244,21 @@ const server=http.createServer((req,res)=>{
       return {normal,bold};
      }finally{buttons.forEach((b,i)=>b.setAttribute('aria-pressed',saved[i]));}
     });
+    const usage=await page.evaluate(()=>Array.from(document.querySelectorAll('.theme-role-heading'),heading=>{
+     const label=heading.querySelector('.theme-role-label'),desc=heading.querySelector('.theme-role-description');
+     const rect=node=>{const {left,right,top,bottom,width}=node.getBoundingClientRect();return {left,right,top,bottom,width,scroll:node.scrollWidth,client:node.clientWidth}};
+     const group=heading.nextElementSibling,note=group.nextElementSibling;
+     return {heading:rect(heading),label:rect(label),desc:rect(desc),group:rect(group),note:note?.classList.contains('theme-role-note')?rect(note):null,describedBy:group.getAttribute('aria-describedby'),descId:desc.id};
+    }));
+    assert.equal(usage.length,3);
+    for(const u of usage){
+     assert.ok(u.describedBy.split(' ').includes(u.descId));
+     assert.ok(u.desc.right<=u.heading.right+1&&u.desc.left>=u.heading.left-1&&u.desc.scroll<=u.desc.client+1,JSON.stringify(u));
+     if(viewportWidth<=600)assert.ok(u.desc.top>=u.label.bottom-1,JSON.stringify(u));
+     else assert.ok(u.desc.left>=u.label.right-1&&u.desc.top<u.label.bottom,JSON.stringify(u));
+     assert.ok(u.group.top>=u.heading.bottom-1,JSON.stringify(u));
+     if(u.note){assert.ok(u.note.top>=u.group.bottom&&u.note.scroll<=u.note.client+1&&u.describedBy.includes('theme-warning-note'),JSON.stringify(u));}
+    }
     for(const [state,layout] of Object.entries(metrics)){
      const expectedFont=Math.min(.72*layout.rootFont,Math.max(.648*layout.rootFont,.0324*viewportWidth));
      assert.equal(layout.rows.length,3);
@@ -1292,7 +1307,7 @@ const server=http.createServer((req,res)=>{
     const roles={main:'--primary-color',complete:'--complete-color',warning:'--warning-color'};
     const expected=Object.fromEntries(Object.entries(ColorSettings.palettes).map(([role,palette])=>[role,Object.fromEntries(Object.keys(palette).map(id=>[id,value(document.getElementById('theme-'+role+'-'+id),roles[role])]))]));
     const saved=TodoStore.colorConfig;
-    const fixed=['--danger-color','--attention-color','--system-warning-color','--skip-color','--card-bg','--completed-task-background'];
+    const fixed=['--danger-color','--system-warning-color','--system-warning-background','--system-warning-text','--system-warning-message','--system-warning-hover','--skip-background','--skip-color','--skip-text','--card-bg','--completed-task-background'];
     const fixedBefore=fixed.map(token=>value(root,token));
     const fixture=document.createElement('div');fixture.hidden=true;
     fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div>';
@@ -1369,7 +1384,7 @@ const server=http.createServer((req,res)=>{
     const token=(node,key)=>style(node).getPropertyValue(key).trim().toLowerCase();
     const roles={main:'--primary-color',complete:'--complete-color',warning:'--warning-color'};
     const expected=Object.fromEntries(Object.entries(ColorSettings.palettes).map(([role,palette])=>[role,Object.fromEntries(Object.keys(palette).map(id=>[id,token(document.getElementById('theme-'+role+'-'+id),roles[role])]))]));
-    const fixed=['--danger-color','--attention-color','--system-warning-color','--skip-color','--card-bg','--completed-task-background'];
+    const fixed=['--danger-color','--system-warning-color','--system-warning-background','--system-warning-text','--system-warning-message','--system-warning-hover','--skip-background','--skip-color','--skip-text','--card-bg','--completed-task-background'];
     const before=fixed.map(key=>token(root,key));
     const fixture=document.createElement('div');fixture.hidden=true;
     fixture.innerHTML='<div class="todo-item completed-item"></div><div class="todo-item completed-item overdue-completed"></div><div class="todo-badge badge-green"></div><div class="dropdown"><button class="complete-btn">完全完了</button></div>';
@@ -1490,6 +1505,52 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'manifest.webmanifest');
    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#1a73e8');
    await ctx.close();console.log('PASS favicon: five valid PNGs, preview/cancel/save/reload, no navigation on save and unchanged PWA metadata');
+  });
+  await runCase('warning roles across light and dark palettes',async()=>{
+   const ctx=await browser.newContext({viewport:{width:1024,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const cases=await page.evaluate(()=>{
+    const root=document.documentElement,saved=TodoStore.colorConfig;
+    const fixture=document.createElement('div');fixture.hidden=true;
+    fixture.innerHTML='<div class="future-todo-row normal"><div class="future-todo-type">チェック</div></div><div class="future-todo-row source-missing"><div class="future-todo-type">チェック</div></div><div class="future-todo-row source-missing todo-highlighted"></div><div class="future-todo-row schedule-skipped"><div class="future-todo-type">スキップ</div></div><div class="future-todo-row schedule-skipped todo-highlighted"><div class="future-todo-type">スキップ</div></div><div class="future-todo-row source-missing schedule-skipped todo-highlighted"><div class="future-todo-type">スキップ</div></div><div class="toast-item toast-attention"><button class="toast-action">確認する</button></div><div class="toast-item toast-warning"><div class="toast-message">制限中</div></div><button class="delete-btn">削除</button>';
+    document.body.append(fixture);
+    const style=s=>getComputedStyle(fixture.querySelector(s)),token=name=>getComputedStyle(root).getPropertyValue('--'+name).trim();
+    const probe=document.createElement('div');fixture.append(probe);
+    const resolvedColor=css=>{probe.style.color=css;return getComputedStyle(probe).color};
+    const resolvedShadow=css=>{probe.style.boxShadow=css;return getComputedStyle(probe).boxShadow};
+    const row=(s)=>({bg:style(s).backgroundColor,line:style(s).borderLeftColor,shadow:style(s).boxShadow});
+    const colors=[];
+    for(const mode of ['light','dark'])for(const warning of Object.keys(ColorSettings.palettes.warning)){
+     ColorSettings.apply({...saved,main:'blue',mode,warning});
+     const color=resolvedColor(token('warning-color')),bg=resolvedColor(token('warning-background')),fg=resolvedColor(token('warning-text'));
+     const skipColor=resolvedColor(token('skip-color')),skipBg=resolvedColor(token('skip-background')),skipText=resolvedColor(token('skip-text'));
+     const expectedShadow=resolvedShadow('0 0 0 2px '+(mode==='light'?'#ffffff':'#212428')+', 0 0 0 3px '+color+', 0 0 10px 3px color-mix(in srgb, '+color+' '+(mode==='light'?78:65)+'%, transparent)');
+     const missing=row('.source-missing:not(.todo-highlighted)'),highlighted=row('.source-missing.todo-highlighted:not(.schedule-skipped)');
+     const skip=row('.schedule-skipped:not(.todo-highlighted)'),skipHighlighted=row('.schedule-skipped.todo-highlighted:not(.source-missing)'),both=row('.source-missing.schedule-skipped');
+     const toast=style('.toast-attention'),system=style('.toast-warning');
+     const expectedSystem=mode==='light'?['rgb(235, 237, 240)','rgb(160, 168, 178)','rgb(70, 81, 93)','rgb(83, 96, 108)']:['rgb(48, 53, 59)','rgb(154, 165, 176)','rgb(224, 227, 231)','rgb(192, 200, 208)'];
+     const actualSystem=[system.backgroundColor,system.borderLeftColor,system.color,style('.toast-warning .toast-message').color];
+     const expectedToastText=resolvedColor(mode==='light'?'color-mix(in srgb, '+fg+' 85%, black)':fg);
+     const checks={
+      normal:row('.normal').line===resolvedColor(token('primary-color')),
+      missing:missing.bg===bg&&missing.line===color&&style('.source-missing:not(.todo-highlighted) .future-todo-type').color===fg,
+      highlight:highlighted.bg===bg&&highlighted.line===color&&highlighted.shadow===expectedShadow,
+      skip:skip.bg===skipBg&&skip.line===skipColor&&style('.schedule-skipped:not(.todo-highlighted) .future-todo-type').color===skipText,
+      skipHighlight:skipHighlighted.bg===skipBg&&skipHighlighted.line===color&&skipHighlighted.shadow===expectedShadow&&style('.schedule-skipped.todo-highlighted:not(.source-missing) .future-todo-type').color===skipText,
+      both:both.bg===bg&&both.line===color&&both.shadow===expectedShadow,
+      toast:toast.backgroundColor===bg&&toast.borderLeftColor===color&&toast.color===expectedToastText&&style('.toast-attention .toast-action').borderTopColor===color&&style('.toast-attention .toast-action').color===expectedToastText,
+      system:expectedSystem.every((expected,i)=>actualSystem[i]===expected)&&getComputedStyle(document.getElementById('notify-start-empty')).color===expectedSystem[2],
+      danger:style('.delete-btn').color===(mode==='light'?'rgb(217, 48, 37)':'rgb(242, 139, 130)')
+     };
+     colors.push({mode,warning,checks});
+    }
+    fixture.remove();ColorSettings.apply(saved);return colors;
+   });
+   assert.equal(cases.length,10);
+   for(const item of cases)for(const [key,ok] of Object.entries(item.checks))assert.equal(ok,true,item.mode+' '+item.warning+' '+key);
+   await ctx.close();console.log('PASS warning roles: 10 palettes, review/toast/highlights, fixed skip/system gray/danger red');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

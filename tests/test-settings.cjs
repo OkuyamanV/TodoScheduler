@@ -271,6 +271,18 @@ test('color settings: five swatches per role, current selection and section orde
  assert.ok(html.indexOf('id="settings-section-taskCompletion-toggle"')<html.indexOf('id="settings-section-colorSettings-toggle"'));
  assert.ok(html.indexOf('id="settings-section-colorSettings-toggle"')<html.indexOf('id="settings-section-dataManagement-toggle"'));
 });
+test('color settings: usage descriptions are visible and associated with each color group, including fixed-color note',()=>{
+ const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
+ const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/modal.css'),'utf8');
+ for(const [role,desc] of Object.entries({main:'タイトル・設定ボタン・アイコンなど',complete:'完了ボタン・完了時刻・エフェクトなど',warning:'時間超過・確認が必要な予定など'})){
+  assert.ok(html.includes('id="theme-'+role+'-description">'+desc+'</div>'));
+  const describedBy='theme-'+role+'-description'+(role==='warning'?' theme-warning-note':'');
+  assert.ok(html.includes('id="theme-'+role+'-choices" role="group" aria-labelledby="theme-'+role+'-label" aria-describedby="'+describedBy+'"'));
+ }
+ assert.match(html,/id="theme-warning-note">※ 削除・エラー・システム通知・スキップは固定色<\/p>/);
+ assert.match(css,/\.theme-role-heading\s*\{[^}]*flex-wrap: wrap;/);
+ assert.match(css,/@media \(max-width: 600px\) \{\s*\.theme-role-heading \{[^}]*flex-direction: column;/);
+});
 test('color settings: live preview without persistence, cancel and explicit confirmation save',()=>{
  const h=setup(undefined,undefined,{colorConfig:defaultColors});
  for(const [role,id] of roleEntries(mixedColors)) h.get('theme-'+role+'-'+id).click();
