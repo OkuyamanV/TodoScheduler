@@ -32,7 +32,8 @@ function setup(config, sectionStates, {keys=["taskManagement","notification","ta
  const ctx=vm.createContext({window:{scrollX:0,scrollY:0,innerWidth:width,matchMedia:q=>q==='(prefers-color-scheme: dark)'?media:({matches:width<=600}),getComputedStyle:()=>({getPropertyValue:()=> '16px'}),scrollTo(){}},localStorage:{getItem:k=>entries[k]??null,setItem:(k,v)=>{if(failSectionWrite&&k==='settingsSectionStates')throw Error('storage blocked');entries[k]=v}},document:{addEventListener(type,fn){if(!documentHandlers.has(type))documentHandlers.set(type,[]);documentHandlers.get(type).push(fn)},documentElement:root,body:{children:[overlay,confirm]},getElementById:get,get activeElement(){return activeElement}},Event:class{constructor(type){this.type=type}},App:{updateView(){updates.push('update')}},TodoNotifier:{isToastEnabled:()=>vm.runInContext('TodoStore.notifyConfig.showToast',ctx),applyToastSetting(previous){toastChanges.push([previous,vm.runInContext('TodoStore.notifyConfig.showToast',ctx)])}},SoundManager:{playPreview(){},playComplete(){}},EffectManager:{playPreview(id){effectEvents.push(id)},stopPreview(){effectEvents.push('stop')}}});
  const run=s=>vm.runInContext(s,ctx);
  for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/settingsModal.js']) run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
- run('ColorSettings.watchSystemMode();NotifySettingsModal.init();NotifySettingsModal.open()');
+ get('app-favicon').setAttribute('href','images/favicon.png');
+ run('ColorSettings.applyCommitted(ColorSettings.load());ColorSettings.watchSystemMode();NotifySettingsModal.init();NotifySettingsModal.open()');
  const skip=get('skip-missed-tasks-toggle'),group=get('max-missed-task-days-group'),down=get('missed-task-days-decrease'),up=get('missed-task-days-increase'),value=get('missed-task-days-value'),stepper=get('max-missed-task-days-stepper');
  const changeSkip=v=>{skip.checked=v;skip.dispatchEvent({type:'change'})};
  function swipe(dx,dy,{cancel=false,verticalFirst=false,multi=false,cancelable=true}={}){
@@ -285,6 +286,25 @@ test('color settings: live preview without persistence, cancel and explicit conf
  assert.deepEqual(h.root.attributes,{'data-color-mode':'light','data-theme-main':'pink','data-theme-complete':'lime','data-theme-warning':'gray'});
  assert.equal(Object.hasOwn(JSON.parse(h.entries.notifyConfig),'colorConfig'),false);
  h.run('NotifySettingsModal.open()');assert.equal(h.dirty(),false);
+});
+test('favicon: main preview, cancel, discard, save and non-main changes',()=>{
+ const h=setup(undefined,undefined,{colorConfig:mixedColors});
+ const link=h.get('app-favicon'),href=()=>link.getAttribute('href');
+ assert.equal(href(),'images/favicon-pink.png');
+ h.get('theme-main-purple').click();assert.equal(href(),'images/favicon-pink.png');
+ h.get('notify-cancel').click();assert.equal(href(),'images/favicon-pink.png');
+ h.run('NotifySettingsModal.open()');h.get('theme-main-green').click();
+ h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-cancel').click();
+ assert.equal(href(),'images/favicon-pink.png');
+ h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-discard').click();
+ assert.equal(href(),'images/favicon-pink.png');
+ h.run('NotifySettingsModal.open()');h.get('theme-main-yellow').click();
+ h.get('notify-save-btn').click();assert.equal(href(),'images/favicon-yellow.png');
+ h.run('NotifySettingsModal.open()');changeMode(h,'system');h.get('theme-complete-light-blue').click();h.get('theme-warning-red').click();
+ h.get('notify-save-btn').click();h.setOSDark(true);assert.equal(href(),'images/favicon-yellow.png');
+ h.run('NotifySettingsModal.open()');h.get('theme-main-blue').click();
+ h.run('ModalManager.requestClose("notify-settings-modal")');h.get('save-confirm-save').click();
+ assert.equal(href(),'images/favicon.png');
 });
 test('color settings: dropdown previews mode, cancel and save preserve role presets',()=>{
  const h=setup(undefined,undefined,{colorConfig:mixedColors,keys:[...allKeys,'colorSettings']});

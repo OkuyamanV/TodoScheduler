@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Todo Scheduler</title>
 
-    <link rel="icon" type="image/png" sizes="32x32" href="images/favicon.png">
+    <link id="app-favicon" rel="icon" type="image/png" sizes="32x32" href="images/favicon.png">
     <link rel="apple-touch-icon" sizes="180x180" href="images/apple-touch-icon.png">
 
     <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,7 @@
 
     <!-- 初回描画前に保存済み配色を適用し、ダークモードの白いちらつきを抑える。 -->
     <script src="script/colorSettings.js"></script>
-    <script>ColorSettings.apply(ColorSettings.load());</script>
+    <script>ColorSettings.applyCommitted(ColorSettings.load());</script>
 
     <link rel="stylesheet" href="css/base.css">
     <link rel="stylesheet" href="css/toast.css">

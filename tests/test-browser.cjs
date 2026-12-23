@@ -4,7 +4,7 @@ const site=path.join(__dirname,'../docs');
 const server=http.createServer((req,res)=>{
  const p=path.join(site,new URL(req.url,'http://localhost').pathname.replace(/^\//,'')||'index.html');
  if(!p.startsWith(site+path.sep)||!fs.existsSync(p)||fs.statSync(p).isDirectory()){res.statusCode=404;return res.end()}
- res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wav':'audio/wav'})[path.extname(p)]||'application/octet-stream');
+ res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wav':'audio/wav','.png':'image/png'})[path.extname(p)]||'application/octet-stream');
  fs.createReadStream(p).pipe(res);
 });
 (async()=>{
@@ -1456,6 +1456,40 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await stored(),savedConfig(mixed));
    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#1a73e8');
    console.log('PASS theme settings '+width+'px: five swatches per role, 125 combinations, live preview/effects/cancel/save/reload and fixed colors');
+  });
+  await runCase('committed favicon without reload',async()=>{
+   const ctx=await browser.newContext({viewport:{width:1024,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const control=id=>page.locator('#'+id),favicon=()=>control('app-favicon').getAttribute('href');
+   const openSettings=async()=>{
+    await control('notify-setup').click();
+    const toggle=control('settings-section-colorSettings-toggle');
+    if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+   };
+   assert.equal(await favicon(),'images/favicon.png');
+   let navigations=0;page.on('framenavigated',f=>{if(f===page.mainFrame())navigations++});
+   for(const main of ['pink','purple','green','yellow','blue']){
+    const before=await favicon(),expected=main==='blue'?'images/favicon.png':`images/favicon-${main}.png`;
+    await openSettings();await control('theme-main-'+main).click();
+    assert.equal(await favicon(),before);
+    await control('notify-save-btn').click();assert.equal(await favicon(),expected);
+    const dimensions=await page.evaluate(async()=>{
+     const image=new Image();image.src=document.getElementById('app-favicon').href;await image.decode();
+     return [image.naturalWidth,image.naturalHeight];
+    });
+    assert.deepEqual(dimensions,[32,32]);assert.equal(navigations,0);
+   }
+   await openSettings();await control('theme-main-pink').click();await control('notify-cancel').click();
+   assert.equal(await favicon(),'images/favicon.png');
+   await openSettings();await control('theme-main-green').click();await control('notify-save-btn').click();
+   assert.equal(await favicon(),'images/favicon-green.png');assert.equal(navigations,0);
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await favicon(),'images/favicon-green.png');
+   assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'),'images/apple-touch-icon.png');
+   assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'manifest.webmanifest');
+   assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#1a73e8');
+   await ctx.close();console.log('PASS favicon: five valid PNGs, preview/cancel/save/reload, no navigation on save and unchanged PWA metadata');
   });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");

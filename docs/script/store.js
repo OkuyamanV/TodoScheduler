@@ -658,7 +658,7 @@ const TodoStore = {
         const config = ColorSettings.normalize(newConfig);
         localStorage.setItem('colorConfig', JSON.stringify(config));
         this.colorConfig = config;
-        ColorSettings.apply(config);
+        ColorSettings.applyCommitted(config);
     },
 
     // ========================================================
