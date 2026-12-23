@@ -39,7 +39,7 @@ const DataManagement = {
         TodoStore.taskConfig = state.settings.taskConfig;
         TodoStore.notifyConfig = state.settings.notifyConfig;
         TodoStore.colorConfig = state.settings.colorConfig;
-        ColorSettings.apply(TodoStore.colorConfig);
+        ColorSettings.applyCommitted(TodoStore.colorConfig);
     },
     initialTodoNames(width) {
         // 文言専用の境界。描画・CSSのブレークポイントは変更しない。

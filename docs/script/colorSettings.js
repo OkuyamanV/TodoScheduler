@@ -67,6 +67,17 @@ const ColorSettings = {
         this.apply(TodoStore.colorConfig);
     },
 
+    // faviconは確定したメインカラーだけに連動し、プレビューでは変更しない。
+    applyCommitted(value) {
+        this.apply(value);
+        if (typeof document === 'undefined') return;
+        const link = document.getElementById('app-favicon');
+        if (!link) return;
+        const { main } = this.normalize(value);
+        const href = main === 'blue' ? 'images/favicon.png' : `images/favicon-${main}.png`;
+        if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    },
+
     apply(value) {
         const config = this.normalize(value);
         if (typeof document === 'undefined') return;
