@@ -91,4 +91,45 @@ test('modal automatic scroll follows a still-visible anchor; scrolling it out of
   isVisible=false;body.scrollTop=90;choice.onScroll(body);assert.equal(closes,1);
  }finally{choice.active=null;choice.scrollOffsets.clear();choice.isAnchorVisible=visible;choice.position=position;choice.close=close;}
 });
+test('fixed modal visibility is clipped by its own scroll area, never the scroll-locked page',()=>{
+ const win=run('window');
+ const node=(parent,rect,overflowX='visible',overflowY='visible')=>({
+  parentElement:parent,getBoundingClientRect:()=>rect,style:{overflowX,overflowY}
+ });
+ // With the body fixed, the root may have no in-flow height. The fixed overlay
+ // is nevertheless laid out against the viewport, not against either ancestor.
+ const html=node(null,{left:0,right:320,top:0,bottom:0},'hidden','hidden');
+ const lockedBody=node(html,{left:0,right:320,top:-500,bottom:100},'hidden','hidden');
+ const modal=node(lockedBody,{left:0,right:320,top:0,bottom:420});
+ const clip=node(modal,{left:20,right:300,top:80,bottom:360},'hidden','auto');
+ let rect={left:40,right:200,top:180,bottom:220};
+ const trigger={parentElement:clip,closest:selector=>selector==='.modal-overlay'?modal:null,getBoundingClientRect:()=>rect};
+ const getViewport=choice.getViewport,sty=win.getComputedStyle;
+ choice.getViewport=()=>({left:0,right:320,top:0,bottom:420});
+ win.getComputedStyle=el=>el.style;
+ try{
+  assert.equal(choice.isAnchorVisible(trigger),true,'background root and fixed body are not clipping ancestors');
+  rect={left:40,right:200,top:370,bottom:410};assert.equal(choice.isAnchorVisible(trigger),false,'actual modal scrollport clips anchor');
+  rect={left:40,right:200,top:340,bottom:380};assert.equal(choice.isAnchorVisible(trigger),true,'partially visible anchor is still usable');
+ }finally{choice.getViewport=getViewport;win.getComputedStyle=sty;}
+});
+test('fixed modal scroll tracking stops at its overlay, not the locked page',()=>{
+ const win=run('window');win.scrollX=0;win.scrollY=0;
+ const html={parentElement:null,scrollLeft:0,scrollTop:0};
+ const page={parentElement:html,scrollLeft:0,scrollTop:0};
+ const modal={parentElement:page,scrollLeft:0,scrollTop:0};
+ const panel={parentElement:modal,scrollLeft:0,scrollTop:20};
+ const trigger={parentElement:panel,closest:()=>modal};
+ const close=choice.close,position=choice.position,visible=choice.isAnchorVisible;
+ let moves=0,closes=0;
+ choice.close=()=>{closes++;choice.active=null;return true};
+ choice.position=()=>{moves++};choice.isAnchorVisible=()=>true;
+ try{
+  choice.active={trigger};choice.captureScrollOffsets(trigger);
+  assert.deepEqual([...choice.scrollOffsets.keys()],[panel,modal]);
+  page.scrollTop=30;win.scrollY=60;choice.onScroll(page);choice.onScroll(doc);
+  assert.equal(moves,0);assert.equal(closes,0);assert.ok(choice.active);
+  panel.scrollTop=22;choice.onScroll(panel);assert.equal(moves,1);
+ }finally{choice.active=null;choice.scrollOffsets.clear();choice.close=close;choice.position=position;choice.isAnchorVisible=visible;}
+});
 console.log('Choice menu: '+groups+' test groups');

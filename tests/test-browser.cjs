@@ -45,6 +45,20 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>{
    if(window.__choiceTrace)return;
    window.__choiceTrace=[];
+   const getRect=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
+   const scroll=ChoiceMenu.onScroll;
+   ChoiceMenu.onScroll=function(target){
+    if(this.active&&this.scrollOffsets.has(target)){
+     const before=this.scrollOffsets.get(target),after=this.getScrollOffset(target);
+     if(after.some((v,i)=>Math.abs(v-before[i])>0.5)){
+      const trigger=this.active.trigger;
+      const ancestors=[];
+      for(let el=trigger;el;el=el.parentElement)ancestors.push({tag:el.tagName,id:el.id,rect:getRect(el),overflowY:getComputedStyle(el).overflowY});
+      window.__choiceLastScroll={target:target.id||target.tagName||'document',before,after,ancestors};
+     }
+    }
+    return scroll.call(this,target);
+   };
    const close=ChoiceMenu.close;
    ChoiceMenu.close=function(...args){
     if(this.active){
@@ -60,7 +74,7 @@ const server=http.createServer((req,res)=>{
   try{
    await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
   }catch(error){
-   console.error('Choice state',id,value,await page.evaluate(()=>({active:ChoiceMenu.active?.trigger.id??null,focus:document.activeElement?.id||document.activeElement?.dataset.value,topModal:ModalManager.getTopModal()?.id??null,hidden:ChoiceMenu.menu.hidden,closeTrace:window.__choiceTrace})));
+   console.error('Choice state',id,value,await page.evaluate(()=>({active:ChoiceMenu.active?.trigger.id??null,focus:document.activeElement?.id||document.activeElement?.dataset.value,topModal:ModalManager.getTopModal()?.id??null,hidden:ChoiceMenu.menu.hidden,closeTrace:window.__choiceTrace,lastScroll:JSON.stringify(window.__choiceLastScroll??null)})));
    throw error;
   }
   assert.equal(await page.locator('#'+id).inputValue(),value);
@@ -563,6 +577,17 @@ const server=http.createServer((req,res)=>{
    await c('notify-start-sound-enabled').uncheck();assert.equal(await trigger('notify-start-sound').isDisabled(),true);
    await c('notify-start-sound-enabled').check();assert.equal(await trigger('notify-start-sound').isDisabled(),false);
    await trigger('notify-start-sound').click();
+   // fixedのモーダルはスクロールロックされた背面のbody/htmlとは区別する。
+   const geometry=await page.evaluate(()=>{
+    const trigger=ChoiceMenu.active.trigger;
+    const ancestors=[];
+    for(let el=trigger;el;el=el.parentElement) {
+     const r=el.getBoundingClientRect(),s=getComputedStyle(el);
+     ancestors.push({id:el.id,tag:el.tagName,top:r.top,bottom:r.bottom,overflowY:s.overflowY});
+    }
+    return {visible:ChoiceMenu.isAnchorVisible(trigger),ancestors};
+   });
+   assert.equal(geometry.visible,true,JSON.stringify(geometry));
    // 自動的な小さな位置補正は選択を継続できる。ユーザーの背面ホイールでは閉じる。
    await page.locator('#notify-settings-modal .modal-body').evaluate(el=>{el.scrollTop+=el.scrollTop>5?-2:2});
    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

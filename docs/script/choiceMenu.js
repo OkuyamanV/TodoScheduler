@@ -172,10 +172,13 @@ const ChoiceMenu = {
 
     captureScrollOffsets(trigger) {
         this.scrollOffsets.clear();
+        const modal = trigger.closest('.modal-overlay');
         for (let ancestor = trigger.parentElement; ancestor; ancestor = ancestor.parentElement) {
             this.scrollOffsets.set(ancestor, this.getScrollOffset(ancestor));
+            if (ancestor === modal) break;
         }
-        this.scrollOffsets.set(document, this.getScrollOffset(document));
+        // fixedのモーダルはビューポート基準。背面のページスクロールでは動かない。
+        if (!modal) this.scrollOffsets.set(document, this.getScrollOffset(document));
     },
 
     onScroll(target) {
@@ -194,7 +197,10 @@ const ChoiceMenu = {
     isAnchorVisible(trigger) {
         const rect = trigger.getBoundingClientRect();
         let { left, right, top, bottom } = this.getViewport();
-        for (let ancestor = trigger.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        const modal = trigger.closest('.modal-overlay');
+        // fixedのモーダルでは背面のbody/htmlはクリッピング祖先ではない。
+        // スクロールロック中のhtmlの高さが0でも、モーダル内で見えている要素を誤判定しない。
+        for (let ancestor = trigger.parentElement; ancestor && ancestor !== modal; ancestor = ancestor.parentElement) {
             const style = window.getComputedStyle(ancestor);
             const bounds = ancestor.getBoundingClientRect();
             if (style.overflowX !== 'visible') {
