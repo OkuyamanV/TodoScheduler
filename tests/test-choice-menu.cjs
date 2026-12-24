@@ -53,4 +53,27 @@ test('selected or keyboard-focused item scrolls menu only and uses preventScroll
  item.getBoundingClientRect=()=>({top:5,bottom:45});choice.focusItem(item);assert.equal(menu.scrollTop,73);
  choice.menu=null;
 });
+test('only genuine scroll offsets of trigger ancestors close the menu, not late or unrelated scroll events',()=>{
+ const win=run('window');win.scrollX=0;win.scrollY=120;
+ const root={scrollLeft:0,scrollTop:0,parentElement:null},modalBody={scrollLeft:0,scrollTop:40,parentElement:root},trigger={parentElement:modalBody},wheel={scrollLeft:0,scrollTop:200};
+ let closes=0;const close=choice.close;choice.close=()=>{closes++;choice.active=null;return true};
+ try{
+  choice.active={trigger};choice.captureScrollOffsets(trigger);
+  choice.onScroll(wheel);choice.onScroll(modalBody);choice.onScroll(doc);assert.equal(closes,0);
+  modalBody.scrollTop=50;choice.onScroll(modalBody);assert.equal(closes,1);
+  choice.active={trigger};choice.captureScrollOffsets(trigger);
+  win.scrollY=130;choice.onScroll(doc);assert.equal(closes,2);
+ }finally{choice.close=close;choice.active=null;choice.scrollOffsets.clear();}
+});
+test('anchor layout changes are reflected without closing, preserving the scroll position',()=>{
+ const win=run('window'),callbacks=[];
+ win.requestAnimationFrame=fn=>{callbacks.push(fn);return callbacks.length};
+ const move=choice.position;let moves=0;
+ choice.position=preserve=>{assert.equal(preserve,true);moves++};
+ try{
+  choice.anchorRect={top:20,bottom:60,left:10,right:200};
+  choice.active={trigger:{getClientRects:()=>[1],closest:()=>null,getBoundingClientRect:()=>({top:25,bottom:65,left:10,right:200})}};
+  choice.watchAnchor();callbacks.shift()();assert.equal(moves,1);assert.ok(choice.active);
+ }finally{choice.active=null;choice.anchorFrame=null;choice.anchorRect=null;choice.position=move;}
+});
 console.log('Choice menu: '+groups+' test groups');

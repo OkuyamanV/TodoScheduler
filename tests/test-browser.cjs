@@ -45,7 +45,12 @@ const server=http.createServer((req,res)=>{
   await page.locator('#'+id+'-trigger').click();
   const menu=page.locator('#choice-menu');
   assert.equal(await menu.isVisible(),true);
-  await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
+  try{
+   await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
+  }catch(error){
+   console.error('Choice state',id,value,await page.evaluate(()=>({active:ChoiceMenu.active?.trigger.id??null,focus:document.activeElement?.id||document.activeElement?.dataset.value,topModal:ModalManager.getTopModal()?.id??null,hidden:ChoiceMenu.menu.hidden})));
+   throw error;
+  }
   assert.equal(await page.locator('#'+id).inputValue(),value);
   assert.equal(await menu.isHidden(),true);
  };
@@ -555,7 +560,14 @@ const server=http.createServer((req,res)=>{
    await c('notify-cancel').click();
    // Todo編集時間モードの連動・個別通知音の初期化も共通メニューで操作できる。
    await page.evaluate(()=>App.addFutureTodo());
-   await chooseOption(page,'input-task-type','check');
+   // 開いた直後の遅延フォーカスや時刻ホイールのscroll通知が選択メニューを閉じないこと。
+   await trigger('input-task-type').click();
+   await page.evaluate(()=>{TodoModal.focusName();document.getElementById('start-hour').dispatchEvent(new Event('scroll'))});
+   await page.waitForTimeout(100);
+   assert.equal(await menu.isVisible(),true,'delayed name autofocus must not dismiss the menu');
+   await menu.locator('[data-value="check"]').click({timeout:5000});
+   assert.equal(await c('input-task-type').inputValue(),'check');
+   assert.equal(await menu.isHidden(),true);
    await chooseOption(page,'input-has-time','false');
    assert.equal(await trigger('input-task-type').isDisabled(),true);
    assert.equal(await trigger('input-task-type').locator('.choice-label').textContent(),'チェックして完了');

@@ -81,6 +81,12 @@ html.modal-scroll-locked {
     overflow-wrap: anywhere;
 }
 
+/* 選択中は折り畳み等による自動スクロール補正を抑え、操作位置を維持する。 */
+.modal-overlay:has(> .choice-menu:not([hidden])) .modal-content,
+.modal-overlay:has(> .choice-menu:not([hidden])) .modal-body {
+    overflow-anchor: none;
+}
+
 .modal-body {
     flex: 0 1 auto;
     min-height: 0;

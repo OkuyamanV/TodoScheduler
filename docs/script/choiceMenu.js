@@ -4,6 +4,9 @@ const ChoiceMenu = {
     menu: null,
     active: null,
     anchorRect: null,
+    scrollOffsets: new Map(),
+    viewportRect: null,
+    anchorFrame: null,
 
     init() {
         const selects = document.querySelectorAll('select');
@@ -67,17 +70,12 @@ const ChoiceMenu = {
         document.addEventListener('focusin', event => {
             if (this.active && !this.active.trigger.contains(event.target) && !this.menu.contains(event.target)) this.close();
         });
-        // トリガーの移動時だけ閉じる。メニュー内のスクロールや遅延scroll通知は許容。
-        window.addEventListener('scroll', event => {
-            if (!this.active || (event.target instanceof Node && this.menu.contains(event.target))) return;
-            const rect = this.active.trigger.getBoundingClientRect();
-            if (this.anchorRect && ['top', 'left', 'right', 'bottom'].some(key => Math.abs(rect[key] - this.anchorRect[key]) > 0.5)) {
-                this.close(true);
-            }
-        }, true);
+        // 実際にトリガーの祖先がスクロールした場合のみ閉じる。
+        // 時刻ホイールやメニュー内スクロール、開く前の遅延scroll通知では閉じない。
+        window.addEventListener('scroll', event => this.onScroll(event.target), true);
         window.addEventListener('resize', () => this.close(true));
-        window.visualViewport?.addEventListener('resize', () => this.close(true));
-        window.visualViewport?.addEventListener('scroll', () => this.close(true));
+        window.visualViewport?.addEventListener('resize', () => this.onViewportChange());
+        window.visualViewport?.addEventListener('scroll', () => this.onViewportChange());
     },
 
     getName(select) {
@@ -159,6 +157,52 @@ const ChoiceMenu = {
         this.menu.hidden = false;
         this.position();
         this.focusItem(this.menu.querySelector('[aria-checked="true"]') || this.menu.firstElementChild);
+        this.captureScrollOffsets(control.trigger);
+        this.watchAnchor();
+    },
+
+    getScrollOffset(target) {
+        return target === document ? [window.scrollX, window.scrollY] : [target.scrollLeft, target.scrollTop];
+    },
+
+    captureScrollOffsets(trigger) {
+        this.scrollOffsets.clear();
+        for (let ancestor = trigger.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            this.scrollOffsets.set(ancestor, this.getScrollOffset(ancestor));
+        }
+        this.scrollOffsets.set(document, this.getScrollOffset(document));
+    },
+
+    onScroll(target) {
+        if (!this.active || !this.scrollOffsets.has(target)) return;
+        const previous = this.scrollOffsets.get(target);
+        const current = this.getScrollOffset(target);
+        if (current.some((value, i) => Math.abs(value - previous[i]) > 0.5)) this.close(true);
+    },
+
+    rectChanged(previous, current) {
+        return !!previous && ['top', 'left', 'right', 'bottom'].some(key => Math.abs(current[key] - previous[key]) > 0.5);
+    },
+
+    onViewportChange() {
+        if (this.active && this.rectChanged(this.viewportRect, this.getViewport())) this.close(true);
+    },
+
+    // 折り畳みアニメーション等でトリガーが動く場合はメニューを追従させる。
+    // 背面スクロールによる閉鎖とは別処理とし、選択中だけ監視する。
+    watchAnchor() {
+        if (!this.active) return;
+        this.anchorFrame = window.requestAnimationFrame(() => {
+            this.anchorFrame = null;
+            if (!this.active) return;
+            const trigger = this.active.trigger;
+            if (!trigger.getClientRects().length || trigger.closest('[inert]')) {
+                this.close();
+                return;
+            }
+            if (this.rectChanged(this.anchorRect, trigger.getBoundingClientRect())) this.position(true);
+            this.watchAnchor();
+        });
     },
 
     getViewport() {
@@ -181,22 +225,24 @@ const ChoiceMenu = {
         return { openUp, maxHeight, left, top: Math.max(viewport.top + margin, top) };
     },
 
-    position() {
+    position(preserveScroll = false) {
         const anchor = this.active.trigger.getBoundingClientRect();
         this.anchorRect = anchor;
         const viewport = this.getViewport();
+        this.viewportRect = viewport;
         const availableWidth = Math.max(0, viewport.right - viewport.left - 16);
         const menu = this.menu;
+        const scrollTop = preserveScroll ? menu.scrollTop : 0;
         menu.style.maxHeight = '';
         menu.style.maxWidth = availableWidth + 'px';
         menu.style.minWidth = Math.min(availableWidth, this.active.isHeader ? 126 : Math.max(126, anchor.width)) + 'px';
-        menu.scrollTop = 0;
         const placement = this.getPlacement(anchor, viewport, menu.offsetWidth, menu.offsetHeight);
         menu.style.maxHeight = placement.maxHeight + 'px';
         // 高さ制約でスクロールバーが出ても、右端の揃え方は変えない。
         const actual = this.getPlacement(anchor, viewport, menu.offsetWidth, menu.offsetHeight, placement.openUp);
         menu.style.left = actual.left + 'px';
         menu.style.top = actual.top + 'px';
+        menu.scrollTop = scrollTop;
     },
 
     // フォーカス移動で背面をスクロールさせず、メニュー内だけを選択項目へ移動する。
@@ -227,6 +273,10 @@ const ChoiceMenu = {
         if (!control) return false;
         this.active = null;
         this.anchorRect = null;
+        this.viewportRect = null;
+        this.scrollOffsets.clear();
+        if (this.anchorFrame !== null) window.cancelAnimationFrame(this.anchorFrame);
+        this.anchorFrame = null;
         this.menu.hidden = true;
         control.trigger.setAttribute('aria-expanded', 'false');
         if (this.menu.parentElement !== document.body) document.body.appendChild(this.menu);

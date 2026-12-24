@@ -12,6 +12,7 @@ const TodoModal = {
     overrideRef: null,
     overrideLoadedDate: null,
     overrideLoadedSettings: null,
+    nameFocusRequest: null,
 
     // --------------------------------------------------------
     // 1. 初期化
@@ -441,10 +442,15 @@ const TodoModal = {
     },
 
     focusName() {
+        const request = {};
+        this.nameFocusRequest = request;
         setTimeout(() => {
-            // 別のモーダルが開いた場合や閉じた直後はフォーカスを奪わない
-            if (ModalManager.getTopModal()?.id === 'todo-modal') {
-                document.getElementById('input-todo-name').focus();
+            // 開いた直後の同じセッションで、まだモーダル自身にフォーカスがある場合だけ。
+            // 先に入力欄や選択メニューを操作し始めたユーザーのフォーカスを奪わない。
+            const modal = ModalManager.getTopModal();
+            if (this.nameFocusRequest === request && modal?.id === 'todo-modal' &&
+                document.activeElement === modal) {
+                document.getElementById('input-todo-name').focus({ preventScroll: true });
             }
         }, 50);
     },
