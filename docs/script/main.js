@@ -46,7 +46,7 @@ const App = {
         TodoNotifier.init();
 
         // ユーザー操作のイベントリスナーを登録
-        HeaderChoice.init();
+        ChoiceMenu.init();
         this.bindEvents();
 
         // アプリ起動時の「現在時刻」を記録
@@ -468,7 +468,7 @@ const App = {
         const sortDaily = document.querySelector('#sort-daily').value;
         const time = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const viewMode = document.getElementById('current-view-mode').value;
-        HeaderChoice.refresh();
+        ChoiceMenu.refresh();
 
         // 保存済みのデータを基準に未展開分を判定し、日替わり前の履歴で重複を防ぐ
         const currentData = TodoStore.currentData;

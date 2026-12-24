@@ -170,6 +170,7 @@ const TodoModal = {
         draft.hasTime = hasTime;
         this.applyCompletionMethod();
         this.refreshNotificationSettings();
+        ChoiceMenu.refresh();
     },
 
     applyCompletionMethod() {
@@ -383,6 +384,7 @@ const TodoModal = {
             get(`todo-preview-${event}`).disabled = disableSound;
             element('empty').classList.toggle('hidden', methods.inApp || methods.sound);
         }
+        ChoiceMenu.refresh();
     },
 
     getOverrideInitialSettings(target) {

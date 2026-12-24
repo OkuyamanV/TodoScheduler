@@ -187,16 +187,16 @@
                 </div>
 
                 <div class="input-group" id="todo-has-time-group">
-                    <label>時間設定</label>
-                    <select id="input-has-time">
+                    <label id="input-has-time-label">時間設定</label>
+                    <select id="input-has-time" aria-labelledby="input-has-time-label">
                         <option value="true">開始時間と終了時間</option>
                         <option value="false">開始時間のみ</option>
                     </select>
                 </div>
 
                 <div class="input-group" id="task-type-group">
-                    <label for="input-task-type">完了方法</label>
-                    <select id="input-task-type">
+                    <label id="input-task-type-label">完了方法</label>
+                    <select id="input-task-type" aria-labelledby="input-task-type-label">
                         <option value="duration">終了時間に自動完了</option>
                         <option value="check">チェックして完了</option>
                     </select>
@@ -608,28 +608,28 @@
 
                                 <div class="input-group" style="margin-bottom: 14px;">
                                     <div class="setting-switch-row">
-                                        <span class="setting-item-label">タスク完了時のサウンド</span>
+                                        <span class="setting-item-label" id="complete-sound-label">タスク完了時のサウンド</span>
                                         <label class="toggle-switch">
                                             <input type="checkbox" id="complete-sound-toggle">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
                                     <div class="notification-sound-row completion-sound-row">
-                                        <select id="complete-sound-type"></select>
+                                        <select id="complete-sound-type" aria-labelledby="complete-sound-label"></select>
                                         <button type="button" id="btn-preview-complete" class="secondary-btn notification-preview">▶ 試聴</button>
                                     </div>
                                 </div>
 
                                 <div class="input-group" style="margin-bottom: 15px;">
                                     <div class="setting-switch-row">
-                                        <span class="setting-item-label">タスク完全完了時のサウンド</span>
+                                        <span class="setting-item-label" id="full-complete-sound-label">タスク完全完了時のサウンド</span>
                                         <label class="toggle-switch">
                                             <input type="checkbox" id="full-complete-sound-toggle">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
                                     <div class="notification-sound-row completion-sound-row">
-                                        <select id="full-complete-sound-type"></select>
+                                        <select id="full-complete-sound-type" aria-labelledby="full-complete-sound-label"></select>
                                         <button type="button" id="btn-preview-full-complete" class="secondary-btn notification-preview">▶ 試聴</button>
                                     </div>
                                 </div>
@@ -808,7 +808,7 @@
     <script src="script/dataManagementModal.js"></script>
 
     <script src="script/taskManager.js"></script>
-    <script src="script/headerChoice.js"></script>
+    <script src="script/choiceMenu.js"></script>
     <script src="script/main.js"></script>
 </body>
 </html>

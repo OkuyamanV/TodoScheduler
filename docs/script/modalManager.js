@@ -39,6 +39,7 @@ const ModalManager = {
         if (existingIndex !== -1) return existingIndex === this.stack.length - 1;
 
         this.init();
+        ChoiceMenu.close(true);
         const returnFocus = document.activeElement;
 
         // 最初のモーダルを表示する前のスクロール位置を保存する
@@ -50,6 +51,7 @@ const ModalManager = {
         modal.style.display = 'flex';
         this.stack.push({ modal, returnFocus, onClose });
         this.syncLayers();
+        ChoiceMenu.refresh();
 
         // フォーム初期化・入力欄へのフォーカスは各モーダルで行う
         modal.setAttribute('tabindex', '-1');
@@ -98,6 +100,7 @@ const ModalManager = {
         const index = this.stack.findIndex(entry => entry.modal.id === id);
         if (index === -1) return false;
 
+        ChoiceMenu.close();
         const wasTop = index === this.stack.length - 1;
         const [entry] = this.stack.splice(index, 1);
         const { modal, returnFocus } = entry;
@@ -231,6 +234,12 @@ const ModalManager = {
 
         // 暗幕そのものを押した場合のみ。右クリック・複数指は対象外。
         if (!top || event.target !== top || !event.isPrimary || event.button !== 0) return;
+
+        // 選択メニューが開いている場合は、最初の暗幕タップでメニューだけ閉じる。
+        if (ChoiceMenu.isOpenIn(top)) {
+            ChoiceMenu.close(true);
+            return;
+        }
 
         this.backdropPress = {
             modal: top,

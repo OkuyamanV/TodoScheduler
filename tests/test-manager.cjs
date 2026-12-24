@@ -57,6 +57,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     run(fs.readFileSync(__dirname+'/../docs/script/colorSettings.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/store.js','utf8'));
     saves=0;
+    run(fs.readFileSync(__dirname+'/../docs/script/choiceMenu.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/modalManager.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/dialogs.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/todoModal.js','utf8'));
@@ -102,6 +103,13 @@ test('all registered modals close on mouse or touch backdrop, consume click and 
 });
 test('clicking inner content or buttons never dismisses',()=>{
     const h=setup();h.open(ids[0]);h.tap(h.form);assert.equal(h.top(),ids[0]);assert.equal(h.scrolls.length,0);
+});
+test('backdrop first dismisses a shared choice menu without requesting modal close',()=>{
+    const h=setup();h.open(ids[0]);
+    h.run("var choiceCloseCount=0;ChoiceMenu.active={trigger:document.getElementById('input-todo-name')};ChoiceMenu.close=function(){if(!this.active)return false;this.active=null;choiceCloseCount++;return true}");
+    assert.equal(h.run("ChoiceMenu.isOpenIn(ModalManager.getTopModal())"),true);
+    h.tap(h.get(ids[0]));assert.equal(h.run('choiceCloseCount'),1);assert.equal(h.top(),ids[0]);assert.ok(h.locked());
+    h.tap(h.get(ids[0]));assert.equal(h.top(),null);assert.equal(h.run('choiceCloseCount'),1);
 });
 test('drag from content onto backdrop, or from backdrop onto content, does not dismiss',()=>{
     const h=setup();h.open(ids[0]);const modal=h.get(ids[0]);

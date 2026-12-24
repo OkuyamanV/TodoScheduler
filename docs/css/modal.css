@@ -232,6 +232,27 @@ select {
     font-size: 1rem;
 }
 
+/* フォーム用の見た目は従来のselectと同じ余白・文字サイズ。メニュー自体は共通。 */
+.form-choice-trigger {
+    padding: 10px;
+    font-size: 1rem;
+    min-width: 0;
+    min-height: 40px;
+    text-align: left;
+}
+
+.form-choice-trigger .choice-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.form-choice-trigger:disabled {
+    color: var(--text-muted);
+    background: var(--surface-muted);
+    cursor: default;
+}
+
 .hidden {
     display: none !important;
 }
@@ -1025,7 +1046,8 @@ select {
     font-weight: normal;
     margin: 0;
 }
-.notification-sound-row select {
+.notification-sound-row select,
+.notification-sound-row .form-choice-trigger {
     flex: 1 1 90px;
     width: auto;
     min-width: 0;

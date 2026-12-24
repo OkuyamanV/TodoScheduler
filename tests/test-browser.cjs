@@ -40,9 +40,10 @@ const server=http.createServer((req,res)=>{
  const storage=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('weeklyTodo')));
  const draft=page=>page.locator('#input-todo-name').inputValue();
  const save=page=>page.locator('#modal-save').click();
- const chooseHeader=async(page,id,value)=>{
+ const chooseOption=async(page,select,value)=>{
+  const id=typeof select==='string'?select:await select.getAttribute('id');
   await page.locator('#'+id+'-trigger').click();
-  const menu=page.locator('#header-choice-menu');
+  const menu=page.locator('#choice-menu');
   assert.equal(await menu.isVisible(),true);
   await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
   assert.equal(await page.locator('#'+id).inputValue(),value);
@@ -239,13 +240,13 @@ const server=http.createServer((req,res)=>{
     assert.ok(layout.warning.left>=layout.title.right&&layout.warning.right<=layout.header.right+1&&layout.warning.width>0,JSON.stringify(layout));
    };
    await name.fill('開始のみの長いタスク名を省略する表示確認');
-   await page.locator('#input-has-time').selectOption('false');
+   await chooseOption(page,page.locator('#input-has-time'),'false');
    for(const invalidDate of ['2026-12-13','']){
     await date.fill(invalidDate);await save(page);assert.equal(await top(page),'todo-modal');
     await checkHeader('予定日は今日以降の日付を設定してください');assert.equal((await todos()).length,0);
    }
    await date.fill('2026-12-14');
-   await page.locator('#input-has-time').selectOption('true');await page.locator('#input-task-type').selectOption('duration');
+   await chooseOption(page,page.locator('#input-has-time'),'true');await chooseOption(page,page.locator('#input-task-type'),'duration');
    await page.evaluate(()=>{TodoModal.setTime('start','11:00');TodoModal.setTime('end','12:00')});
    await save(page);assert.equal(await top(page),'todo-modal');assert.ok(await page.locator('#todo-error-msg').isVisible());
    assert.equal((await todos()).length,0);
@@ -254,14 +255,14 @@ const server=http.createServer((req,res)=>{
    await save(page);assert.equal(await top(page),'todo-modal');
    await checkHeader('終了時間は開始時間よりも後に設定する必要があります');
    assert.equal((await todos()).length,0);
-   await page.locator('#input-has-time').selectOption('false');await page.evaluate(()=>TodoModal.setTime('start','09:00'));
+   await chooseOption(page,page.locator('#input-has-time'),'false');await page.evaluate(()=>TodoModal.setTime('start','09:00'));
    await date.fill('2026-12-16');await save(page);assert.equal(await top(page),null);
    assert.equal(await warningSlot.isVisible(),false);
    const [first]=await todos();
    assert.equal(first.scheduledDate,'2026-12-16');assert.equal(first.hasTime,false);
    assert.equal(await rows.count(),1);assert.equal(await rows.first().locator('.future-todo-time').textContent(),'09:00');
    await add.click();await name.fill('時間経過テスト');await date.fill('2026-12-15');
-   await page.locator('#input-task-type').selectOption('duration');await save(page);
+   await chooseOption(page,page.locator('#input-task-type'),'duration');await save(page);
    assert.equal(await rows.count(),2);
    assert.deepEqual(await rows.locator('.future-todo-date').allTextContents(),['2026/12/15','2026/12/16']);
    assert.equal(await rows.first().locator('.future-todo-time').textContent(),'09:00 ～ 10:00');
@@ -278,8 +279,8 @@ const server=http.createServer((req,res)=>{
     parts.every((p,i)=>p.left>=row.left&&p.right<=row.right&&(i===0||p.left>=parts[i-1].right-1))&&
     whenScroll<=whenWidth+1&&typeScroll<=typeWidth+1),JSON.stringify(sizes));
    if(width===320)assert.ok(sizes[1].nameScroll>sizes[1].nameWidth);
-   await chooseHeader(page,'current-view-mode','completed');assert.equal(await rows.count(),2);
-   await chooseHeader(page,'sort-future','end');assert.equal(await rows.count(),2);
+   await chooseOption(page,'current-view-mode','completed');assert.equal(await rows.count(),2);
+   await chooseOption(page,'sort-future','end');assert.equal(await rows.count(),2);
    assert.equal(await page.locator('#sort-current').inputValue(),'start');
 
    // 編集、日付だけの未保存確認、キャンセル、削除確認。
@@ -357,14 +358,14 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>{TodoModal.setTime('start','09:05');TodoModal.setTime('end','10:00')});
    await save(page);assert.equal(await reserved.count(),0);assert.equal(await current.count(),1);assert.equal((await todos()).find(t=>t.id===same.id).start,'09:05');
    await current.locator('.menu-dots').click();await current.getByRole('button',{name:'完了',exact:true}).click();
-   await chooseHeader(page,'current-view-mode','completed');
+   await chooseOption(page,'current-view-mode','completed');
    await current.locator('.menu-dots').click();await current.getByRole('button',{name:'未完了にする'}).click();
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
    await page.evaluate(()=>{TodoModal.setTime('start','11:30');TodoModal.setTime('end','12:30')});
    await save(page);assert.equal(await reserved.count(),1);assert.equal(await current.count(),0);
    const restored=(await todos()).find(t=>t.name==='今日の予約');
    assert.notEqual(restored.id,same.id);assert.equal(restored.isCompleted,false);
-   await chooseHeader(page,'current-view-mode','incomplete');
+   await chooseOption(page,'current-view-mode','incomplete');
    // 現在のTodoの追加は開始時刻の初期値を現在のまま維持し、変更して未来へ保存できる。
    await page.locator('#current-list .add-btn').click();assert.equal(await date.isVisible(),false);
    assert.equal(await page.locator('.time-picker-block').first().evaluate(el=>el.classList.contains('locked')),false);
@@ -498,6 +499,76 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>ModalManager.close('notify-settings-modal'));assert.equal(await highlighted.count(),3);
    await ctx.close();console.log('PASS schedule review '+width+'px: attention colors, buttons, keyboard, viewport scroll, highlight lifetime, reload and deletion');
   });
+  // すべてのselectを共通化し、モーダル内のメニュー配置・スクロール・無効化・開閉を実UIで検証。
+  for(const width of [320,390,1024])await runCase('shared modal choices '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:420},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{
+    localStorage.setItem('notifyConfig',JSON.stringify({startNotify:true,endNotify:true,startInApp:true,endInApp:true,startSoundEnabled:true,endSoundEnabled:true,startSound:'game4',endSound:'piano2'}));
+   });
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const c=id=>page.locator('#'+id),menu=c('choice-menu'),trigger=id=>c(id+'-trigger');
+   const openSection=async id=>{const b=c('settings-section-'+id+'-toggle');if(await b.getAttribute('aria-expanded')!=='true')await b.click()};
+   const visibleMenu=()=>page.evaluate(()=>{const el=document.getElementById('choice-menu');const r=el.getBoundingClientRect();return {host:el.parentElement.id,left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height,scroll:el.scrollTop,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,inert:el.inert}});
+   const controls=await page.locator('select').evaluateAll(els=>els.map(el=>({id:el.id,hidden:el.hidden,trigger:document.getElementById(el.id+'-trigger')?.getAttribute('aria-haspopup')})));
+   assert.equal(controls.length,16);assert.ok(controls.every(el=>el.hidden&&el.trigger==='menu'));
+   assert.equal(await menu.count(),1);
+   await c('notify-setup').click();await openSection('notification');
+   await trigger('notify-start-sound').scrollIntoViewIfNeeded();
+   await trigger('notify-start-sound').click();
+   assert.equal(await menu.isVisible(),true);
+   let r=await visibleMenu();assert.equal(r.host,'notify-settings-modal');assert.equal(r.inert,false);
+   assert.ok(r.left>=0&&r.right<=width+1&&r.top>=0&&r.bottom<=421&&r.height>0,JSON.stringify(r));
+   const selected=menu.locator('[aria-checked="true"]');
+   assert.equal(await selected.getAttribute('data-value'),'game4');
+   assert.equal(await selected.evaluate(el=>document.activeElement===el),true);
+   const bounds=await selected.boundingBox();assert.ok(bounds.y>=r.top-1&&bounds.y+bounds.height<=r.bottom+1);
+   assert.ok(r.scrollHeight>r.clientHeight&&r.scroll>0,'long menu must scroll selected item into view');
+   await menu.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'))});
+   assert.equal(await menu.isVisible(),true);
+   await page.keyboard.press('Home');await page.keyboard.press('End');assert.equal(await selected.evaluate(el=>document.activeElement===el),true);
+   await page.keyboard.press('Escape');assert.equal(await menu.isHidden(),true);assert.equal(await top(page),'notify-settings-modal');
+   assert.equal(await trigger('notify-start-sound').evaluate(el=>el===document.activeElement),true);
+   // Dark backdrop closes the menu only, regardless of the modal's dirty state.
+   await trigger('notify-start-sound').click();await page.mouse.click(1,1);
+   assert.equal(await menu.isHidden(),true);assert.equal(await top(page),'notify-settings-modal');
+   // When a nested modal opens, the shared menu cannot remain above it or inert in the wrong place.
+   await trigger('notify-start-sound').click();
+   await page.evaluate(()=>ModalManager.open('data-management-modal'));
+   assert.equal(await menu.isHidden(),true);assert.equal(await top(page),'data-management-modal');
+   await page.evaluate(()=>ModalManager.close('data-management-modal'));
+   await trigger('notify-start-sound').click();assert.equal((await visibleMenu()).host,'notify-settings-modal');
+   await page.keyboard.press('Escape');
+   await chooseOption(page,'notify-start-sound','piano3');
+   assert.equal(await trigger('notify-start-sound').locator('.choice-label').textContent(),'ピアノ3');
+   await c('notify-start-sound-enabled').uncheck();assert.equal(await trigger('notify-start-sound').isDisabled(),true);
+   await c('notify-start-sound-enabled').check();assert.equal(await trigger('notify-start-sound').isDisabled(),false);
+   await trigger('notify-start-sound').click();
+   await page.locator('#notify-settings-modal .modal-body').evaluate(el=>{el.scrollTop=el.scrollTop>5?0:el.scrollHeight});
+   await page.waitForFunction(()=>document.getElementById('choice-menu').hidden);
+   await c('notify-cancel').click();assert.equal(await top(page),null);
+   await c('notify-setup').click();await openSection('notification');
+   assert.equal(await c('notify-start-sound').inputValue(),'game4');
+   assert.equal(await trigger('notify-start-sound').locator('.choice-label').textContent(),'ゲーム4');
+   await c('notify-cancel').click();
+   // Todo編集時間モードの連動・個別通知音の初期化も共通メニューで操作できる。
+   await page.evaluate(()=>App.addFutureTodo());
+   await chooseOption(page,'input-task-type','check');
+   await chooseOption(page,'input-has-time','false');
+   assert.equal(await trigger('input-task-type').isDisabled(),true);
+   assert.equal(await trigger('input-task-type').locator('.choice-label').textContent(),'チェックして完了');
+   await chooseOption(page,'input-has-time','true');
+   assert.equal(await trigger('input-task-type').isDisabled(),false);
+   await page.locator('label:has(#todo-notify-default)').click();
+   await chooseOption(page,'todo-notify-start-sound','piano4');
+   assert.equal(await trigger('todo-notify-start-sound').locator('.choice-label').textContent(),'ピアノ4');
+   await c('modal-cancel').click();assert.equal(await top(page),null);
+   assert.equal(await menu.count(),1);assert.equal(await menu.isHidden(),true);
+   await ctx.close();
+   console.log('PASS shared modal choices '+width+'px: all selects, viewport clipping, scrolling, keyboard, backdrop, nested modals, disabled and draft sync');
+  });
   // スキップの実UI。狭幅、未保存確認、期間競合の2導線、解除と日替わり。
   for(const width of [320,390,768,1024])await runCase('schedule skip '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
@@ -596,12 +667,12 @@ const server=http.createServer((req,res)=>{
    await control('notify-setup').click();await control('settings-section-notification-toggle').click();
    assert.equal(await control('notify-start-in-app').isChecked(),true);
    assert.equal(await control('notify-start-sound-enabled').isChecked(),false);
-   assert.equal(await control('notify-start-sound').isDisabled(),true);
+   assert.equal(await control('notify-start-sound').isDisabled(),true);assert.equal(await control('notify-start-sound-trigger').isDisabled(),true);
    assert.equal(await control('notify-end-details').isVisible(),false);
    await control('notify-start-in-app').uncheck();
    assert.equal(await control('notify-start-empty').isVisible(),true);
    await control('notify-start-sound-enabled').check();
-   await control('notify-start-sound').selectOption('piano2');
+   await chooseOption(page,control('notify-start-sound'),'piano2');
    assert.equal(await control('notify-start-empty').isVisible(),false);
    await control('notify-save-btn').click();
    await page.evaluate(()=>App.addFutureTodo());
@@ -652,12 +723,12 @@ const server=http.createServer((req,res)=>{
        assert.equal(await inApp.isDisabled(),true);
      }
    }
-   await control('todo-notify-start-sound').selectOption('game4');
+   await chooseOption(page,control('todo-notify-start-sound'),'game4');
    await page.evaluate(()=>{window.previewed=[];SoundManager.playPreview=id=>window.previewed.push(id)});
    await control('todo-preview-start').click();assert.deepEqual(await page.evaluate(()=>window.previewed),['game4']);
-   await control('input-has-time').selectOption('false');assert.equal(await control('todo-notify-end-group').isVisible(),false);
-   await control('input-has-time').selectOption('true');assert.equal(await control('todo-notify-end-group').isVisible(),true);
-   for(const id of ['todo-notify-start-in-app','todo-notify-start-sound','todo-preview-start','todo-notify-end-sound','todo-preview-end']){
+   await chooseOption(page,control('input-has-time'),'false');assert.equal(await control('todo-notify-end-group').isVisible(),false);
+   await chooseOption(page,control('input-has-time'),'true');assert.equal(await control('todo-notify-end-group').isVisible(),true);
+   for(const id of ['todo-notify-start-in-app','todo-notify-start-sound-trigger','todo-preview-start','todo-notify-end-sound-trigger','todo-preview-end']){
      const rect=await control(id).boundingBox();assert.ok(rect&&rect.x>=0&&rect.x+rect.width<=width+1,id+' overflow');
    }
    await control('modal-save').click();assert.equal(await top(page),null);
@@ -720,7 +791,7 @@ const server=http.createServer((req,res)=>{
     assert.ok(Math.abs(fontSize-.9)<.01,'notification text must not shrink');
     const soundRow=details.locator('.notification-sound-row'),soundLabel=soundRow.locator(':scope > label');
     const soundControls=soundRow.locator('.settings-notification-sound-controls');
-    const select=control('notify-'+event+'-sound'),preview=control('btn-preview-'+event);
+    const select=control('notify-'+event+'-sound-trigger'),preview=control('btn-preview-'+event);
     const [soundRowBox,labelBox,controlsBox,selectBox,buttonBox]=await Promise.all([soundRow.boundingBox(),soundLabel.boundingBox(),soundControls.boundingBox(),select.boundingBox(),preview.boundingBox()]);
     assert.ok(sameLine(selectBox,buttonBox)&&Math.abs(buttonBox.x-selectBox.x-selectBox.width-8)<=1,'select and preview must stay together');
     assert.ok(fits(controlsBox,soundRowBox)&&fits(selectBox,controlsBox)&&fits(buttonBox,controlsBox),'sound controls must fit their row');
@@ -728,14 +799,14 @@ const server=http.createServer((req,res)=>{
      assert.ok(labelBox.y+labelBox.height<=controlsBox.y+1&&Math.abs(soundRowBox.x-controlsBox.x)<=1,'only sound label may wrap');
     }
     if(width===1024)assert.ok(sameLine(labelBox,controlsBox),'wide sound controls remain inline');
-    await control('notify-'+event+'-sound-enabled').uncheck();assert.equal(await preview.isDisabled(),true);
-    await control('notify-'+event+'-sound-enabled').check();assert.equal(await preview.isDisabled(),false);
+    await control('notify-'+event+'-sound-enabled').uncheck();assert.equal(await preview.isDisabled(),true);assert.equal(await select.isDisabled(),true);
+    await control('notify-'+event+'-sound-enabled').check();assert.equal(await preview.isDisabled(),false);assert.equal(await select.isDisabled(),false);
    }
    await showSection('taskCompletion');
    const sizes=await page.locator('#notify-settings-modal .notification-preview').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,width:r.width,height:r.height}}));
    assert.equal(sizes.length,6);assert.ok(sizes.every(b=>Math.abs(b.width-sizes[0].width)<=1&&Math.abs(b.height-sizes[0].height)<=1&&b.x>=0&&b.x+b.width<=width+1),JSON.stringify(sizes));
    for(const [selectId,buttonId] of [['complete-effect-type','btn-preview-complete-effect'],['full-complete-effect-type','btn-preview-full-complete-effect'],['complete-sound-type','btn-preview-complete'],['full-complete-sound-type','btn-preview-full-complete']]){
-    const select=control(selectId),button=control(buttonId);
+    const select=control(selectId+'-trigger'),button=control(buttonId);
     const [s,b]=await Promise.all([select.boundingBox(),button.boundingBox()]);
     assert.ok(sameLine(s,b)&&Math.abs(b.x-s.x-s.width-8)<=1,'completion preview rows stay aligned');
     assert.ok(Math.abs(b.x-sizes[2].x)<=1,'completion preview buttons align horizontally');
@@ -834,7 +905,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('#current-list .todo-item').count(),0);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>t.fromDailyId==='routine'&&t.isDeleted)),true);
    assert.equal(await page.locator('#future-list').getByText('取り込んだ未来の予定').count(),1);
-   await dismissToast();await chooseHeader(page,'current-view-mode','completed');await settingsOpen();await control('data-reset-open').click();
+   await dismissToast();await chooseOption(page,'current-view-mode','completed');await settingsOpen();await control('data-reset-open').click();
    assert.equal(await control('data-management-confirm-title').textContent(),'データリセットの確認');
    assert.equal(await control('data-management-confirm-title').evaluate(el=>getComputedStyle(el).color),
        await page.locator('#delete-modal h3').evaluate(el=>getComputedStyle(el).color));
@@ -902,13 +973,13 @@ const server=http.createServer((req,res)=>{
    // 実際のホイール位置を変更する（setTimeの初期値をそのまま使わない）。
    await page.evaluate(()=>{document.getElementById('end-hour').scrollTop=11*40;document.getElementById('end-min').scrollTop=30*40});
    await page.waitForFunction(()=>TodoModal.getTime('end')==='11:30');
-   await method.selectOption('check');await carry.check();
-   await timeMode.selectOption('false');assert.equal(await method.isDisabled(),true);assert.equal(await carry.isChecked(),true);
-   await timeMode.selectOption('true');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
+   await chooseOption(page,method,'check');await carry.check();
+   await chooseOption(page,timeMode,'false');assert.equal(await method.isDisabled(),true);assert.equal(await page.locator('#input-task-type-trigger').isDisabled(),true);assert.equal(await carry.isChecked(),true);
+   await chooseOption(page,timeMode,'true');assert.equal(await method.inputValue(),'check');assert.equal(await page.locator('#input-task-type-trigger').isDisabled(),false);assert.equal(await carry.isChecked(),true);
    await page.waitForFunction(()=>!TodoModal.pendingTimes.end);assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'11:30');
-   await method.selectOption('duration');assert.equal(await carry.isChecked(),false);
-   await timeMode.selectOption('false');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
-   await timeMode.selectOption('true');assert.equal(await method.inputValue(),'duration');assert.equal(await carry.isChecked(),false);
+   await chooseOption(page,method,'duration');assert.equal(await carry.isChecked(),false);
+   await chooseOption(page,timeMode,'false');assert.equal(await method.inputValue(),'check');assert.equal(await carry.isChecked(),true);
+   await chooseOption(page,timeMode,'true');assert.equal(await method.inputValue(),'duration');assert.equal(await carry.isChecked(),false);
    await page.waitForFunction(()=>!TodoModal.pendingTimes.end);assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'11:30');
    await page.locator('#modal-cancel').click();
    await page.locator('#future-list .add-btn').click();assert.equal(await page.evaluate(()=>TodoModal.getTime('end')),'10:00');assert.equal(await method.inputValue(),'duration');
@@ -945,8 +1016,8 @@ const server=http.createServer((req,res)=>{
      const trigger=page.locator('#sort-'+key+'-trigger');
      await trigger.scrollIntoViewIfNeeded();
      assert.equal(await trigger.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}),true);
-     await chooseHeader(page,'sort-'+key,'end');
-     await chooseHeader(page,'sort-'+key,'name');
+     await chooseOption(page,'sort-'+key,'end');
+     await chooseOption(page,'sort-'+key,'name');
    }
    assert.deepEqual(await currentNames(),['あさ','あさ','かき']);
    assert.deepEqual(await futureNames(),['あさ','あさ','かき']);
@@ -954,8 +1025,8 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await dailyNames(),['あさ','かき']);assert.deepEqual(await weekNames(),['あさ','かき']);
    assert.ok((await page.locator('#future-list .future-todo-type').allTextContents()).includes('自動完了'));
    assert.ok((await page.locator('#daily-list-container .daily-todo-type').allTextContents()).includes('自動完了'));
-   await chooseHeader(page,'current-view-mode','completed');assert.deepEqual(await currentNames(),['あさ','かき']);
-   await chooseHeader(page,'sort-current','start');assert.deepEqual(await currentNames(),['かき','あさ']);
+   await chooseOption(page,'current-view-mode','completed');assert.deepEqual(await currentNames(),['あさ','かき']);
+   await chooseOption(page,'sort-current','start');assert.deepEqual(await currentNames(),['かき','あさ']);
    assert.equal(await page.locator('#sort-future').inputValue(),'name');
    assert.equal(await page.locator('#sort-week').inputValue(),'name');assert.equal(await page.locator('#sort-daily').inputValue(),'name');
    assert.deepEqual(await ids(),before);
@@ -978,7 +1049,7 @@ const server=http.createServer((req,res)=>{
    await page.addInitScript(()=>{if(localStorage.getItem('notifyConfig')===null)localStorage.setItem('notifyConfig','{}')});
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.evaluate(()=>document.fonts.ready);
-   const view=page.locator('#current-view-mode-trigger'),sort=page.locator('#sort-current-trigger'),menu=page.locator('#header-choice-menu');
+   const view=page.locator('#current-view-mode-trigger'),sort=page.locator('#sort-current-trigger'),menu=page.locator('#choice-menu');
    const checkLayout=async()=>{
     const layout=await page.evaluate(()=>[...document.querySelectorAll('.logo,.section-header h2,.header-choice-trigger,.header-choice-label')].filter(el=>el.getClientRects().length).map(el=>({text:el.textContent,sw:el.scrollWidth,cw:el.clientWidth,left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,height:el.getBoundingClientRect().height})));
     assert.ok(layout.every(e=>e.sw<=e.cw+1&&e.left>=0&&e.right<=width+1&&e.height>0),JSON.stringify(layout));
@@ -998,7 +1069,7 @@ const server=http.createServer((req,res)=>{
    await page.evaluate(()=>document.dispatchEvent(new Event('scroll')));
    assert.equal(await menu.isVisible(),true); // 位置変更済みの遅延scroll通知では閉じない。
    assert.equal(await menu.locator('[aria-checked="true"]').getAttribute('data-value'),'incomplete');
-   assert.equal(await menu.locator('[aria-checked="true"] .header-choice-check').isVisible(),true);
+   assert.equal(await menu.locator('[aria-checked="true"] .choice-menu-check').isVisible(),true);
    await menu.locator('[data-value="completed"]').click();
    assert.equal(await page.locator('#current-section-title').textContent(),'完了したTodo');
    assert.equal(await view.locator('.header-choice-label').textContent(),'完了済みのタスク');
@@ -1014,16 +1085,16 @@ const server=http.createServer((req,res)=>{
    await page.keyboard.press('Home');await page.keyboard.press('Escape');
    assert.equal(await page.locator('#sort-current').inputValue(),'name');assert.equal(await menu.isHidden(),true);
    await view.click();await sort.click();assert.equal(await view.getAttribute('aria-expanded'),'false');assert.equal(await sort.getAttribute('aria-expanded'),'true');
-   assert.equal(await page.locator('#header-choice-menu').count(),1);
+   assert.equal(await page.locator('#choice-menu').count(),1);
    await page.locator('.logo').click();assert.equal(await menu.isHidden(),true);
    await view.click();await page.keyboard.press('Tab');assert.equal(await menu.isHidden(),true);
    assert.equal(await sort.evaluate(el=>el===document.activeElement),true);
    await sort.click();await page.locator('#notify-setup').click();assert.equal(await menu.isHidden(),true);
    assert.equal(await top(page),'notify-settings-modal');await page.locator('#notify-cancel').click();
-   await chooseHeader(page,'current-view-mode','incomplete');await checkLayout();
-   await sort.click();await page.evaluate(()=>window.scrollTo(0,130));await page.waitForFunction(()=>document.getElementById('header-choice-menu').hidden);
+   await chooseOption(page,'current-view-mode','incomplete');await checkLayout();
+   await sort.click();await page.evaluate(()=>window.scrollTo(0,130));await page.waitForFunction(()=>document.getElementById('choice-menu').hidden);
    await page.evaluate(()=>window.scrollTo(0,0));await sort.click();
-   await page.setViewportSize({width,height:700});await page.waitForFunction(()=>document.getElementById('header-choice-menu').hidden);
+   await page.setViewportSize({width,height:700});await page.waitForFunction(()=>document.getElementById('choice-menu').hidden);
    await page.setViewportSize({width,height:760});
    // 下端付近で開く場合も、カードやビューポート外に選択肢が隠れない。
    const week=page.locator('#sort-week-trigger');
@@ -1061,22 +1132,22 @@ const server=http.createServer((req,res)=>{
    await settingsOpen();
    for(const select of [normal,full])assert.deepEqual(await select.locator('option').allTextContents(),['なし','ふわふわ','紙吹雪','きらきら','花びら','花火']);
    assert.equal(await normalPreview.isDisabled(),true);assert.equal(await fullPreview.isDisabled(),false);
-   // 見出しをクリックしてもネイティブselectへ操作が転送されない。
+   // 見出しは操作対象にしない。実際のトリガーだけがメニューを開き、元のselectは保存値を保持する。
    for(const [key,name] of [['complete','タスク完了時のエフェクト'],['full-complete','タスク完全完了時のエフェクト']]){
-    const select=control(key+'-effect-type'),heading=control(key+'-effect-label');
-    assert.equal(await page.getByRole('combobox',{name,exact:true}).count(),1);
+    const select=control(key+'-effect-type'),trigger=control(key+'-effect-type-trigger'),heading=control(key+'-effect-label');
+    assert.equal(await select.isHidden(),true);
+    assert.match(await trigger.getAttribute('aria-label'),new RegExp('^'+name+'：'));
     assert.deepEqual(await heading.evaluate(el=>[el.tagName,getComputedStyle(el).display,getComputedStyle(el).marginBottom]),['SPAN','block','8px']);
     const value=await select.inputValue();
-    await select.focus();assert.equal(await select.evaluate(el=>document.activeElement===el),true);
-    await select.evaluate(el=>{el.blur();el.dataset.testClicks='0';el.addEventListener('click',()=>el.dataset.testClicks=String(Number(el.dataset.testClicks)+1))});
+    await trigger.focus();assert.equal(await trigger.evaluate(el=>document.activeElement===el),true);
     await heading.click();
-    assert.equal(await select.evaluate(el=>document.activeElement===el),false);
-    assert.equal(await select.getAttribute('data-test-clicks'),'0');
+    assert.equal(await control('choice-menu').isHidden(),true);
+    assert.equal(await trigger.getAttribute('aria-expanded'),'false');
     assert.equal(await select.inputValue(),value);
    }
    assert.deepEqual(await readConfig(),before);
    const layout=await page.evaluate(()=>['complete','full-complete'].map(key=>{
-    const select=document.getElementById(key+'-effect-type'),button=document.getElementById('btn-preview-'+key+'-effect');
+    const select=document.getElementById(key+'-effect-type-trigger'),button=document.getElementById('btn-preview-'+key+'-effect');
     const s=select.getBoundingClientRect(),b=button.getBoundingClientRect(),r=select.parentElement.getBoundingClientRect();
     return {s:{x:s.left,right:s.right,y:s.top},b:{x:b.left,right:b.right,y:b.top,sw:button.scrollWidth,cw:button.clientWidth},r:{x:r.left,right:r.right}};
    }));
@@ -1084,13 +1155,13 @@ const server=http.createServer((req,res)=>{
    await fullPreview.click();assert.ok((await particles()).every(p=>p.preview&&p.type==='confetti'));
    assert.ok((await particles()).length>0);
    assert.deepEqual(await readConfig(),before);assert.equal(await page.evaluate(()=>ModalManager.hasUnsavedChanges('notify-settings-modal')),false);
-   await normal.selectOption('powa');assert.equal(await normalPreview.isDisabled(),false);assert.deepEqual(await particles(),[]);
+   await chooseOption(page,normal,'powa');assert.equal(await normalPreview.isDisabled(),false);assert.deepEqual(await particles(),[]);
    await normalPreview.click();const count=await page.evaluate(()=>EffectManager.getResponsiveEffectCount(25));
    assert.equal((await particles()).length,count);
    await normalPreview.click();assert.equal((await particles()).length,count);assert.ok((await particles()).every(p=>p.preview&&p.type==='powa'));
    await control('notify-cancel').click();assert.deepEqual(await particles(),[]);assert.deepEqual(await readConfig(),before);
    await settingsOpen();assert.equal(await normal.inputValue(),'none');assert.equal(await full.inputValue(),'confetti');
-   await normal.selectOption('confetti');await full.selectOption('powa');
+   await chooseOption(page,normal,'confetti');await chooseOption(page,full,'powa');
    await fullPreview.click();await control('notify-save-btn').click();assert.equal(await top(page),null);assert.deepEqual(await particles(),[]);
    assert.equal((await readConfig()).completeEffectType,'confetti');assert.equal((await readConfig()).fullCompleteEffectType,'powa');
    await page.reload({waitUntil:'domcontentloaded'});
@@ -1100,7 +1171,7 @@ const server=http.createServer((req,res)=>{
    await fullPreview.click();assert.ok((await particles()).some(p=>p.preview&&p.type==='powa'));assert.ok((await particles()).some(p=>!p.preview&&p.type==='confetti'));
    await page.keyboard.press('Escape');assert.equal(await top(page),null);
    assert.ok((await particles()).every(p=>!p.preview));assert.ok((await particles()).some(p=>p.type==='confetti'));
-   await chooseHeader(page,'current-view-mode','completed');
+   await chooseOption(page,'current-view-mode','completed');
    await page.locator('#current-list .menu-dots').click({timeout:5000});
    await page.locator('#menu-completed-effect-task .complete-btn').click({timeout:5000});assert.equal(await top(page),'full-complete-modal');
    await control('full-complete-confirm').click();
@@ -1147,8 +1218,8 @@ const server=http.createServer((req,res)=>{
    const before=await readConfig();
    await control('notify-setup').click();
    if(await control('settings-section-taskCompletion-toggle').getAttribute('aria-expanded')!=='true')await control('settings-section-taskCompletion-toggle').click();
-   await control('complete-effect-type').selectOption(effect);
-   await control('full-complete-effect-type').selectOption(effect);
+   await chooseOption(page,control('complete-effect-type'),effect);
+   await chooseOption(page,control('full-complete-effect-type'),effect);
    await control('btn-preview-complete-effect').click();await waitForParticle(true);
    assert.deepEqual(await readConfig(),before);
    await waitForCleanup();
@@ -1159,7 +1230,7 @@ const server=http.createServer((req,res)=>{
    await page.reload({waitUntil:'domcontentloaded'});
    await page.locator('#current-list .check-btn').click({timeout:5000});
    await waitForParticle(false);await waitForCleanup();
-   await chooseHeader(page,'current-view-mode','completed');
+   await chooseOption(page,'current-view-mode','completed');
    await page.locator('#current-list .menu-dots').click({timeout:5000});
    await page.locator('#menu-completed-particle-task .complete-btn').click({timeout:5000});
    assert.equal(await top(page),'full-complete-modal');
@@ -1302,9 +1373,9 @@ const server=http.createServer((req,res)=>{
     const section=control('settings-section-taskCompletion-toggle');
     if(await section.getAttribute('aria-expanded')!=='true')await section.click();
     const select=control(key+'-effect-type'),original=await select.inputValue();
-    await select.selectOption('confetti');await control('btn-preview-'+key+'-effect').click();
+    await chooseOption(page,select,'confetti');await control('btn-preview-'+key+'-effect').click();
     const rgb=await page.evaluate(()=>{const rgb=EffectManager.themeColorRGB;EffectManager.stopPreview();return rgb});
-    await select.selectOption(original);
+    await chooseOption(page,select,original);
     return rgb;
    };
    const active=()=>page.evaluate(()=>Object.fromEntries(['main','complete','warning'].map(role=>[role,document.documentElement.getAttribute('data-theme-'+role)])));
@@ -1465,12 +1536,12 @@ const server=http.createServer((req,res)=>{
    await openSettings();const lightSwatches=await swatchColors();
    assert.equal(await control('theme-mode-select').inputValue(),'light');
    assert.equal(await control('theme-mode-select').locator('option[value="light"]').textContent(),'ライトモード');
-   await control('theme-mode-select').selectOption('dark');await waitMode('dark');
+   await chooseOption(page,control('theme-mode-select'),'dark');await waitMode('dark');
    assert.notDeepEqual(await swatchColors(),lightSwatches);assert.deepEqual(await stored(),savedConfig(defaults));
    assert.equal(await previewFromSettings('complete'),'137, 181, 219');
    await control('notify-cancel').click();await waitMode('light');assert.deepEqual(await swatchColors(),lightSwatches);
    await openSettings();assert.equal(await control('theme-mode-select').inputValue(),'light');
-   await control('theme-mode-select').selectOption('dark');
+   await chooseOption(page,control('theme-mode-select'),'dark');
    for(const [role,id] of Object.entries(mixed))await control('theme-'+role+'-'+id).click();
    await control('notify-save-btn').click();await waitMode('dark');
    assert.deepEqual(await stored(),savedConfig(mixed,'dark'));assert.deepEqual(await active(),mixed);
@@ -1547,7 +1618,7 @@ const server=http.createServer((req,res)=>{
    });
    assert.equal(darkCombos.valid,true);assert.equal(darkCombos.count,125);assert.equal(darkCombos.logos,5);
    assert.ok(darkCombos.minContrast>=4.5,'dark palette text contrast: '+darkCombos.minContrast);
-   await control('theme-mode-select').selectOption('system');await waitMode('light');
+   await chooseOption(page,control('theme-mode-select'),'system');await waitMode('light');
    assert.deepEqual(await stored(),savedConfig(mixed,'dark'));assert.deepEqual(await swatchColors(),lightSwatches);
    await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');assert.deepEqual(await swatchColors(),darkSwatches);
    assert.equal(await previewFromSettings('full-complete'),'150, 197, 81');
@@ -1556,7 +1627,7 @@ const server=http.createServer((req,res)=>{
    await control('notify-save-btn').click();await waitMode('light');
    assert.deepEqual(await stored(),savedConfig(mixed,'system'));assert.deepEqual(await active(),mixed);
    assert.equal(await playedEffectColor(),'204, 228, 168');
-   await openSettings();await control('theme-mode-select').selectOption('light');
+   await openSettings();await chooseOption(page,control('theme-mode-select'),'light');
    await control('theme-main-blue').click();
    await page.emulateMedia({colorScheme:'dark'});assert.equal(await mode(),'light');
    assert.deepEqual(await swatchColors(),lightSwatches);
@@ -1570,7 +1641,7 @@ const server=http.createServer((req,res)=>{
    await page.emulateMedia({colorScheme:'light'});await waitMode('light');
    await control('notify-cancel').click();await page.emulateMedia({colorScheme:'dark'});await waitMode('dark');
    await page.reload({waitUntil:'domcontentloaded'});await waitMode('dark');assert.deepEqual(await stored(),savedConfig(mixed,'system'));
-   await openSettings();await control('theme-mode-select').selectOption('light');await control('notify-save-btn').click();await waitMode('light');
+   await openSettings();await chooseOption(page,control('theme-mode-select'),'light');await control('notify-save-btn').click();await waitMode('light');
    assert.deepEqual(await stored(),savedConfig(mixed));
    assert.equal(await page.locator('meta[name="theme-color"]').getAttribute('content'),'#BF527F');
    console.log('PASS theme settings '+width+'px: five swatches per role, 125 combinations, live preview/effects/cancel/save/reload and fixed colors');
@@ -1594,7 +1665,7 @@ const server=http.createServer((req,res)=>{
    let navigations=0;page.on('framenavigated',f=>{if(f===page.mainFrame())navigations++});
    for(const mode of ['light','dark'])for(const main of ['pink','purple','green','yellow','blue']){
     const beforeTheme=await themeColor(),before=await favicon(),expected=main==='blue'?'images/favicon.png':`images/favicon-${main}.png`;
-    await openSettings();await control('theme-mode-select').selectOption(mode);await control('theme-main-'+main).click();
+    await openSettings();await chooseOption(page,control('theme-mode-select'),mode);await control('theme-main-'+main).click();
     assert.equal(await favicon(),before);assert.equal(await themeColor(),beforeTheme);
     await control('notify-save-btn').click();assert.equal(await favicon(),expected);
     assert.equal(await themeColor(),colors[mode][main]);assert.equal(await themeColor(),await actionColor());
@@ -1609,7 +1680,7 @@ const server=http.createServer((req,res)=>{
    await openSettings();await control('theme-main-green').click();await control('notify-save-btn').click();
    assert.equal(await favicon(),'images/favicon-green.png');assert.equal(await themeColor(),colors.dark.green);assert.equal(navigations,0);
    await page.emulateMedia({colorScheme:'light'});assert.equal(await themeColor(),colors.dark.green);
-   await openSettings();await control('theme-mode-select').selectOption('system');await control('notify-save-btn').click();
+   await openSettings();await chooseOption(page,control('theme-mode-select'),'system');await control('notify-save-btn').click();
    assert.equal(await themeColor(),colors.light.green);
    await page.emulateMedia({colorScheme:'dark'});await page.waitForFunction(expected=>document.querySelector('meta[name="theme-color"]').content===expected,colors.dark.green);
    await openSettings();await control('theme-main-pink').click();
