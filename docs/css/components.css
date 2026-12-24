@@ -892,6 +892,22 @@
     color: var(--skip-text);
 }
 
+/* 期間設定済みの目印。メニューの当たり判定・行の寸法は変えない。 */
+.schedule-menu-dots {
+    position: relative;
+}
+
+.skip-trigger-mark {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--skip-mark);
+    pointer-events: none;
+}
+
 .dropdown button.skip-menu-button {
     display: flex;
     align-items: center;

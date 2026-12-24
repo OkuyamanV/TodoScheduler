@@ -520,7 +520,19 @@ const server=http.createServer((req,res)=>{
    const modal=page.locator('#schedule-skip-modal'),toast=page.locator('.toast-item[id^="toast-skip-conflict-"]:not(.exit)');
    const skipped=page.locator('.future-todo-row.schedule-skipped'),highlighted=page.locator('.future-todo-row.todo-highlighted');
    const openSkip=async(row,configured=false)=>{
-     await row.locator('.menu-dots').click();
+     const trigger=row.locator('.menu-dots'),dot=trigger.locator('.skip-trigger-mark');
+     assert.equal(await dot.count(),configured?1:0);
+     if(configured){
+       assert.match(await trigger.getAttribute('aria-label'),/スキップ期間設定中/);
+       assert.match(await trigger.getAttribute('title'),/スキップ期間：/);
+       await trigger.scrollIntoViewIfNeeded();
+       const badge=await dot.boundingBox(),area=await trigger.boundingBox();
+       assert.ok(badge.width===8&&badge.height===8&&badge.x+badge.width/2>area.x+area.width/2&&badge.y+badge.height/2<area.y+area.height/2,JSON.stringify({badge,area}));
+       // ドットが重なった座標でもメニュー本来の操作になる。
+       await trigger.click({position:{x:badge.x-area.x+badge.width/2,y:badge.y-area.y+badge.height/2}});
+     }else{
+       await trigger.click();
+     }
      const menu=row.locator('.dropdown'),bounds=await menu.boundingBox();
      assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
      const skipButton=menu.getByRole('button',{name:configured?'予定をスキップ（設定中）':'予定をスキップ',exact:true});
@@ -534,8 +546,11 @@ const server=http.createServer((req,res)=>{
      await skipButton.click();
      assert.equal(await top(page),'schedule-skip-modal');
    };
+   await weekly.locator('.menu-dots').press('Enter');assert.ok(await weekly.locator('.dropdown').isVisible());
+   await weekly.locator('.menu-dots').press('Space');assert.equal(await weekly.locator('.dropdown').isVisible(),false);
    await openSkip(weekly);assert.equal(await start.inputValue(),'');await start.fill('2026-12-14');await end.fill('2026-12-14');await saveSkip.click();assert.equal(await top(page),null);
    await openSkip(weekly,true);assert.equal(await start.inputValue(),'2026-12-14');await reset.click();await saveSkip.click();
+   assert.equal(await weekly.locator('.skip-trigger-mark').count(),0);
    await openSkip(daily);assert.equal(await start.inputValue(),'');assert.equal(await end.inputValue(),'');assert.ok(await reset.isDisabled());
    for(const element of [modal.locator('.modal-content'),start,end,reset,saveSkip]){
      const rect=await element.boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=width+1,JSON.stringify(rect));
@@ -554,15 +569,18 @@ const server=http.createServer((req,res)=>{
    await page.locator('#section-future h2').click();assert.equal(await highlighted.count(),0);
    await openSkip(daily,true);assert.equal(await start.inputValue(),'2026-12-16');await reset.click();await cancel.click();assert.equal(await skipped.count(),2);
    await page.reload({waitUntil:'domcontentloaded'});assert.equal(await skipped.count(),2);assert.equal(await toast.count(),0);
+   assert.equal(await daily.locator('.skip-trigger-mark').count(),1);
    // 期間変更で再度案内、設定ボタンから直接戻る。
    await openSkip(daily,true);await end.fill('2026-12-18');await saveSkip.click();await toast.getByRole('button',{name:'スキップ設定へ'}).click();assert.equal(await top(page),'schedule-skip-modal');assert.equal(await end.inputValue(),'2026-12-18');
    await reset.click();await saveSkip.click();assert.equal(await skipped.count(),0);
+   assert.equal(await daily.locator('.skip-trigger-mark').count(),0);
    await openSkip(daily);await start.fill('2026-12-16');await end.fill('2026-12-17');await saveSkip.click();
    await toast.getByRole('button',{name:'閉じる'}).click();
    await page.clock.setFixedTime(new Date('2026-12-16T15:30:00+09:00'));await page.evaluate(()=>App.updateView());assert.equal(await skipped.count(),2);
    assert.equal(await page.locator('#current-list .todo-item').filter({hasText:'skip-first'}).count(),0);
    await page.clock.setFixedTime(new Date('2026-12-18T12:00:00+09:00'));await page.evaluate(()=>App.updateView());assert.equal(await skipped.count(),0);
    assert.equal(await page.evaluate(()=>TodoStore.dailyData[0].skipPeriod),undefined);
+   assert.equal(await daily.locator('.skip-trigger-mark').count(),0);
    assert.equal(await page.evaluate(()=>TodoStore.currentData.todos.some(t=>['skip-first','skip-second'].includes(t.id))),false);
    await ctx.close();console.log('PASS schedule skip '+width+'px: modal, dates, reset, conflicts, navigation and rollover');
   });

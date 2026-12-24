@@ -373,6 +373,33 @@ test('skip menu marker is shown only when configured and uses explicit source an
     assert.match(css,/\.dropdown button\.skip-menu-button\s*\{[^}]*justify-content: space-between/);
     assert.match(css,/\.skip-menu-mark\s*\{[^}]*color: var\(--skip-mark\)/);
 });
+test('schedule menu triggers identify configured periods in daily and weekly rows without changing menu IDs',()=>{
+    const originalAll=context.document.querySelectorAll,originalCreate=context.document.createElement;
+    const grid=get('week-grid'),columns=[];
+    grid.appendChild=node=>columns.push(node);
+    context.document.createElement=()=>({innerHTML:''});
+    context.document.querySelectorAll=()=>[];
+    try{
+        run(`const triggerPeriod={startDate:"2026-12-20",endDate:"2026-12-22"};
+        const dailyTrigger=make("daily-trigger",null),weeklyTrigger=make("weekly-trigger",null);
+        TodoRenderer.renderDaily([{...dailyTrigger,skipPeriod:triggerPeriod},make("normal",null)], [1], "start");
+        TodoRenderer.renderGrid({0:[],1:[{...weeklyTrigger,skipPeriod:triggerPeriod}],2:[],3:[],4:[],5:[],6:[]},["日","月","火","水","木","金","土"],1)`);
+        const daily=get('daily-list-container').innerHTML,weekly=columns[1].innerHTML;
+        for(const [html,id] of [[daily,'daily-daily-trigger'],[weekly,'weekly-trigger']]){
+            assert.equal([...html.matchAll(/class="skip-trigger-mark"/g)].length,1);
+            assert.match(html,/role="button" tabindex="0" aria-label="操作メニュー（スキップ期間設定中）"/);
+            assert.match(html,/title="スキップ期間：2026-12-20 ～ 2026-12-22"/);
+            assert.ok(html.includes("App.toggleMenu('"+id+"')"));
+            assert.match(html,/class="skip-trigger-mark" aria-hidden="true"/);
+        }
+        run('TodoRenderer.renderDaily([dailyTrigger], [1], "start");');
+        assert.doesNotMatch(get('daily-list-container').innerHTML,/skip-trigger-mark|スキップ期間設定中/);
+        assert.doesNotMatch(run('TodoRenderer.renderScheduleMenuTrigger({...weeklyTrigger,skipPeriod:{startDate:"2026-12-22",endDate:"2026-12-20"}},1)'),/skip-trigger-mark/);
+        const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+        assert.match(css,/\.schedule-menu-dots\s*\{[^}]*position: relative/);
+        assert.match(css,/\.skip-trigger-mark\s*\{[^}]*position: absolute[^}]*width: 8px[^}]*height: 8px[^}]*background: var\(--skip-mark\)[^}]*pointer-events: none/);
+    }finally{context.document.querySelectorAll=originalAll;context.document.createElement=originalCreate;}
+});
 test('skipped future row shows neutral state and original type in title, distinct from missing source',()=>{
     run(`const skipUiNow=new Date(2026,11,5,12);
     TodoStore.dailyData=[{id:"skip-ui",skipPeriod:{startDate:"2026-12-05",endDate:"2026-12-06"}}];TodoStore.dailyActiveDays=[6,0];
