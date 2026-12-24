@@ -70,8 +70,13 @@ const ChoiceMenu = {
         document.addEventListener('focusin', event => {
             if (this.active && !this.active.trigger.contains(event.target) && !this.menu.contains(event.target)) this.close();
         });
-        // 実際にトリガーの祖先がスクロールした場合のみ閉じる。
-        // 時刻ホイールやメニュー内スクロール、開く前の遅延scroll通知では閉じない。
+        // ホイールで背面をスクロールしようとしたときは閉じる（メニュー内は除く）。
+        // タッチによる背面スクロール/スクロールバー操作は外側pointerdownで閉じる。
+        document.addEventListener('wheel', event => {
+            if (this.active && !this.menu.contains(event.target)) this.close(true);
+        }, { capture: true, passive: true });
+        // 実際にトリガーの祖先が移動した場合のみ扱う。
+        // 時刻ホイールやメニュー内スクロール、開く前の遅延scroll通知は無視する。
         window.addEventListener('scroll', event => this.onScroll(event.target), true);
         window.addEventListener('resize', () => this.close(true));
         window.visualViewport?.addEventListener('resize', () => this.onViewportChange());
@@ -177,7 +182,32 @@ const ChoiceMenu = {
         if (!this.active || !this.scrollOffsets.has(target)) return;
         const previous = this.scrollOffsets.get(target);
         const current = this.getScrollOffset(target);
-        if (current.some((value, i) => Math.abs(value - previous[i]) > 0.5)) this.close(true);
+        if (!current.some((value, i) => Math.abs(value - previous[i]) > 0.5)) return;
+        this.scrollOffsets.set(target, current);
+        // 狭いモーダル内では子設定の表示やフォーカスによるブラウザの自動スクロールが
+        // 発生する。トリガーがまだ見えていれば追従し、ユーザーの選択を中断しない。
+        const trigger = this.active.trigger;
+        if (trigger.closest('.modal-overlay') && this.isAnchorVisible(trigger)) this.position(true);
+        else this.close(true);
+    },
+
+    isAnchorVisible(trigger) {
+        const rect = trigger.getBoundingClientRect();
+        let { left, right, top, bottom } = this.getViewport();
+        for (let ancestor = trigger.parentElement; ancestor; ancestor = ancestor.parentElement) {
+            const style = window.getComputedStyle(ancestor);
+            const bounds = ancestor.getBoundingClientRect();
+            if (style.overflowX !== 'visible') {
+                left = Math.max(left, bounds.left);
+                right = Math.min(right, bounds.right);
+            }
+            if (style.overflowY !== 'visible') {
+                top = Math.max(top, bounds.top);
+                bottom = Math.min(bottom, bounds.bottom);
+            }
+        }
+        return Math.min(rect.right, right) > Math.max(rect.left, left) &&
+            Math.min(rect.bottom, bottom) > Math.max(rect.top, top);
     },
 
     rectChanged(previous, current) {

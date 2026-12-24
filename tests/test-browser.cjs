@@ -42,13 +42,25 @@ const server=http.createServer((req,res)=>{
  const save=page=>page.locator('#modal-save').click();
  const chooseOption=async(page,select,value)=>{
   const id=typeof select==='string'?select:await select.getAttribute('id');
+  await page.evaluate(()=>{
+   if(window.__choiceTrace)return;
+   window.__choiceTrace=[];
+   const close=ChoiceMenu.close;
+   ChoiceMenu.close=function(...args){
+    if(this.active){
+     window.__choiceTrace.push({id:this.active.trigger.id,reason:new Error().stack,focus:document.activeElement?.id||document.activeElement?.dataset.value});
+     if(window.__choiceTrace.length>8)window.__choiceTrace.shift();
+    }
+    return close.apply(this,args);
+   };
+  });
   await page.locator('#'+id+'-trigger').click();
   const menu=page.locator('#choice-menu');
   assert.equal(await menu.isVisible(),true);
   try{
    await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
   }catch(error){
-   console.error('Choice state',id,value,await page.evaluate(()=>({active:ChoiceMenu.active?.trigger.id??null,focus:document.activeElement?.id||document.activeElement?.dataset.value,topModal:ModalManager.getTopModal()?.id??null,hidden:ChoiceMenu.menu.hidden})));
+   console.error('Choice state',id,value,await page.evaluate(()=>({active:ChoiceMenu.active?.trigger.id??null,focus:document.activeElement?.id||document.activeElement?.dataset.value,topModal:ModalManager.getTopModal()?.id??null,hidden:ChoiceMenu.menu.hidden,closeTrace:window.__choiceTrace})));
    throw error;
   }
   assert.equal(await page.locator('#'+id).inputValue(),value);
@@ -551,7 +563,12 @@ const server=http.createServer((req,res)=>{
    await c('notify-start-sound-enabled').uncheck();assert.equal(await trigger('notify-start-sound').isDisabled(),true);
    await c('notify-start-sound-enabled').check();assert.equal(await trigger('notify-start-sound').isDisabled(),false);
    await trigger('notify-start-sound').click();
-   await page.locator('#notify-settings-modal .modal-body').evaluate(el=>{el.scrollTop=el.scrollTop>5?0:el.scrollHeight});
+   // 自動的な小さな位置補正は選択を継続できる。ユーザーの背面ホイールでは閉じる。
+   await page.locator('#notify-settings-modal .modal-body').evaluate(el=>{el.scrollTop+=el.scrollTop>5?-2:2});
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   assert.equal(await menu.isVisible(),true);
+   await page.mouse.move(1,1);
+   await page.mouse.wheel(0,100);
    await page.waitForFunction(()=>document.getElementById('choice-menu').hidden);
    await c('notify-cancel').click();assert.equal(await top(page),null);
    await c('notify-setup').click();await openSection('notification');

@@ -55,7 +55,7 @@ test('selected or keyboard-focused item scrolls menu only and uses preventScroll
 });
 test('only genuine scroll offsets of trigger ancestors close the menu, not late or unrelated scroll events',()=>{
  const win=run('window');win.scrollX=0;win.scrollY=120;
- const root={scrollLeft:0,scrollTop:0,parentElement:null},modalBody={scrollLeft:0,scrollTop:40,parentElement:root},trigger={parentElement:modalBody},wheel={scrollLeft:0,scrollTop:200};
+ const root={scrollLeft:0,scrollTop:0,parentElement:null},modalBody={scrollLeft:0,scrollTop:40,parentElement:root},trigger={parentElement:modalBody,closest:()=>null},wheel={scrollLeft:0,scrollTop:200};
  let closes=0;const close=choice.close;choice.close=()=>{closes++;choice.active=null;return true};
  try{
   choice.active={trigger};choice.captureScrollOffsets(trigger);
@@ -75,5 +75,20 @@ test('anchor layout changes are reflected without closing, preserving the scroll
   choice.active={trigger:{getClientRects:()=>[1],closest:()=>null,getBoundingClientRect:()=>({top:25,bottom:65,left:10,right:200})}};
   choice.watchAnchor();callbacks.shift()();assert.equal(moves,1);assert.ok(choice.active);
  }finally{choice.active=null;choice.anchorFrame=null;choice.anchorRect=null;choice.position=move;}
+});
+test('modal automatic scroll follows a still-visible anchor; scrolling it out of view closes the menu',()=>{
+ const win=run('window');win.scrollX=0;win.scrollY=0;
+ const body={scrollLeft:0,scrollTop:40,parentElement:null};
+ const trigger={parentElement:body,closest:()=>({})};
+ const visible=choice.isAnchorVisible,position=choice.position,close=choice.close;
+ let moves=0,closes=0,isVisible=true;
+ choice.isAnchorVisible=()=>isVisible;choice.position=preserve=>{assert.equal(preserve,true);moves++};
+ choice.close=()=>{closes++;choice.active=null;return true};
+ try{
+  choice.active={trigger};choice.captureScrollOffsets(trigger);
+  body.scrollTop=42;choice.onScroll(body);assert.equal(moves,1);assert.equal(closes,0);
+  choice.onScroll(body);assert.equal(moves,1);
+  isVisible=false;body.scrollTop=90;choice.onScroll(body);assert.equal(closes,1);
+ }finally{choice.active=null;choice.scrollOffsets.clear();choice.isAnchorVisible=visible;choice.position=position;choice.close=close;}
 });
 console.log('Choice menu: '+groups+' test groups');
