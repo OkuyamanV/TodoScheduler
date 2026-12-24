@@ -210,6 +210,29 @@ test('each global event expands, warns for no methods and retains disabled value
  }
 });
 
+test('settings layout groups only dependent settings and unifies preview controls without changing individual Todo forms',()=>{
+    const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
+    const html=read('index.html'),css=read('css/modal.css');
+    const modal=html.slice(html.indexOf('<div id="notify-settings-modal"'),html.indexOf('<div id="data-management-modal"'));
+    const todo=html.slice(html.indexOf('<div id="todo-modal"'),html.indexOf('<div id="day-copy-modal"'));
+    assert.match(modal,/class="input-group settings-child-parent"/);
+    assert.match(modal,/class="input-group settings-child hidden" id="max-missed-task-days-group"/);
+    for(const event of ['start','end']){
+        assert.ok(modal.includes(`id="notify-${event}-details" class="notification-event settings-child hidden"`));
+        const choices=modal.split('<div class="settings-notification-method-options">').find((part,i)=>i>0&&part.split('</div>')[0].includes(`id="notify-${event}-in-app"`)).split('</div>')[0];
+        assert.ok(choices.includes(`id="notify-${event}-sound-enabled"`));
+        const sound=modal.split('<div class="settings-notification-sound-controls">').find((part,i)=>i>0&&part.split('</div>')[0].includes(`id="notify-${event}-sound"`)).split('</div>')[0];
+        assert.ok(sound.includes(`id="btn-preview-${event}" class="secondary-btn notification-preview"`));
+    }
+    for(const id of ['complete','full-complete','complete-effect','full-complete-effect'])
+        assert.ok(modal.includes(`id="btn-preview-${id}" class="secondary-btn notification-preview"`));
+    assert.equal((modal.match(/class="notification-sound-row completion-sound-row"/g)||[]).length,2);
+    assert.doesNotMatch(todo,/settings-child|settings-notification-method-options|settings-notification-sound-controls/);
+    assert.match(css,/#notify-settings-modal \.settings-child\s*\{[^}]*padding-inline-start: 8px;[^}]*border-inline-start: 2px solid var\(--border-color\)/);
+    assert.match(css,/\.settings-notification-method-options\s*\{[^}]*justify-content: flex-start;[^}]*gap: 8px;/);
+    assert.match(css,/\.settings-notification-sound-controls\s*\{[^}]*display: flex;[^}]*flex: 1 1 180px;[^}]*min-width: 0;/);
+    assert.match(css,/#notify-settings-modal \.notification-preview\s*\{[^}]*inline-size: 5\.75em;[^}]*padding: 10px 15px;/);
+});
 test('completion effect headings are non-interactive text and label both native selects accessibly',()=>{
     const html=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/index.html'),'utf8');
     for(const [key,name] of [['complete','タスク完了時のエフェクト'],['full-complete','タスク完全完了時のエフェクト']]){

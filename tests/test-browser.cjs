@@ -667,6 +667,83 @@ const server=http.createServer((req,res)=>{
    assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
    await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
   });
+  // 設定画面の子設定・関連操作のグループ化・共通プレビューボタンを狭幅でも検証する。
+  for(const width of [300,320,390,1024])await runCase('settings child layout '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{
+    localStorage.setItem('taskConfig',JSON.stringify({skipMissedTasks:true,maxMissedTaskDays:3}));
+    localStorage.setItem('notifyConfig',JSON.stringify({startNotify:false,endNotify:false,startInApp:true,endInApp:true,startSoundEnabled:true,endSoundEnabled:true,completeSound:true,fullCompleteSound:true}));
+   });
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const control=id=>page.locator('#'+id);
+   const toggle=id=>page.locator('label:has(#'+id+')').click();
+   const showSection=async id=>{const button=control('settings-section-'+id+'-toggle');if(await button.getAttribute('aria-expanded')!=='true')await button.click()};
+   const centerY=b=>b.y+b.height/2;
+   const sameLine=(a,b)=>Math.abs(centerY(a)-centerY(b))<=1;
+   const fits=(box,row)=>box.x>=row.x-1&&box.x+box.width<=row.x+row.width+1;
+   const childStyle=el=>el.evaluate(n=>{const css=getComputedStyle(n);return [css.paddingInlineStart,css.borderInlineStartWidth,css.borderInlineStartColor]});
+   await control('notify-setup').click();
+   await showSection('taskManagement');
+   const days=control('max-missed-task-days-group'),parent=page.locator('#notify-settings-modal .settings-child-parent');
+   assert.equal(await days.isVisible(),false);
+   assert.equal(await parent.evaluate(el=>getComputedStyle(el).marginBottom),'14px');
+   await toggle('skip-missed-tasks-toggle');
+   assert.equal(await days.isVisible(),true);
+   assert.equal(await parent.evaluate(el=>getComputedStyle(el).marginBottom),'6px');
+   const [pad,border,color]=await childStyle(days);assert.equal(pad,'8px');assert.equal(border,'2px');
+   assert.equal(color,await page.locator('#notify-settings-modal .modal-header').evaluate(el=>getComputedStyle(el).borderBottomColor));
+   await control('missed-task-days-increase').click();assert.equal(await control('missed-task-days-value').innerText(),'4日');
+   await toggle('skip-missed-tasks-toggle');assert.equal(await days.isVisible(),false);
+   await showSection('notification');
+   for(const event of ['start','end']){
+    const details=control('notify-'+event+'-details');
+    assert.equal(await details.isVisible(),false);
+    await toggle('notify-'+event+'-toggle');
+    assert.equal(await details.isVisible(),true);
+    assert.deepEqual(await childStyle(details),[pad,border,color]);
+    assert.equal(await details.evaluate(el=>getComputedStyle(el).marginTop),'5px');
+    const row=details.locator('.notification-method-row'),title=row.locator(':scope > span');
+    const group=row.locator('.settings-notification-method-options');
+    const [first,second]=await group.locator('.notification-checkbox').all();
+    const [rowBox,titleBox,groupBox,firstBox,secondBox]=await Promise.all([row.boundingBox(),title.boundingBox(),group.boundingBox(),first.boundingBox(),second.boundingBox()]);
+    assert.ok(sameLine(firstBox,secondBox),'both notification methods must stay together at '+width);
+    assert.ok(Math.abs(secondBox.x-firstBox.x-firstBox.width-8)<=1,'methods must be left aligned with 8px gap');
+    assert.ok(Math.abs(firstBox.x-groupBox.x)<=1&&fits(groupBox,rowBox),'checkbox group must fit its row');
+    if(!sameLine(titleBox,groupBox)){
+     assert.ok(titleBox.y+titleBox.height<=groupBox.y+1&&Math.abs(rowBox.x-groupBox.x)<=1,'only title may wrap');
+    }
+    if(width===1024)assert.ok(sameLine(titleBox,groupBox),'wide notification methods remain inline');
+    const fontSize=await first.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)/parseFloat(getComputedStyle(document.documentElement).fontSize));
+    assert.ok(Math.abs(fontSize-.9)<.01,'notification text must not shrink');
+    const soundRow=details.locator('.notification-sound-row'),soundLabel=soundRow.locator(':scope > label');
+    const soundControls=soundRow.locator('.settings-notification-sound-controls');
+    const select=control('notify-'+event+'-sound'),preview=control('btn-preview-'+event);
+    const [soundRowBox,labelBox,controlsBox,selectBox,buttonBox]=await Promise.all([soundRow.boundingBox(),soundLabel.boundingBox(),soundControls.boundingBox(),select.boundingBox(),preview.boundingBox()]);
+    assert.ok(sameLine(selectBox,buttonBox)&&Math.abs(buttonBox.x-selectBox.x-selectBox.width-8)<=1,'select and preview must stay together');
+    assert.ok(fits(controlsBox,soundRowBox)&&fits(selectBox,controlsBox)&&fits(buttonBox,controlsBox),'sound controls must fit their row');
+    if(!sameLine(labelBox,controlsBox)){
+     assert.ok(labelBox.y+labelBox.height<=controlsBox.y+1&&Math.abs(soundRowBox.x-controlsBox.x)<=1,'only sound label may wrap');
+    }
+    if(width===1024)assert.ok(sameLine(labelBox,controlsBox),'wide sound controls remain inline');
+    await control('notify-'+event+'-sound-enabled').uncheck();assert.equal(await preview.isDisabled(),true);
+    await control('notify-'+event+'-sound-enabled').check();assert.equal(await preview.isDisabled(),false);
+   }
+   await showSection('taskCompletion');
+   const sizes=await page.locator('#notify-settings-modal .notification-preview').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,width:r.width,height:r.height}}));
+   assert.equal(sizes.length,6);assert.ok(sizes.every(b=>Math.abs(b.width-sizes[0].width)<=1&&Math.abs(b.height-sizes[0].height)<=1&&b.x>=0&&b.x+b.width<=width+1),JSON.stringify(sizes));
+   for(const [selectId,buttonId] of [['complete-effect-type','btn-preview-complete-effect'],['full-complete-effect-type','btn-preview-full-complete-effect'],['complete-sound-type','btn-preview-complete'],['full-complete-sound-type','btn-preview-full-complete']]){
+    const select=control(selectId),button=control(buttonId);
+    const [s,b]=await Promise.all([select.boundingBox(),button.boundingBox()]);
+    assert.ok(sameLine(s,b)&&Math.abs(b.x-s.x-s.width-8)<=1,'completion preview rows stay aligned');
+    assert.ok(Math.abs(b.x-sizes[2].x)<=1,'completion preview buttons align horizontally');
+   }
+   await control('notify-cancel').click();
+   assert.equal(await top(page),null);
+   await ctx.close();console.log('PASS settings child layout '+width+'px: indentation, grouped wrapping, consistent previews');
+  });
   for(const width of [320,390,1024])await runCase('data management '+width+'px',async()=>{
    const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',acceptDownloads:true});
    const page=await ctx.newPage();
