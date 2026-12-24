@@ -523,7 +523,15 @@ const server=http.createServer((req,res)=>{
      await row.locator('.menu-dots').click();
      const menu=row.locator('.dropdown'),bounds=await menu.boundingBox();
      assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
-     await menu.getByRole('button',{name:configured?'予定をスキップ（設定中）':'予定をスキップ',exact:true}).click();
+     const skipButton=menu.getByRole('button',{name:configured?'予定をスキップ（設定中）':'予定をスキップ',exact:true});
+     const calendar=skipButton.locator('svg.skip-menu-mark');
+     assert.equal(await calendar.count(),configured?1:0);
+     if(configured){
+       const icon=await calendar.boundingBox(),button=await skipButton.boundingBox();
+       assert.ok(icon.width>0&&icon.height>0&&icon.x>button.x+button.width/2&&icon.x+icon.width<=button.x+button.width,JSON.stringify({icon,button}));
+       assert.equal(await calendar.getAttribute('aria-hidden'),'true');
+     }
+     await skipButton.click();
      assert.equal(await top(page),'schedule-skip-modal');
    };
    await openSkip(weekly);assert.equal(await start.inputValue(),'');await start.fill('2026-12-14');await end.fill('2026-12-14');await saveSkip.click();assert.equal(await top(page),null);

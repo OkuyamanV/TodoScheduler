@@ -252,10 +252,13 @@ const TodoRenderer = {
 
     renderSkipMenuButton(todo, dayIdx) {
         const period = TaskSchedule.getSkipPeriod(todo);
-        const marker = period ? ' <span class="skip-menu-mark" aria-hidden="true">●</span>' : '';
+        const marker = period ? `<svg class="skip-menu-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3" y="5" width="18" height="16" rx="2"/>
+            <path d="M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2m-8 4h2m4 0h2"/>
+        </svg>` : '';
         const label = period ? ' aria-label="予定をスキップ（設定中）" title="' +
             period.startDate + ' ～ ' + period.endDate + '"' : '';
-        return `<button${label} onclick="App.openScheduleSkip(${dayIdx}, '${todo.id}')">予定をスキップ${marker}</button>`;
+        return `<button class="skip-menu-button"${label} onclick="App.openScheduleSkip(${dayIdx}, '${todo.id}')">予定をスキップ${marker}</button>`;
     },
 
     // --------------------------------------------------------

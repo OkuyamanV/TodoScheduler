@@ -892,10 +892,19 @@
     color: var(--skip-text);
 }
 
+.dropdown button.skip-menu-button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
 .skip-menu-mark {
+    width: 1.1em;
+    height: 1.1em;
+    flex-shrink: 0;
     color: var(--skip-mark);
-    font-size: 0.7em;
-    vertical-align: middle;
+    pointer-events: none;
 }
 
 /* 元のスケジュールが適用されなくなった予約は、ワーニングカラーで注意を促す。 */

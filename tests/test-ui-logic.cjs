@@ -367,7 +367,11 @@ test('skip menu marker is shown only when configured and uses explicit source an
     const plain=run('TodoRenderer.renderSkipMenuButton(skipMenuTask,null)');
     assert.match(plain,/App.openScheduleSkip\(null, 'skip-menu'\)/);assert.doesNotMatch(plain,/skip-menu-mark/);
     const active=run('TodoRenderer.renderSkipMenuButton({...skipMenuTask,skipPeriod:{startDate:"2026-12-05",endDate:"2026-12-06"}},6)');
-    assert.match(active,/App.openScheduleSkip\(6, 'skip-menu'\)/);assert.match(active,/skip-menu-mark/);assert.match(active,/予定をスキップ（設定中）/);
+    assert.match(active,/App.openScheduleSkip\(6, 'skip-menu'\)/);assert.match(active,/<svg class="skip-menu-mark"[^>]+aria-hidden="true"[^>]+focusable="false">/);assert.match(active,/予定をスキップ（設定中）/);
+    assert.match(active,/title="2026-12-05 ～ 2026-12-06"/);assert.doesNotMatch(active,/●/);
+    const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+    assert.match(css,/\.dropdown button\.skip-menu-button\s*\{[^}]*justify-content: space-between/);
+    assert.match(css,/\.skip-menu-mark\s*\{[^}]*color: var\(--skip-mark\)/);
 });
 test('skipped future row shows neutral state and original type in title, distinct from missing source',()=>{
     run(`const skipUiNow=new Date(2026,11,5,12);
