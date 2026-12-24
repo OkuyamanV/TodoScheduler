@@ -1518,8 +1518,8 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.locator('link[rel="manifest"]').getAttribute('href'),'manifest.webmanifest');
    assert.equal(await themeColor(),colors.light.green);assert.equal(await themeColor(),await actionColor());
    assert.equal(await page.locator('meta[name="theme-color"]').count(),1);
-   const manifest=await page.evaluate(async()=>await (await fetch('manifest.webmanifest')).json());assert.equal(manifest.theme_color,'#1a73e8');
-   await ctx.close();console.log('PASS favicon and browser theme color: five valid PNGs, 10 action colors, preview/cancel/save/OS/reload, no navigation on save and unchanged manifest');
+   const manifest=await page.evaluate(async()=>await (await fetch('manifest.webmanifest')).json());assert.equal(manifest.theme_color,'#212428');assert.equal(manifest.background_color,'#f8f9fa');
+   await ctx.close();console.log('PASS favicon and browser theme color: five valid PNGs, 10 action colors, preview/cancel/save/OS/reload, no navigation on save and fixed neutral manifest theme color');
   });
   await runCase('warning roles across light and dark palettes',async()=>{
    const ctx=await browser.newContext({viewport:{width:1024,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});

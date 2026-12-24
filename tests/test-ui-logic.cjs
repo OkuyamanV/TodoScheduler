@@ -35,6 +35,20 @@ test('palette: UI color literals are centralized and warning, danger and complet
  assert.match(index,/background: var\(--danger-color\); color: var\(--danger-foreground\)/);
  assert.match(index,/var\(--primary-logo-start\).*var\(--primary-logo-middle\).*var\(--primary-logo-end\)/);
 });
+test('PWA manifest uses fixed neutral theme color, retaining background, identity and icons',()=>{
+ const read=name=>fs.readFileSync(require('node:path').resolve(__dirname,'../docs/',name),'utf8');
+ const manifest=JSON.parse(read('manifest.webmanifest'));
+ assert.equal(manifest.theme_color,'#212428');
+ assert.equal(manifest.background_color,'#f8f9fa');
+ assert.equal(manifest.start_url,'./');assert.equal(manifest.scope,'./');assert.equal(manifest.display,'standalone');
+ assert.deepEqual(manifest.icons,[
+  {src:'images/icon-192.png',sizes:'192x192',type:'image/png'},
+  {src:'images/icon-512.png',sizes:'512x512',type:'image/png'}
+ ]);
+ const index=read('index.html');
+ assert.match(index,/<link rel="manifest" href="manifest\.webmanifest">/);
+ assert.match(index,/<meta name="theme-color" id="app-theme-color" content="#1a73e8">/);
+});
 test('completed Todo backgrounds are neutral for both on-time and overdue completion, not palette colors',()=>{
  const base=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/base.css'),'utf8');
  const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
