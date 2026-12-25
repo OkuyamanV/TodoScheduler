@@ -1916,7 +1916,17 @@ const server=http.createServer((req,res)=>{
    // wheel/scroll and jump only reveal the cards; they do not acknowledge them.
    await newest.click();position=await state();assert.ok(Math.abs(position.top-position.max)<=1,JSON.stringify(position));
    assert.equal(await newest.isHidden(),true);assert.equal(await card('new-b').evaluate(el=>el.classList.contains('toast-new')),true);
-   await page.mouse.click(5,5);assert.equal(await card('new-b').evaluate(el=>el.classList.contains('toast-new')),false);
+   // 新着の出現アニメーション中は、まだ表示済みとみなさない。
+   await page.bringToFront();
+   await waitForToastEntry(card('new-b'));
+   const visible=await card('new-b').evaluate(el=>{
+    const bounds=ToastManager.routineList.getBoundingClientRect(),rect=el.getBoundingClientRect();
+    return {hidden:document.hidden,rect:rect.toJSON(),bounds:bounds.toJSON(),
+     visible:ToastManager.isVisible([...ToastManager.entries].find(e=>e.toast===el),bounds)};
+   });
+   assert.equal(visible.hidden,false,JSON.stringify(visible));assert.equal(visible.visible,true,JSON.stringify(visible));
+   await page.locator('#section-current h2').click();
+   assert.equal(await card('new-b').evaluate(el=>el.classList.contains('toast-new')),false,JSON.stringify(visible));
    // Pointer held at the bottom must not move the scroll position when new cards arrive.
    await card('new-b').scrollIntoViewIfNeeded();
    const r=await card('new-b').boundingBox();await page.mouse.move(r.x+20,r.y+20);await page.mouse.down();
