@@ -572,13 +572,12 @@ const TaskManager = {
     },
 
     // 通常完了 (チェックボタンクリック)
-    completeTodo(todoId) {
+    completeTodo(todoId, completedAt = new Date()) {
         const todo = TodoStore.currentData.todos.find(t => t.id === todoId);
-        if (!todo || TaskSchedule.isUpcomingOrSkipped(todo)) return;
+        if (!todo || todo.isCompleted || todo.isFullCompleted || todo.isDeleted || TaskSchedule.isUpcomingOrSkipped(todo)) return;
         todo.isCompleted = true;
         // 完了した時間を記録（UIの「何時何分に完了」表示用）
-        const now = new Date();
-        todo.completedTime = TaskDate.toTimeKey(now);
+        todo.completedTime = TaskDate.toTimeKey(completedAt);
 
         // 完了したタスクの通知は不要になるためキャンセル
         if (typeof TodoNotifier !== 'undefined') {

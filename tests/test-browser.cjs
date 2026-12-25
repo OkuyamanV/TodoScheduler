@@ -217,6 +217,87 @@ const server=http.createServer((req,res)=>{
    await ctx.close();
    console.log('PASS real touch browser '+width+'px: tap, horizontal drag, cancel, vertical scroll, mouse, keyboard and volume save');
   });
+  for(const width of [320,390])await runCase('touch check button '+width+'px',async()=>{
+   const mode=width===320?'light':'dark',complete=width===320?'light-blue':'light-pink';
+   const ctx=await browser.newContext({viewport:{width,height:600},hasTouch:true,isMobile:true,timezoneId:'Asia/Tokyo'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.addInitScript(({mode,complete})=>{
+    localStorage.setItem('colorConfig',JSON.stringify({main:'blue',complete,warning:'red',mode}));
+    localStorage.setItem('notifyConfig',JSON.stringify({startNotify:false,endNotify:false,completeSound:true}));
+    localStorage.setItem('currentTodoList',JSON.stringify({date:'Mon Dec 14 2026',todos:Array.from({length:9},(_,i)=>({
+     id:'check-'+i,name:'テスト '+i,scheduledDate:'2026-12-14',start:'00:0'+i,end:'23:59',
+     taskType:'check',hasTime:false,isAdhoc:true,isCarryOver:true,isCompleted:false
+    }))}));
+   },{mode,complete});
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   await page.evaluate(()=>{
+    // 実ブラウザのclick/描画/完了処理を変えずに順序と時刻を記録する。
+    window.checkTrace={down:{},click:{},done:{},sync:{},sounds:[],effects:[]};
+    const trace=window.checkTrace;
+    document.addEventListener('pointerdown',e=>{
+     const button=e.target.closest('.check-btn');if(!button)return;
+     trace.down[button.dataset.todoId]={at:performance.now(),pressed:button.classList.contains('is-touch-pressed'),type:e.pointerType};
+    });
+    document.addEventListener('click',e=>{
+     const button=e.target.closest('.check-btn');if(button)trace.click[button.dataset.todoId]=performance.now();
+    },true);
+    document.addEventListener('click',e=>{
+     const button=e.target.closest('.check-btn');if(button)trace.sync[button.dataset.todoId]=!!trace.done[button.dataset.todoId];
+    });
+    const finish=App.completeTodo;
+    App.completeTodo=function(id,...args){(trace.done[id]??=[]).push(performance.now());return finish.call(this,id,...args)};
+    const sound=SoundManager.playComplete,effect=EffectManager.play;
+    SoundManager.playComplete=function(...args){trace.sounds.push(args);return sound.apply(this,args)};
+    EffectManager.play=function(...args){trace.effects.push(args);return effect.apply(this,args)};
+   });
+   const cdp=await ctx.newCDPSession(page);
+   const touch=async(type,p)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'||type==='touchCancel'?[]:[{x:p.x,y:p.y,id:1}]});
+   const check=i=>page.locator('.check-btn[data-todo-id="check-'+i+'"]');
+   const center=async i=>{
+    await check(i).scrollIntoViewIfNeeded();const b=await check(i).boundingBox();
+    return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};
+   };
+   const waitCompleted=id=>page.waitForFunction(id=>TodoStore.currentData.todos.find(t=>t.id===id)?.isCompleted,id);
+   const trace=()=>page.evaluate(()=>window.checkTrace);
+   const isCompleted=id=>page.evaluate(id=>TodoStore.currentData.todos.find(t=>t.id===id)?.isCompleted,id);
+   // 短いタップ：離す前は未完了。少なくとも120ms相当の表示後に一度だけ完了する。
+   let p=await center(0);await touch('touchStart',p);await touch('touchEnd');await waitCompleted('check-0');
+   let t=await trace();assert.equal(t.down['check-0'].type,'touch');assert.equal(t.down['check-0'].pressed,true);
+   assert.equal(t.done['check-0'].length,1);assert.ok(t.done['check-0'][0]-t.down['check-0'].at>=115,JSON.stringify(t));
+   // 長押し：40msのトランジションでコンプリート色と押し込みを表示し、離すまで完了しない。
+   p=await center(1);await touch('touchStart',p);
+   assert.equal(await check(1).evaluate(el=>el.classList.contains('is-touch-pressed')),true);
+   assert.ok(await check(1).evaluate(el=>getComputedStyle(el).transitionDuration.split(',').every(d=>Math.abs(parseFloat(d)-0.04)<0.0001)));
+   await page.waitForTimeout(180);assert.equal(await isCompleted('check-1'),false);
+   const style=await check(1).evaluate(el=>{
+    const probe=document.createElement('span');probe.style.background='var(--complete-interaction-color)';document.body.append(probe);
+    const result={actual:getComputedStyle(el).backgroundColor,expected:getComputedStyle(probe).backgroundColor,transform:getComputedStyle(el).transform};probe.remove();return result;
+   });
+   assert.equal(style.actual,style.expected);assert.equal(style.transform,'matrix(1, 0, 0, 1, 0, 2)');
+   await touch('touchEnd');await waitCompleted('check-1');t=await trace();assert.equal(t.sync['check-1'],true,'long press completes in the click event');
+   // 操作中断・スクロールでは完了しない。縦スワイプを妨げない。
+   p=await center(2);await touch('touchStart',p);await touch('touchCancel');
+   assert.equal(await check(2).evaluate(el=>el.classList.contains('is-touch-pressed')),false);
+   assert.equal(await isCompleted('check-2'),false);
+   await check(3).evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));p=await center(3);
+   const before=await page.evaluate(()=>scrollY);
+   await touch('touchStart',p);
+   for(const dy of [20,40,65,90]){await touch('touchMove',{x:p.x,y:p.y-dy});await page.waitForTimeout(40);}
+   await touch('touchEnd');await page.waitForFunction(before=>scrollY>before+5,before);
+   assert.equal(await isCompleted('check-3'),false);
+   assert.equal(await check(3).evaluate(el=>el.classList.contains('is-touch-pressed')),false);
+   // タッチ対応PCにマウスを接続した場合・キーボードでも従来と同じ即時完了。
+   await check(4).click();await waitCompleted('check-4');
+   await check(5).focus();await page.keyboard.press('Enter');await waitCompleted('check-5');t=await trace();
+   assert.equal(t.sync['check-4'],true);assert.equal(t.sync['check-5'],true);
+   assert.deepEqual(Object.keys(t.done).sort(),['check-0','check-1','check-4','check-5']);
+   assert.ok(Object.values(t.done).every(times=>times.length===1));
+   assert.equal(t.sounds.length,4);assert.equal(t.effects.length,4);
+   assert.equal(await page.evaluate(()=>CheckButtonInteraction.pending.size),0);
+   await ctx.close();console.log('PASS touch check button '+width+'px: instant press, minimum duration, hold, cancel, scroll and mouse/keyboard');
+  });
   await runCase('desktop volume',async()=>{
    const ctx=await browser.newContext({viewport:{width:1024,height:760},reducedMotion:'reduce',timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();

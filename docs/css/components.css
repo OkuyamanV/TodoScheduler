@@ -72,7 +72,13 @@
     }
 }
 
+/* タッチ操作の押下表示は短いタップでも見えるように高速化する */
+.check-btn.is-touch-pressed {
+    transition-duration: 40ms;
+}
+
 /* 押下時は影を縮め、ボタンを少し押し込む */
+.check-btn.is-touch-pressed,
 .check-btn:active {
     background-color: var(--complete-interaction-color);
     color: var(--complete-foreground);
@@ -88,13 +94,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .check-btn {
+    .check-btn,
+    .check-btn.is-touch-pressed {
         transition: none;
     }
 
-        .check-btn:active {
-            transform: none;
-        }
+    .check-btn.is-touch-pressed,
+    .check-btn:active {
+        transform: none;
+    }
 }
 
 .todo-name {

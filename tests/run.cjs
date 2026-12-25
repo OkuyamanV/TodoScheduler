@@ -4,7 +4,7 @@ const path = require('node:path');
 // Run each suite in its own process to isolate VM globals and mocked APIs.
 const suites = [
     'regression', 'ui-logic', 'manager', 'weekly-modal',
-    'queue', 'settings', 'choice-menu', 'toast', 'effects'
+    'queue', 'settings', 'choice-menu', 'toast', 'effects', 'check-button'
 ];
 
 let passed = 0;

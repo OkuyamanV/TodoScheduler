@@ -42,6 +42,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [colorSettings.js](../docs/script/colorSettings.js) | `ColorSettings` | 配色モード、プリセットIDの正規化・適用・一時プレビュー、OSの配色変更購読 |
 | [taskManager.js](../docs/script/taskManager.js) | `TaskManager` | 保存・編集・削除・完了・復活、特定日の変更、スキップ期間保存、一括編集・元スケジュールとの同期 |
 | [choiceMenu.js](../docs/script/choiceMenu.js) | `ChoiceMenu` | 全selectの共通選択メニュー、選択値・無効状態の反映、配置・フォーカス・キーボード操作 |
+| [checkButtonInteraction.js](../docs/script/checkButtonInteraction.js) | `CheckButtonInteraction` | チェックボタンのタッチ押下表示・最短表示時間・キャンセル・確定済み操作の重複防止 |
 | [renderer.js](../docs/script/renderer.js) | `TodoRenderer` | 現在・未来・日間・週間の描画、並べ替え、表示状態、必要時のスクロール |
 | [todoModal.js](../docs/script/todoModal.js) | `TodoModal` | Todo 入力フォーム、時刻ホイール、入力の連動、編集セッションの比較用データ |
 | [dialogs.js](../docs/script/dialogs.js) | `DayCopyModal`、`WeeklyEditModal`、`ScheduleSkipModal`、各確認モーダル | 出現曜日・一括編集の適用先、スキップ設定、削除・完全完了・未保存確認 |
@@ -61,6 +62,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 
 - `TaskSort.sort()` は表示用にコピーした配列を並べ替える。実体Todoは開始/終了順で予定日を優先、名前順では日本語の照合順でTodo名を優先して同名を集め、同名内は予定日・開始時刻順。テンプレートは各配列内で日付判定なし。各セクションのselectの値を使い、保存配列やバックアップ形式は変更しない。
 - `ChoiceMenu` はすべてのselect（見出し5・設定7・Todo編集4）を値・選択肢の唯一の保持元として利用し、元のselectを非表示にして実際のボタントリガーを描画する。共通メニューは通常body直下、モーダル内では最前面のモーダル直下（スクロール領域の外）に移動する。選択時は元のselectのchangeイベントを経由し、プログラムによる値/disabled更新は `refresh()` で同期する。下に収まり切らず上が広い場合は上に開く既存の計算を維持し、利用可能なビューポートに高さを制限する。選択中の項目へのフォーカスはメニュー内だけをスクロールさせる。見出しはトリガーの祖先の実スクロールで閉鎖し、モーダル内ではユーザーの背面操作で閉鎖する。ブラウザの自動スクロール補正でトリガーがまだ見える場合は追従する。fixedのモーダルはビューポートを基準とし、可視判定・スクロール監視はモーダルの内部までに限定する（背面のスクロールロックされたbody/htmlは対象外）。遅延scroll通知や独立した時刻ホイールのスクロールは無視する。折り畳み等のレイアウト変化にはメニュー表示中のみ追従し、Todo名の遅延フォーカスは同一セッションかつ未操作時に限る。モーダルの開閉・暗幕操作はModalManagerと連携し、暗幕・Escはまず選択メニューだけを閉じる。
+- `CheckButtonInteraction` はタッチのpointerdownで表示のみ開始し、ネイティブclickで完了を確定する。120msに満たない場合だけ既存の完了処理を待機させ、定期更新等で再描画されたボタンにも確定済みの押下表示を復元する。Todoの保存・通知・完了音・エフェクトはTaskManagerに委譲し、完了時刻はclick成立時点を渡す。
 - `TodoModal.applyTimeMode()` と `applyCompletionMethod()` は終了ホイールを隠す直前に実際の終了時刻を退避し、期間指定時の完了方法とチェック時の持ち越し値をモーダルの編集中だけ保持する。新規、別Todoの編集、特定日の読み直しで初期化する。スナップショットと保存は表示中の設定に従う。
 
 ## 3. データ構造・保存

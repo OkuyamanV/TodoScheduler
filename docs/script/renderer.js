@@ -165,7 +165,7 @@ const TodoRenderer = {
 
                 // チェックタイプのタスクのみ「✓ 完了」ボタンを表示する
                 const checkButton = (isCheckTask && !t.isCompleted)
-                    ? `<button class="check-btn" onclick="App.completeTodo('${t.id}')"><span style="margin-right: 4px;">✓</span>完了</button>`
+                    ? `<button class="check-btn" data-todo-id="${t.id}" onclick="CheckButtonInteraction.activate(event, this)"><span style="margin-right: 4px;">✓</span>完了</button>`
                     : '';
 
                 listEl.innerHTML += `

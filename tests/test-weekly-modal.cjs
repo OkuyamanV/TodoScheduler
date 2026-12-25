@@ -57,7 +57,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     document.title='TodoScheduler';
     const ctx=vm.createContext({document,window:win,localStorage:{getItem:k=>stored[k]??null,setItem(k,v){stored[k]=v;saves++}},Event:class{constructor(type){this.type=type}},setTimeout:(fn)=>timers.push(fn),clearTimeout(){},TodoNotifier:{clearTodoNotifications(){},resetNotification(){}}});
     const run=s=>vm.runInContext(s,ctx);
-    for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/todoModal.js','../docs/script/taskManager.js','../docs/script/choiceMenu.js','../docs/script/main.js']){
+    for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/modalManager.js','../docs/script/dialogs.js','../docs/script/todoModal.js','../docs/script/taskManager.js','../docs/script/choiceMenu.js','../docs/script/checkButtonInteraction.js','../docs/script/main.js']){
         let code=fs.readFileSync(__dirname+'/'+f,'utf8');
         if(f.endsWith('/main.js'))code=code.replace(/App.init\(\);\s*$/,'');
         run(code);
