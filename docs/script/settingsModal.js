@@ -77,6 +77,7 @@ const NotifySettingsModal = {
                 // チェックが外れている(OFFの)時は、セレクトボックスとプレビューボタンを操作不可(disabled)にする
                 select.disabled = !cb.checked;
                 btn.disabled = !cb.checked;
+                ChoiceMenu.refresh();
             };
         };
 
@@ -128,6 +129,7 @@ const NotifySettingsModal = {
 
     refreshColorSettings() {
         document.getElementById('theme-mode-select').value = this.colorDraft.mode;
+        ChoiceMenu.refresh();
         for (const [role, palette] of Object.entries(ColorSettings.palettes)) {
             for (const id of Object.keys(palette)) {
                 document.getElementById(`theme-${role}-${id}`).setAttribute('aria-pressed', String(this.colorDraft[role] === id));
@@ -143,6 +145,7 @@ const NotifySettingsModal = {
         get('empty').classList.toggle('hidden', !enabled || sound || get('in-app').checked);
         get('sound').disabled = !enabled || !sound;
         document.getElementById(`btn-preview-${event}`).disabled = !enabled || !sound;
+        ChoiceMenu.refresh();
     },
 
     // 音量値の変更時・設定画面を開いた時に表示を更新する

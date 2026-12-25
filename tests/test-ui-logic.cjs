@@ -3,7 +3,7 @@ let count=0;const test=(name,fn)=>{fn();count++;console.log('PASS',name)};
 const els=new Map(),get=id=>{if(!els.has(id)){let classes=new Set();els.set(id,{style:{},dataset:{},value:'',checked:false,innerHTML:'',textContent:'',classList:{add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),toggle(c,v){if(v??!classes.has(c))classes.add(c);else classes.delete(c)}},focus(){},dispatchEvent(){},closest(){return get('startBlock')}})}return els.get(id)};
 const context=vm.createContext({ModalManager:{open:id=>get(id).style.display='flex',close:id=>get(id).style.display='none',getTopModal:()=>({id:'todo-modal'}),captureSnapshot(){},isOpen:()=>true},localStorage:{getItem:()=>null,setItem(){}},document:{getElementById:get,querySelector:()=>get('startBlock')},setTimeout(){},Event:class{},App:{currentContext:{},updateView(){},scheduleNextTick(){}},DeleteModal:{open:t=>get('deleteText').textContent=t},FullCompleteModal:{open:t=>get('fullText').textContent=t},AllFullCompleteModal:{open:t=>get('allText').textContent=t}});
 const run=s=>vm.runInContext(s,context);
-for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/renderer.js','../docs/script/todoModal.js','../docs/script/taskManager.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
+for(const f of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/choiceMenu.js','../docs/script/store.js','../docs/script/renderer.js','../docs/script/todoModal.js','../docs/script/taskManager.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,f),'utf8'));
 run(`const today=TaskDate.toKey(),past=TaskDate.toKey(new Date(Date.now()-86400000)),older=TaskDate.toKey(new Date(Date.now()-2*86400000)); 
 const make=(id,date,props={})=>TaskFactory.create({id,name:id,scheduledDate:date,start:'07:00',end:'18:00',hasTime:true,taskType:'check',isCarryOver:true,...props});
 const old=make('old',past,{start:'19:00',end:'20:00',fromDailyId:'routine',notifyOverride:'end',endNotified:true}), earliest=make('earliest',older,{hasTime:false,end:'23:59'}), short=make('short',today,{hasTime:false,end:'23:59'}), full=make('full',today,{start:'06:00',end:'16:00'});
@@ -367,7 +367,38 @@ test('skip menu marker is shown only when configured and uses explicit source an
     const plain=run('TodoRenderer.renderSkipMenuButton(skipMenuTask,null)');
     assert.match(plain,/App.openScheduleSkip\(null, 'skip-menu'\)/);assert.doesNotMatch(plain,/skip-menu-mark/);
     const active=run('TodoRenderer.renderSkipMenuButton({...skipMenuTask,skipPeriod:{startDate:"2026-12-05",endDate:"2026-12-06"}},6)');
-    assert.match(active,/App.openScheduleSkip\(6, 'skip-menu'\)/);assert.match(active,/skip-menu-mark/);assert.match(active,/予定をスキップ（設定中）/);
+    assert.match(active,/App.openScheduleSkip\(6, 'skip-menu'\)/);assert.match(active,/<svg class="skip-menu-mark"[^>]+aria-hidden="true"[^>]+focusable="false">/);assert.match(active,/予定をスキップ（設定中）/);
+    assert.match(active,/title="2026-12-05 ～ 2026-12-06"/);assert.doesNotMatch(active,/●/);
+    const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+    assert.match(css,/\.dropdown button\.skip-menu-button\s*\{[^}]*justify-content: space-between/);
+    assert.match(css,/\.skip-menu-mark\s*\{[^}]*color: var\(--skip-mark\)/);
+});
+test('schedule menu triggers identify configured periods in daily and weekly rows without changing menu IDs',()=>{
+    const originalAll=context.document.querySelectorAll,originalCreate=context.document.createElement;
+    const grid=get('week-grid'),columns=[];
+    grid.appendChild=node=>columns.push(node);
+    context.document.createElement=()=>({innerHTML:''});
+    context.document.querySelectorAll=()=>[];
+    try{
+        run(`const triggerPeriod={startDate:"2026-12-20",endDate:"2026-12-22"};
+        const dailyTrigger=make("daily-trigger",null),weeklyTrigger=make("weekly-trigger",null);
+        TodoRenderer.renderDaily([{...dailyTrigger,skipPeriod:triggerPeriod},make("normal",null)], [1], "start");
+        TodoRenderer.renderGrid({0:[],1:[{...weeklyTrigger,skipPeriod:triggerPeriod}],2:[],3:[],4:[],5:[],6:[]},["日","月","火","水","木","金","土"],1)`);
+        const daily=get('daily-list-container').innerHTML,weekly=columns[1].innerHTML;
+        for(const [html,id] of [[daily,'daily-daily-trigger'],[weekly,'weekly-trigger']]){
+            assert.equal([...html.matchAll(/class="skip-trigger-mark"/g)].length,1);
+            assert.match(html,/role="button" tabindex="0" aria-label="操作メニュー（スキップ期間設定中）"/);
+            assert.match(html,/title="スキップ期間：2026-12-20 ～ 2026-12-22"/);
+            assert.ok(html.includes("App.toggleMenu('"+id+"')"));
+            assert.match(html,/class="skip-trigger-mark" aria-hidden="true"/);
+        }
+        run('TodoRenderer.renderDaily([dailyTrigger], [1], "start");');
+        assert.doesNotMatch(get('daily-list-container').innerHTML,/skip-trigger-mark|スキップ期間設定中/);
+        assert.doesNotMatch(run('TodoRenderer.renderScheduleMenuTrigger({...weeklyTrigger,skipPeriod:{startDate:"2026-12-22",endDate:"2026-12-20"}},1)'),/skip-trigger-mark/);
+        const css=fs.readFileSync(require('node:path').resolve(__dirname,'../docs/css/components.css'),'utf8');
+        assert.match(css,/\.schedule-menu-dots\s*\{[^}]*position: relative/);
+        assert.match(css,/\.skip-trigger-mark\s*\{[^}]*position: absolute[^}]*width: 8px[^}]*height: 8px[^}]*background: var\(--skip-mark\)[^}]*pointer-events: none/);
+    }finally{context.document.querySelectorAll=originalAll;context.document.createElement=originalCreate;}
 });
 test('skipped future row shows neutral state and original type in title, distinct from missing source',()=>{
     run(`const skipUiNow=new Date(2026,11,5,12);

@@ -81,6 +81,12 @@ html.modal-scroll-locked {
     overflow-wrap: anywhere;
 }
 
+/* 選択中は折り畳み等による自動スクロール補正を抑え、操作位置を維持する。 */
+.modal-overlay:has(> .choice-menu:not([hidden])) .modal-content,
+.modal-overlay:has(> .choice-menu:not([hidden])) .modal-body {
+    overflow-anchor: none;
+}
+
 .modal-body {
     flex: 0 1 auto;
     min-height: 0;
@@ -230,6 +236,27 @@ select {
     border-radius: 4px;
     background: var(--control-bg);
     font-size: 1rem;
+}
+
+/* フォーム用の見た目は従来のselectと同じ余白・文字サイズ。メニュー自体は共通。 */
+.form-choice-trigger {
+    padding: 10px;
+    font-size: 1rem;
+    min-width: 0;
+    min-height: 40px;
+    text-align: left;
+}
+
+.form-choice-trigger .choice-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.form-choice-trigger:disabled {
+    color: var(--text-muted);
+    background: var(--surface-muted);
+    cursor: default;
 }
 
 .hidden {
@@ -923,12 +950,31 @@ select {
 }
 
 
+/* 設定画面：操作によって追加される子設定だけをインデントする。
+   独立した項目間の間隔は維持し、固定グレーの線で階層を示す。 */
+#notify-settings-modal .settings-child {
+    padding-inline-start: 8px;
+    border-inline-start: 2px solid var(--border-color);
+}
+
+#notify-settings-modal .settings-child-parent {
+    margin-bottom: 14px;
+}
+
+#notify-settings-modal .settings-child-parent:has(+ .settings-child:not(.hidden)) {
+    margin-bottom: 6px;
+}
+
 /* 通知方法はチェックボックス、詳細は必要なときのみ展開する。 */
 .notification-event {
     display: grid;
     gap: 8px;
     margin-top: 8px;
 }
+#notify-settings-modal .notification-event.settings-child {
+    margin-top: 5px;
+}
+
 #todo-notify-details .notification-event {
     padding-top: 12px;
     border-top: 1px solid var(--border-color);
@@ -944,6 +990,28 @@ select {
     gap: 8px;
     font-size: .9rem;
 }
+/* ラベルと操作グループの間で折り返し、選択肢同士・選択欄と試聴を分断しない。
+   拡大文字等でチェックボックスのグループ自体が収まらない場合だけ内部で折り返す。 */
+.settings-notification-method-options {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.settings-notification-sound-controls {
+    display: flex;
+    flex: 1 1 180px;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    min-width: 0;
+}
+
 /* デフォルト継承はモード切替のため、通知方法の選択とは別のスイッチにする。 */
 .notification-inherit-row {
     justify-content: space-between;
@@ -984,7 +1052,8 @@ select {
     font-weight: normal;
     margin: 0;
 }
-.notification-sound-row select {
+.notification-sound-row select,
+.notification-sound-row .form-choice-trigger {
     flex: 1 1 90px;
     width: auto;
     min-width: 0;
@@ -999,6 +1068,22 @@ select {
     font-size: .85rem;
     flex-shrink: 0;
 }
+/* 設定画面内の通知音・完了音・完了エフェクトの試聴/再生ボタンを統一する。
+   components.css の汎用 secondary-btn より優先し、個別Todo編集には波及させない。 */
+#notify-settings-modal .notification-preview {
+    inline-size: 5.75em;
+    min-inline-size: max-content;
+    box-sizing: border-box;
+    padding: 10px 15px;
+    font-size: .85rem;
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+.completion-sound-row {
+    margin-top: 5px;
+}
+
 .notification-note { margin: 0; font-size: .85rem; color: var(--text-secondary); }
 .notification-warning { color: var(--system-warning-text); }
 .toggle-switch input:focus-visible + .toggle-slider { outline: 2px solid var(--primary-color); outline-offset: 2px; }

@@ -57,6 +57,7 @@ function setup({x=0,y=600,innerWidth=1280,clientWidth=1265}={}) {
     run(fs.readFileSync(__dirname+'/../docs/script/colorSettings.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/store.js','utf8'));
     saves=0;
+    run(fs.readFileSync(__dirname+'/../docs/script/choiceMenu.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/modalManager.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/dialogs.js','utf8'));
     run(fs.readFileSync(__dirname+'/../docs/script/todoModal.js','utf8'));
@@ -91,6 +92,8 @@ test('first lock captures original x/y and scrollbar width, no relock on nested 
 test('mobile scrollbar width zero and pre-existing inert retained',()=>{const h=setup({innerWidth:390,clientWidth:390});h.toast.inert=true;h.open(ids[0]);assert.equal(h.props.get('--modal-scrollbar-width'),'0px');h.close(ids[0]);assert.equal(h.toast.inert,true);assert.equal(h.main.inert,false)});
 test('delayed Todo autofocus cannot steal focus from confirmation or closed editor',()=>{const h=setup();h.open(ids[0]);h.run('TodoModal.focusName()');h.open(ids[2]);h.timers.shift()();assert.equal(h.active(),h.get(ids[2]));h.close(ids[2]);h.run('TodoModal.focusName()');h.close(ids[0]);h.timers.shift()();assert.equal(h.active(),h.button)});
 test('delayed Todo autofocus still focuses input when editor topmost',()=>{const h=setup();h.open(ids[0]);h.run('TodoModal.focusName()');h.timers.shift()();assert.equal(h.active(),h.form)});
+test('delayed Todo autofocus never steals focus after a user selects another field',()=>{const h=setup();h.open(ids[0]);h.run('TodoModal.focusName()');const selected=h.get('choice-option');selected.parent=h.get(ids[0]);selected.focus();h.timers.shift()();assert.equal(h.active(),selected)});
+test('stale Todo autofocus cannot run in a reopened editing session',()=>{const h=setup();h.open(ids[0]);h.run('TodoModal.focusName()');h.close(ids[0]);h.open(ids[0]);h.run('TodoModal.focusName()');h.timers.shift()();assert.equal(h.active(),h.get(ids[0]));h.timers.shift()();assert.equal(h.active(),h.form)});
 test('all 3 confirmation dialogs: cancel never executes callback, confirm executes once before close',()=>{for(const [name,id,prefix] of [['DeleteModal','delete-modal','delete'],['FullCompleteModal','full-complete-modal','full-complete'],['AllFullCompleteModal','all-full-complete-modal','all-full-complete']]){const h=setup();let confirmed=0;h.get(id+'-info');h.get(prefix+'-confirm');h.get(prefix+'-cancel');h.run('let count=0;let topAtConfirm=null;');h.open(ids[5]);for(const action of ['cancel','confirm']){h.run(`${name}.open('test',()=>{count++;topAtConfirm=ModalManager.getTopModal().id})`);assert.equal(h.top(),id);assert.equal(h.get(id+'-info').textContent,'test');h.get(prefix+'-'+action).onclick();assert.equal(h.top(),ids[5]);assert.ok(h.locked());assert.equal(h.run('count'),action==='cancel'?0:1);}assert.equal(h.run('topAtConfirm'),id);h.close(ids[5]);assert.equal(h.scrolls.length,1)}});
 test('weekday dialog keeps selection and original cancel/save semantics',()=>{const h=setup();h.get('copy-cancel');h.get('copy-save');h.run('DayCopyModal.init();DayCopyModal.open(1,"seed")');assert.equal(h.top(),ids[1]);assert.equal(h.dayButtons[1].classList.contains('active'),true);h.dayButtons[3].onclick();h.get('copy-cancel').onclick();assert.equal(h.top(),null);assert.equal(h.data[3].length,0);assert.equal(h.saves(),0);h.run('DayCopyModal.open(1,"seed")');assert.equal(h.dayButtons[3].classList.contains('active'),false);h.dayButtons[3].onclick();h.get('copy-save').onclick();assert.equal(h.data[3].length,1);assert.equal(h.data[3][0].name,'seed');assert.equal(h.saves(),1);assert.equal(h.updates(),1);assert.equal(h.top(),null)});
 
@@ -102,6 +105,13 @@ test('all registered modals close on mouse or touch backdrop, consume click and 
 });
 test('clicking inner content or buttons never dismisses',()=>{
     const h=setup();h.open(ids[0]);h.tap(h.form);assert.equal(h.top(),ids[0]);assert.equal(h.scrolls.length,0);
+});
+test('backdrop first dismisses a shared choice menu without requesting modal close',()=>{
+    const h=setup();h.open(ids[0]);
+    h.run("var choiceCloseCount=0;ChoiceMenu.active={trigger:document.getElementById('input-todo-name')};ChoiceMenu.close=function(){if(!this.active)return false;this.active=null;choiceCloseCount++;return true}");
+    assert.equal(h.run("ChoiceMenu.isOpenIn(ModalManager.getTopModal())"),true);
+    h.tap(h.get(ids[0]));assert.equal(h.run('choiceCloseCount'),1);assert.equal(h.top(),ids[0]);assert.ok(h.locked());
+    h.tap(h.get(ids[0]));assert.equal(h.top(),null);assert.equal(h.run('choiceCloseCount'),1);
 });
 test('drag from content onto backdrop, or from backdrop onto content, does not dismiss',()=>{
     const h=setup();h.open(ids[0]);const modal=h.get(ids[0]);

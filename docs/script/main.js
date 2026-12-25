@@ -46,7 +46,8 @@ const App = {
         TodoNotifier.init();
 
         // ユーザー操作のイベントリスナーを登録
-        HeaderChoice.init();
+        ChoiceMenu.init();
+        CheckButtonInteraction.init();
         this.bindEvents();
 
         // アプリ起動時の「現在時刻」を記録
@@ -211,7 +212,7 @@ const App = {
     // ※ HTML側（onclick="App.xxx"）から呼ばれ、実際の処理はTaskManagerに委譲する
     deleteTodo(dIdx, todoId) { TaskManager.deleteTodo(dIdx, todoId); },
     deleteDailyTodo(todoId) { TaskManager.deleteDailyTodo(todoId); },
-    completeTodo(todoId) { TaskManager.completeTodo(todoId); },
+    completeTodo(todoId, completedAt) { TaskManager.completeTodo(todoId, completedAt); },
     deleteCurrentTodo(todoId) { TaskManager.deleteCurrentTodo(todoId); },
     deleteFutureTodo(todoId) { TaskManager.deleteFutureTodo(todoId); },
     confirmFullComplete(todoId) { TaskManager.confirmFullComplete(todoId); },
@@ -231,7 +232,7 @@ const App = {
             // 新規展開も含めた通知チェックを、自動完了より先に行う。
             this.updateView(now);
         } else {
-            TodoNotifier.check(TodoStore.currentData.todos, now);
+            TodoNotifier.check(CheckButtonInteraction.notificationTargets(TodoStore.currentData.todos), now);
         }
         this.scheduleNextTick(this.BASE_INTERVAL);
     },
@@ -468,7 +469,7 @@ const App = {
         const sortDaily = document.querySelector('#sort-daily').value;
         const time = now.getHours().toString().padStart(2, '0') + ":" + now.getMinutes().toString().padStart(2, '0');
         const viewMode = document.getElementById('current-view-mode').value;
-        HeaderChoice.refresh();
+        ChoiceMenu.refresh();
 
         // 保存済みのデータを基準に未展開分を判定し、日替わり前の履歴で重複を防ぐ
         const currentData = TodoStore.currentData;
@@ -550,7 +551,7 @@ const App = {
 
         // 展開済みデータに対して通知を即時判定する。
         // 終了通知が自動完了によって取りこぼされないように、必ず先に行う。
-        if (checkNotifications) TodoNotifier.check(TodoStore.currentData.todos, now);
+        if (checkNotifications) TodoNotifier.check(CheckButtonInteraction.notificationTargets(TodoStore.currentData.todos), now);
 
         // 【自動処理D】当日分の時間経過タイプだけを自動完了
         let autoCompleted = false;
@@ -578,6 +579,7 @@ const App = {
         // 各リストの抽出と描画を分離しているため、将来のセクション統合にも対応しやすい。
         TodoRenderer.renderCurrent(viewMode === 'completed' ? visible.completed : visible.incomplete,
             sortCurrent, viewMode, now);
+        CheckButtonInteraction.sync();
         const futureIds = new Set(visible.future.map(todo => todo.id));
         for (const id of this.highlightedFutureIds) {
             if (!futureIds.has(id)) this.highlightedFutureIds.delete(id);

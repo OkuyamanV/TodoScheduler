@@ -2,6 +2,7 @@
    Toast Notifications
    ============================ */
 #toast-container {
+    --toast-height-limit: min(50vh, calc(100vh - 40px));
     position: fixed;
     bottom: 20px;
     right: 20px;
@@ -11,14 +12,109 @@
     gap: 10px;
     width: max-content;
     max-width: calc(100% - 40px);
-    /* トーストのない空白や、トースト同士の隙間は操作を遮らない */
+    max-height: var(--toast-height-limit);
+    /* 非スクロール領域の空白は背面操作を遮らない。 */
     pointer-events: none;
 }
 
     /* 旧 min-width 280px + 左右の余白・枠線 45px を維持。狭い画面は上限に合わせる。 */
-    #toast-container:not(:empty) {
+    #toast-container:has(.toast-item) {
         min-width: min(325px, calc(100% - 40px));
     }
+
+@supports (height: 50dvh) {
+    #toast-container {
+        --toast-height-limit: min(50dvh, calc(100dvh - 40px));
+    }
+}
+
+#toast-container [hidden] {
+    display: none !important;
+}
+
+#toast-routine-panel {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 34px;
+    min-width: 0;
+    gap: 4px;
+}
+
+.toast-controls {
+    display: flex;
+    flex: 0 0 auto;
+    gap: 4px;
+    min-width: 0;
+    align-items: stretch;
+    justify-content: space-between;
+}
+
+.toast-controls button {
+    min-width: 0;
+    min-height: 34px;
+    padding: 5px 8px;
+    border: 1px solid var(--primary-color);
+    border-radius: 6px;
+    color: var(--text-toast);
+    background: var(--card-bg);
+    font: inherit;
+    font-size: 0.85em;
+    font-weight: bold;
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+#toast-toggle {
+    flex: 1 1 auto;
+    text-align: left;
+}
+
+#toast-newest {
+    flex: 0 1 auto;
+    color: var(--primary-text, var(--text-toast));
+}
+
+.toast-controls button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -3px;
+}
+
+.toast-scroll {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden auto;
+    overflow-anchor: none;
+    padding: 3px;
+    box-sizing: border-box;
+}
+
+.toast-scroll.is-scrollable {
+    pointer-events: auto;
+    overscroll-behavior: contain;
+}
+
+#toast-priority-list {
+    flex: 0 1 auto;
+    max-height: var(--toast-height-limit);
+}
+
+#toast-routine-panel:has(#toast-routine-list[hidden]) {
+    flex: 0 0 auto;
+}
+
+#toast-routine-panel:not([hidden]) + #toast-priority-list {
+    max-height: max(0px, calc(var(--toast-height-limit) - 54px));
+}
+
+/* 重要な案内は折り畳まない。両方に通知が多い場合も通常通知の操作欄を残す。 */
+#toast-routine-panel:not([hidden]):has(#toast-routine-list:not([hidden])) + #toast-priority-list {
+    flex-shrink: 0;
+    max-height: min(calc(var(--toast-height-limit) * 0.6), max(0px, calc(var(--toast-height-limit) - 52px)));
+}
 
 .toast-item {
     background: var(--card-bg);
@@ -28,12 +124,18 @@
     border-radius: 8px;
     box-shadow: 0 4px 15px rgba(var(--shadow-rgb), 0.2);
     min-width: 0;
+    flex: 0 0 auto;
     max-width: 100%;
     box-sizing: border-box;
     overflow-wrap: anywhere;
     cursor: pointer;
     pointer-events: auto;
     animation: slideIn 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+}
+
+/* 新着だけをメインカラーで囲む。カード寸法・警告色・通知確認状態は変更しない。 */
+.toast-item.toast-new {
+    box-shadow: inset 0 0 0 2px var(--primary-color), 0 0 8px color-mix(in srgb, var(--primary-color) 45%, transparent);
 }
 
 .toast-header {

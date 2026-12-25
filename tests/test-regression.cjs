@@ -15,9 +15,13 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  class FakeDate extends Date{constructor(...a){super(...(a.length?a:[stamp]))}static now(){return stamp}}
  const entries=Object.fromEntries(Object.entries(saved).map(([k,v])=>[k,JSON.stringify(v)]));
  const writes=[],sounds=[],effects=[],nodes=[],els=new Map(),stub=()=>{},callbacks=[],docListeners={},highlights=[],scrolls=[];
- function el(id=''){const classes=new Set();return {id,style:{},offsetWidth:280,children:[],appendChild(child){this.children.push(child)},setAttribute:stub,removeEventListener:stub,matches:()=>false,contains:()=>false,value:'',checked:false,dataset:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c)},addEventListener:stub,remove(){const idx=nodes.indexOf(this);if(idx>=0)nodes.splice(idx,1)}}}
- function get(id){if(id!=='toast-container'&&id.startsWith('toast-'))return nodes.find(n=>n.id===id)||null;if(!els.has(id))els.set(id,el(id));return els.get(id)}
- get('toast-container').appendChild=n=>nodes.push(n);
+ function el(id=''){const classes=new Set();return {id,style:{},offsetWidth:280,children:[],hidden:false,scrollTop:0,scrollHeight:0,clientHeight:0,getBoundingClientRect:()=>({top:0,bottom:0,height:0}),appendChild(child){this.children.push(child);child.parent=this},setAttribute:stub,removeEventListener:stub,matches:()=>false,contains:()=>false,value:'',checked:false,dataset:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c),remove:c=>classes.delete(c),toggle(c,v){if(v)classes.add(c);else classes.delete(c)}},addEventListener:stub,remove(){const idx=nodes.indexOf(this);if(idx>=0)nodes.splice(idx,1);if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this)}}}
+ function get(id){if(!['toast-container','toast-routine-panel','toast-routine-list','toast-priority-list','toast-toggle','toast-newest'].includes(id)&&id.startsWith('toast-'))return nodes.find(n=>n.id===id)||null;if(!els.has(id))els.set(id,el(id));return els.get(id)}
+ for(const id of ['toast-routine-list','toast-priority-list']){
+    const list=get(id),append=list.appendChild;
+    list.appendChild=function(n){nodes.push(n);append.call(this,n)};
+ }
+ get('toast-routine-panel').hidden=get('toast-priority-list').hidden=true;
  const favicon=get('app-favicon'),faviconWrites=[];
  let faviconHref='images/favicon.png',reloads=0;
  favicon.getAttribute=k=>k==='href'?faviconHref:null;
@@ -33,7 +37,7 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  const media={matches:osDark===true,...(legacyMedia?{addListener:fn=>mediaListeners.push(fn)}:{addEventListener:(type,fn)=>{if(type==='change')mediaListeners.push(fn)}})};
  const ctx=vm.createContext({Date:FakeDate,localStorage:{getItem:k=>entries[k]??null,removeItem:k=>delete entries[k],setItem:(k,v)=>{if(failSave&&(k===(failSave===true?"currentTodoList":failSave)))throw Error("simulated write failure");entries[k]=v;writes.push(k)}},document:doc,window:{addEventListener:stub,innerWidth:width,getComputedStyle:root=>({getPropertyValue:k=>k==='--primary-action-background'?actionColors[root.attributes['data-color-mode']][root.attributes['data-theme-main']]:''}),...(osDark===null?{}:{matchMedia:q=>q==='(prefers-color-scheme: dark)'?media:{matches:width<=600}})},location:{hostname:"localhost",reload(){reloads++}},confirm:()=>true,SoundManager:{init:stub,subscribeAudioState:fn=>fn("ready"),playNotifier:(s,t)=>sounds.push(['notify',s,t]),getDurationMs:()=>1000,playComplete:(s,t)=>sounds.push(['complete',s,t])},EffectManager:{init:stub,play:id=>{if(id!=='none')effects.push(id)}},TodoRenderer:{renderCurrent:t=>visible=JSON.parse(JSON.stringify(t)),renderFuture:(t,sort,now,ids)=>{futureVisible=JSON.parse(JSON.stringify(t));highlights.push([...ids])},applyFutureHighlights:ids=>{highlights.push([...ids]);return [...ids][0]},scrollToFutureRow:row=>scrolls.push(row),renderDaily:stub,renderGrid:stub},TodoModal:{init:stub,close:stub,getTime:x=>x==='start'?'08:00':'13:00',getNotificationSettings:()=>run('NotificationSettings.normalize('+JSON.stringify(get('input-notify-override').value)+',TodoStore.notifyConfig)')},DayCopyModal:{init:stub},NotifySettingsModal:{init:stub},DeleteModal:{open:(_,cb)=>cb()},FullCompleteModal:{open:(_,cb)=>cb()},AllFullCompleteModal:{open:(_,cb)=>cb()},setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return ++timer},clearTimeout:stub,setInterval:()=>++timer,clearInterval:stub});
  const run=s=>vm.runInContext(s,ctx);
- for(const file of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/headerChoice.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
+ for(const file of ['../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/colorSettings.js','../docs/script/store.js','../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/notifier.js','../docs/script/taskManager.js','../docs/script/dataManagement.js','../docs/script/choiceMenu.js','../docs/script/checkButtonInteraction.js','../docs/script/main.js'])run(fs.readFileSync(require('node:path').resolve(__dirname,file),'utf8'));
  return {run,highlights,scrolls,mediaListeners,themeWrites,themeColor:()=>themeColor,faviconWrites,faviconHref:()=>faviconHref,reloads:()=>reloads,setOSDark:matches=>{media.matches=matches;for(const fn of mediaListeners)fn({matches})},emit:(type,event)=>{for(const fn of docListeners[type]??[])fn(event)},failSave:v=>failSave=v,advance:d=>stamp=new Date(d).getTime(),records:()=>JSON.parse(run('JSON.stringify(TodoStore.currentData.todos)')),visible:()=>visible,futureVisible:()=>futureVisible,nodes,sounds,effects,doc,writes,entries,get,callbacks}
 }
 // Regression checks for Steps 1-2
@@ -80,6 +84,21 @@ test('already carried beyond cap preserved; candidates exclude completed/deleted
 test('repeated redraw and reload do not duplicate, even if settings cap increased',()=>{let h=setup({dailyTodo:[template],taskConfig:config(1),currentTodoList:oldData('2026-12-01')});let records=h.records();h.run('App.updateView();TodoStore.saveTaskConfig({maxMissedTaskDays:6});App.updateView()');assert.deepEqual(h.records(),records);const saved=Object.fromEntries(Object.entries(h.entries).map(([k,v])=>[k,JSON.parse(v)]));let h2=setup(saved);assert.deepEqual(h2.records(),records);});
 test('same day resume uses normal expansion only',()=>{let h=setup({dailyTodo:[template],taskConfig:config(),currentTodoList:oldData(today,[],'06:00:00')});assert.equal(h.records().length,1);assert.equal(h.records()[0].scheduledDate,today);});
 test('day change while running and sleep gap catch up',()=>{let h=setup({dailyTodo:[task('late')],taskConfig:config()});assert.equal(h.records().length,0);h.advance('2026-12-08T21:00:00+09:00');h.run('App.tick()');assert.deepEqual(h.records().map(t=>t.scheduledDate),[today,next,'2026-12-07','2026-12-08']);});
+test('completion records the confirmed click time and ignores duplicate/deleted/full-completed records',()=>{
+ const h=setup({currentTodoList:dataOf([rec('click'),rec('deleted',today,{isDeleted:true}),rec('full',today,{isFullCompleted:true})])});
+ h.run('App.completeTodo("click",new Date("2026-12-05T11:59:59+09:00"));App.completeTodo("click");App.completeTodo("deleted");App.completeTodo("full")');
+ assert.equal(h.records().find(t=>t.id==='click').completedTime,'11:59');
+ assert.deepEqual(h.sounds,[['complete','game3','complete']]);assert.deepEqual(h.effects,['powa']);
+ assert.ok(h.records().filter(t=>t.id!=='click').every(t=>!t.isCompleted));
+});
+test('confirmed touch completion waiting for its visual never issues a new notification during a tick',()=>{
+ const h=setup({currentTodoList:dataOf([rec('pending',today,{end:'12:01',endNotified:false}),rec('other',today,{end:'12:01',endNotified:false})])});
+ h.run('CheckButtonInteraction.pending.set("pending",{todo:TodoStore.currentData.todos[0]})');
+ h.advance('2026-12-05T12:01:00+09:00');h.run('App.tick()');
+ assert.equal(h.records().find(t=>t.id==='pending').endNotified,false);
+ assert.equal(h.records().find(t=>t.id==='other').endNotified,true);
+ assert.ok(!h.nodes.some(n=>n.id==='toast-end-pending'));
+});
 test('new past instances do not auto-complete or notify; manual completion still works',()=>{let h=setup({dailyTodo:[template],taskConfig:config(1),currentTodoList:oldData('2026-12-03')});let old=missed(h)[0];h.run('App.tick()');assert.equal(h.records().find(t=>t.id===old.id).isCompleted,false);assert.ok(!h.nodes.some(n=>n.id.endsWith(old.id)));h.run('TaskManager.completeTodo('+JSON.stringify(old.id)+')');assert.equal(h.records().find(t=>t.id===old.id).isCompleted,true);});
 test('month/year and leap day calendar bounds',()=>{for(const [from,to,expected] of [['2026-12-30','2027-01-02',['2026-12-30','2026-12-31','2027-01-01','2027-01-02']],['2028-02-28','2028-03-01',['2028-02-28','2028-02-29','2028-03-01']]]){let h=setup({dailyTodo:[template],taskConfig:config(6),currentTodoList:oldData(from,[],'06:00:00')},to+'T12:00:00+09:00');assert.deepEqual(h.records().map(t=>t.scheduledDate),expected);}});
 test('future checkpoint: no backwards expansion or checkpoint rewind',()=>{let h=setup({dailyTodo:[template],taskConfig:config(),currentTodoList:oldData('2026-12-06')});assert.equal(missed(h).length,0);assert.equal(h.run('TodoStore.currentData.lastTaskExpansionAt'),at('2026-12-06T18:00:00'));});
@@ -2555,4 +2574,17 @@ test('color mode: system backup follows receiving device; full reset defaults to
  target.run('DataManagement.apply("reset",[],null,new Date())');
  assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);
  assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));assert.equal(target.themeColor(),actionColors.light.blue);assert.ok(!target.records().some(t=>t.id==='untouched'));
+});
+
+
+test('first real notification check suppresses startup highlight but later arrivals use it',()=>{
+    const h=setup({currentTodoList:dataOf([rec('early',today,{start:'10:00',end:'14:00'}),rec('later',today,{start:'12:01',end:'14:00'})]),notifyConfig:{startNotify:true,endNotify:false,showToast:true}});
+    h.run('TodoNotifier.check(TodoStore.currentData.todos)');
+    assert.equal(h.run('TodoNotifier.initialCheckComplete'),true);
+    assert.ok(h.nodes.some(n=>n.id==='toast-early'));
+    assert.ok(h.nodes.every(n=>!n.classList.contains('toast-new')));
+    h.advance('2026-12-05T12:01:00+09:00');h.run('TodoNotifier.check(TodoStore.currentData.todos)');
+    const later=h.nodes.find(n=>n.id==='toast-later');assert.ok(later);
+    assert.ok(later.classList.contains('toast-new'));
+    assert.equal(h.run('TodoNotifier.unreadNotificationIds.has("later")'),true);
 });

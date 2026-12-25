@@ -165,7 +165,7 @@ const TodoRenderer = {
 
                 // チェックタイプのタスクのみ「✓ 完了」ボタンを表示する
                 const checkButton = (isCheckTask && !t.isCompleted)
-                    ? `<button class="check-btn" onclick="App.completeTodo('${t.id}')"><span style="margin-right: 4px;">✓</span>完了</button>`
+                    ? `<button class="check-btn" data-todo-id="${t.id}" onclick="CheckButtonInteraction.activate(event, this)"><span style="margin-right: 4px;">✓</span>完了</button>`
                     : '';
 
                 listEl.innerHTML += `
@@ -250,12 +250,26 @@ const TodoRenderer = {
         row.scrollIntoView({ block: 'center', behavior: reducedMotion ? 'instant' : 'smooth' });
     },
 
+    // 日間・週間共通。期間の有無だけを示し、今日スキップ中かどうかとは区別する。
+    renderScheduleMenuTrigger(todo, dayIdx) {
+        const period = TaskSchedule.getSkipPeriod(todo);
+        const menuId = dayIdx === null ? `daily-${todo.id}` : todo.id;
+        const label = period ? '操作メニュー（スキップ期間設定中）' : '操作メニュー';
+        const title = period ? ` title="スキップ期間：${period.startDate} ～ ${period.endDate}"` : '';
+        const marker = period ? '<span class="skip-trigger-mark" aria-hidden="true"></span>' : '';
+        return `<span class="menu-dots schedule-menu-dots" role="button" tabindex="0" aria-label="${label}"${title}
+            onclick="App.toggleMenu('${menuId}')" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }">⋮${marker}</span>`;
+    },
+
     renderSkipMenuButton(todo, dayIdx) {
         const period = TaskSchedule.getSkipPeriod(todo);
-        const marker = period ? ' <span class="skip-menu-mark" aria-hidden="true">●</span>' : '';
+        const marker = period ? `<svg class="skip-menu-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <rect x="3" y="5" width="18" height="16" rx="2"/>
+            <path d="M16 3v4M8 3v4M3 10h18M8 14h2m4 0h2m-8 4h2m4 0h2"/>
+        </svg>` : '';
         const label = period ? ' aria-label="予定をスキップ（設定中）" title="' +
             period.startDate + ' ～ ' + period.endDate + '"' : '';
-        return `<button${label} onclick="App.openScheduleSkip(${dayIdx}, '${todo.id}')">予定をスキップ${marker}</button>`;
+        return `<button class="skip-menu-button"${label} onclick="App.openScheduleSkip(${dayIdx}, '${todo.id}')">予定をスキップ${marker}</button>`;
     },
 
     // --------------------------------------------------------
@@ -280,7 +294,7 @@ const TodoRenderer = {
                     <div class="saved-todo">
                         <b>${t.name}</b><br>
                         <small class="weekly-todo-time">${timeDisplay}</small>
-                        <span class="menu-dots" onclick="App.toggleMenu('${t.id}')">⋮</span>
+                        ${this.renderScheduleMenuTrigger(t, idx)}
                         <div class="dropdown" id="menu-${t.id}">
                             <button onclick="App.editTodo(${idx}, '${t.id}')">編集</button>
                             <button onclick="App.openCopyModal(${idx}, '${t.id}')">曜日設定</button>
@@ -335,7 +349,7 @@ const TodoRenderer = {
                 <div class="daily-todo-name" title="${t.name}">${t.name}</div>
                 <div class="daily-todo-time">${timeDisplay}</div>
                 <div style="position: relative; text-align: right;">
-                    <span class="menu-dots" onclick="App.toggleMenu('daily-${t.id}')">⋮</span>
+                    ${this.renderScheduleMenuTrigger(t, null)}
                     <div class="dropdown" id="menu-daily-${t.id}">
                         <button onclick="App.editDailyTodo('${t.id}')">編集</button>
                         <button onclick="App.openDateOverride(null, '${t.id}')">特定日を変更</button>

@@ -187,16 +187,16 @@
                 </div>
 
                 <div class="input-group" id="todo-has-time-group">
-                    <label>時間設定</label>
-                    <select id="input-has-time">
+                    <label id="input-has-time-label">時間設定</label>
+                    <select id="input-has-time" aria-labelledby="input-has-time-label">
                         <option value="true">開始時間と終了時間</option>
                         <option value="false">開始時間のみ</option>
                     </select>
                 </div>
 
                 <div class="input-group" id="task-type-group">
-                    <label for="input-task-type">完了方法</label>
-                    <select id="input-task-type">
+                    <label id="input-task-type-label">完了方法</label>
+                    <select id="input-task-type" aria-labelledby="input-task-type-label">
                         <option value="duration">終了時間に自動完了</option>
                         <option value="check">チェックして完了</option>
                     </select>
@@ -434,7 +434,7 @@
                     <div class="settings-section-panel" id="settings-section-taskManagement-panel" inert>
                         <div class="settings-section-clip">
                             <div class="settings-section-content">
-                                <div class="input-group" style="margin-bottom: 14px;">
+                                <div class="input-group settings-child-parent">
                                     <div class="setting-switch-row task-setting-row">
                                         <span class="setting-item-label" id="skip-missed-tasks-label">起動しなかった日のタスクをスキップ</span>
                                         <label class="toggle-switch">
@@ -444,7 +444,7 @@
                                     </div>
                                 </div>
 
-                                <div class="input-group hidden" id="max-missed-task-days-group" style="margin-bottom: 14px;">
+                                <div class="input-group settings-child hidden" id="max-missed-task-days-group" style="margin-bottom: 14px;">
                                     <div class="setting-switch-row task-setting-row">
                                         <span class="setting-item-label" id="max-missed-task-days-label">未起動日のタスクを遡る日数</span>
                                         <div class="number-stepper" id="max-missed-task-days-stepper" role="group" aria-labelledby="max-missed-task-days-label">
@@ -504,17 +504,21 @@
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div id="notify-start-details" class="notification-event hidden">
+                                    <div id="notify-start-details" class="notification-event settings-child hidden">
                                         <div class="notification-method-row" role="group" aria-label="開始時の通知方法">
                                             <span>通知方法</span>
-                                            <label class="notification-checkbox"><input type="checkbox" id="notify-start-in-app"> アプリ内</label>
-                                            <label class="notification-checkbox"><input type="checkbox" id="notify-start-sound-enabled"> サウンド</label>
+                                            <div class="settings-notification-method-options">
+                                                <label class="notification-checkbox"><input type="checkbox" id="notify-start-in-app"> アプリ内</label>
+                                                <label class="notification-checkbox"><input type="checkbox" id="notify-start-sound-enabled"> サウンド</label>
+                                            </div>
                                         </div>
                                         <p id="notify-start-empty" class="notification-note notification-warning hidden">通知方法が選択されていません</p>
                                         <div class="notification-sound-row">
                                             <label for="notify-start-sound">通知音</label>
-                                            <select id="notify-start-sound" aria-label="開始時の通知音"></select>
-                                            <button type="button" id="btn-preview-start" class="secondary-btn notification-preview">▶ 試聴</button>
+                                            <div class="settings-notification-sound-controls">
+                                                <select id="notify-start-sound" aria-label="開始時の通知音"></select>
+                                                <button type="button" id="btn-preview-start" class="secondary-btn notification-preview">▶ 試聴</button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -527,17 +531,21 @@
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div id="notify-end-details" class="notification-event hidden">
+                                    <div id="notify-end-details" class="notification-event settings-child hidden">
                                         <div class="notification-method-row" role="group" aria-label="終了時の通知方法">
                                             <span>通知方法</span>
-                                            <label class="notification-checkbox"><input type="checkbox" id="notify-end-in-app"> アプリ内</label>
-                                            <label class="notification-checkbox"><input type="checkbox" id="notify-end-sound-enabled"> サウンド</label>
+                                            <div class="settings-notification-method-options">
+                                                <label class="notification-checkbox"><input type="checkbox" id="notify-end-in-app"> アプリ内</label>
+                                                <label class="notification-checkbox"><input type="checkbox" id="notify-end-sound-enabled"> サウンド</label>
+                                            </div>
                                         </div>
                                         <p id="notify-end-empty" class="notification-note notification-warning hidden">通知方法が選択されていません</p>
                                         <div class="notification-sound-row">
                                             <label for="notify-end-sound">通知音</label>
-                                            <select id="notify-end-sound" aria-label="終了時の通知音"></select>
-                                            <button type="button" id="btn-preview-end" class="secondary-btn notification-preview">▶ 試聴</button>
+                                            <div class="settings-notification-sound-controls">
+                                                <select id="notify-end-sound" aria-label="終了時の通知音"></select>
+                                                <button type="button" id="btn-preview-end" class="secondary-btn notification-preview">▶ 試聴</button>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -600,29 +608,29 @@
 
                                 <div class="input-group" style="margin-bottom: 14px;">
                                     <div class="setting-switch-row">
-                                        <span class="setting-item-label">タスク完了時のサウンド</span>
+                                        <span class="setting-item-label" id="complete-sound-label">タスク完了時のサウンド</span>
                                         <label class="toggle-switch">
                                             <input type="checkbox" id="complete-sound-toggle">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                                        <select id="complete-sound-type" style="flex: 1;"></select>
-                                        <button id="btn-preview-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                    <div class="notification-sound-row completion-sound-row">
+                                        <select id="complete-sound-type" aria-labelledby="complete-sound-label"></select>
+                                        <button type="button" id="btn-preview-complete" class="secondary-btn notification-preview">▶ 試聴</button>
                                     </div>
                                 </div>
 
                                 <div class="input-group" style="margin-bottom: 15px;">
                                     <div class="setting-switch-row">
-                                        <span class="setting-item-label">タスク完全完了時のサウンド</span>
+                                        <span class="setting-item-label" id="full-complete-sound-label">タスク完全完了時のサウンド</span>
                                         <label class="toggle-switch">
                                             <input type="checkbox" id="full-complete-sound-toggle">
                                             <span class="toggle-slider"></span>
                                         </label>
                                     </div>
-                                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
-                                        <select id="full-complete-sound-type" style="flex: 1;"></select>
-                                        <button id="btn-preview-full-complete" class="secondary-btn" style="padding: 10px 15px; white-space: nowrap; font-size: 0.85rem;">▶ 試聴</button>
+                                    <div class="notification-sound-row completion-sound-row">
+                                        <select id="full-complete-sound-type" aria-labelledby="full-complete-sound-label"></select>
+                                        <button type="button" id="btn-preview-full-complete" class="secondary-btn notification-preview">▶ 試聴</button>
                                     </div>
                                 </div>
                             </div>
@@ -779,7 +787,16 @@
         </div>
     </div>
 
-    <div id="toast-container"></div>
+    <div id="toast-container">
+        <section id="toast-routine-panel" hidden aria-label="Todo通知">
+            <div class="toast-controls">
+                <button type="button" id="toast-toggle" aria-controls="toast-routine-list" aria-expanded="true"></button>
+                <button type="button" id="toast-newest" aria-controls="toast-routine-list" hidden></button>
+            </div>
+            <div id="toast-routine-list" class="toast-scroll" role="region" aria-label="開始・終了通知"></div>
+        </section>
+        <div id="toast-priority-list" class="toast-scroll" role="region" aria-label="確認・システム通知" hidden></div>
+    </div>
 
     <script src="script/effectDefinitions.js"></script>
     <script src="script/soundDefinitions.js"></script>
@@ -800,7 +817,8 @@
     <script src="script/dataManagementModal.js"></script>
 
     <script src="script/taskManager.js"></script>
-    <script src="script/headerChoice.js"></script>
+    <script src="script/choiceMenu.js"></script>
+    <script src="script/checkButtonInteraction.js"></script>
     <script src="script/main.js"></script>
 </body>
 </html>

@@ -7,8 +7,9 @@ function setup(viewport=1000, audioState="ready") {
     const add=(map,type,fn)=>(map[type]??=[]).push(fn);
     function element(tag='div'){
         const listeners={},classes=new Set(),attrs={},style={};
-        const n={tag,id:'',className:'',textContent:'',children:[],parent:null,style,attrs,
-            classList:{add:k=>classes.add(k),contains:k=>classes.has(k)},
+        const n={tag,id:'',className:'',textContent:'',children:[],parent:null,style,attrs,hidden:false,scrollTop:0,scrollHeight:0,clientHeight:0,
+            getBoundingClientRect(){return {top:0,bottom:0,height:0}},
+            classList:{add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k),toggle(k,v){if(v)classes.add(k);else classes.delete(k)}},
             setAttribute(k,v){attrs[k]=v},
             appendChild(child){child.parent=this;this.children.push(child)},
             remove(){if(this.parent){this.parent.children=this.parent.children.filter(c=>c!==this);this.parent=null}},
@@ -20,23 +21,58 @@ function setup(viewport=1000, audioState="ready") {
             get naturalWidth(){return Math.max(325, 45+Math.max(...this.children.map(c=>c.textContent.length*9),0), this.children[1]?.textContent.length*9+45||0)}
         };return n;
     }
-    const container=element();container.id='toast-container';
-    Object.defineProperty(container,'offsetWidth',{get(){
+    const root=element();root.id='toast-container';
+    const panel=element(),routine=element(),priority=element(),toggle=element('button'),newest=element('button');
+    panel.hidden=priority.hidden=newest.hidden=true;
+    panel.appendChild(toggle);panel.appendChild(newest);panel.appendChild(routine);
+    root.appendChild(panel);root.appendChild(priority);
+    const layout=new Map([['toast-routine-panel',panel],['toast-routine-list',routine],
+        ['toast-priority-list',priority],['toast-toggle',toggle],['toast-newest',newest]]);
+    // 既存の通知順・件数に関するテストはDOMの親ではなく発行順に対して実行する。
+    const cards=[];
+    for(const list of [routine,priority]){
+        const append=list.appendChild;
+        list.appendChild=function(child){cards.push(child);append.call(this,child);const remove=child.remove;child.remove=function(){cards.splice(cards.indexOf(this),1);remove.call(this)}};
+    }
+    const container={get children(){return cards},style:root.style};
+    function mockScroll(list,limit=200){
+        let top=0;
+        const hidden=()=>list.hidden||(list===routine&&panel.hidden);
+        const height=()=>hidden()?0:Math.min(limit,list.children.length*100);
+        const total=()=>hidden()?0:list.children.length*100;
+        Object.defineProperties(list,{
+            scrollHeight:{get:total},clientHeight:{get:height},
+            scrollTop:{get(){return Math.max(0,Math.min(top,total()-height()))},set(v){top=Math.max(0,Math.min(v,total()-height()))}}
+        });
+        list.getBoundingClientRect=()=>({top:0,bottom:height(),height:height(),left:0,right:325,width:325});
+        const append=list.appendChild;
+        list.appendChild=function(child){
+            append.call(this,child);
+            child.getBoundingClientRect=()=>{
+                if(hidden())return {top:0,bottom:0,height:0};
+                const y=list.children.indexOf(child)*100-list.scrollTop;
+                return {top:y,bottom:y+100,height:100,left:0,right:325,width:325};
+            };
+        };
+    }
+    mockScroll(routine);mockScroll(priority);
+
+    Object.defineProperty(root,'offsetWidth',{get(){
         if(!container.children.length)return 0;
         const natural=Math.max(...container.children.map(n=>n.naturalWidth));
         const selected=container.style.width?.endsWith('px')?parseFloat(container.style.width):natural;
         return Math.min(width-40,Math.max(325,selected));
     }});
-    const doc={title:'TodoScheduler',createElement:element,getElementById(id){return id===container.id?container:container.children.find(n=>n.id===id)||null},addEventListener:(type,fn)=>add(docListeners,type,fn)};
+    const doc={title:'TodoScheduler',createElement:element,getElementById(id){return id===root.id?root:layout.get(id)||cards.find(n=>n.id===id)||null},addEventListener:(type,fn)=>add(docListeners,type,fn)};
     const ctx=vm.createContext({document:doc,window:{addEventListener:(type,fn)=>add(winListeners,type,fn)},setTimeout(fn,ms){const token=++next;timers.set(token,{fn,at:now+ms});return token},clearTimeout:id=>timers.delete(id),setInterval:()=>++next,clearInterval(){},SoundManager:{playNotifier:s=>sounds.push(s),subscribeAudioState(fn){audioListeners.add(fn);fn(audioState);return ()=>audioListeners.delete(fn)},unlock(){unlocks.push(true)}},TodoStore:{notifyConfig:{showToast:true}},TaskDate:{}});
     const run=s=>vm.runInContext(s,ctx);
     for(const f of ['../docs/script/toastManager.js','../docs/script/audioWarningToast.js','../docs/script/effectDefinitions.js','../docs/script/soundDefinitions.js','../docs/script/notifier.js'])run(fs.readFileSync(__dirname+'/'+f,'utf8'));
     run('TodoNotifier.init();AudioWarningToast.init()');
-    const emit=(type,target,props={})=>{for(const fn of docListeners[type]??[])fn({target,pointerType:'mouse',pointerId:1,...props})};
+    const emit=(type,target,props={})=>{for(const fn of docListeners[type]??[])fn({target:target===container?root:target,pointerType:'mouse',pointerId:1,...props})};
     const advance=ms=>{const end=now+ms;let safety=0;while(true){const due=[...timers.entries()].filter(([,v])=>v.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!due)break;assert.ok(++safety<1000);timers.delete(due[0]);now=due[1].at;due[1].fn()}now=end};
     const show=(id,message,group='default')=>run('ToastManager.show('+JSON.stringify({id,title:'Todo開始',message,group})+')');
     const hide=toast=>{toast.onclick();toast.emit('animationend',{animationName:'toastFadeOut'})};
-    return {container,run,emit,advance,show,hide,doc,sounds,timers,unlocks,audioListeners,setAudioState(state){audioState=state;for(const fn of audioListeners)fn(state)},hover(v){hover=v},resize(v){width=v;for(const fn of winListeners.resize??[])fn()},blur(){for(const fn of winListeners.blur??[])fn()},width:()=>container.offsetWidth};
+    return {container,root,panel,routine,priority,toggle,newest,run,emit,advance,show,hide,doc,sounds,timers,unlocks,audioListeners,setAudioState(state){audioState=state;for(const fn of audioListeners)fn(state)},hover(v){hover=v},resize(v){width=v;for(const fn of winListeners.resize??[])fn()},blur(){for(const fn of winListeners.blur??[])fn()},width:()=>root.offsetWidth};
 }
 const long='長'.repeat(60),short='洗濯';
 test('first natural width; all share width; long arrival expands immediately',()=>{const h=setup();h.show('a',short);assert.equal(h.width(),325);h.show('b',long);assert.equal(h.width(),585);assert.equal(h.container.style.width,'585px')});
@@ -90,7 +126,6 @@ test('button toast body and cross dismiss without action; independent of normal 
         h.advance(500);assert.equal(h.run('acted'),0);assert.equal(h.container.children.length,0);assert.deepEqual(h.sounds,[]);assert.equal(h.run('TodoNotifier.blinkInterval'),null);
     }
 });
-console.log(count+' toast test groups passed');
 test('multiple action buttons on one toast activate only selected callback once and both become disabled',()=>{
     const h=setup();
     const t=h.run('let selected=[];ToastManager.show({id:"multi",title:"競合",message:"予定",buttonActions:[{label:"設定へ",onActivate:()=>selected.push("settings")},{label:"日程へ",onActivate:()=>selected.push("future")}]})');
@@ -100,3 +135,60 @@ test('multiple action buttons on one toast activate only selected callback once 
     assert.equal(stops,2);assert.deepEqual(JSON.parse(h.run('JSON.stringify(selected)')),['future']);assert.equal(a.disabled,true);assert.equal(b.disabled,true);
     h.advance(500);assert.equal(h.container.children.length,0);
 });
+
+
+const routineToast=(h,id,highlightNew=true)=>h.run('ToastManager.show('+JSON.stringify({id,title:'Todo開始',message:id,group:'todo-notification',highlightNew})+')');
+test('routine collapse retains every card; system and operation notices stay independent',()=>{
+    const h=setup();const a=routineToast(h,'a'),b=routineToast(h,'b'),p=h.show('important',short);
+    assert.deepEqual(h.routine.children,[a,b]);assert.deepEqual(h.priority.children,[p]);
+    assert.equal(h.toggle.attrs['aria-expanded'],'true');
+    h.toggle.emit('click');assert.equal(h.routine.hidden,true);assert.equal(h.priority.hidden,false);
+    const c=routineToast(h,'c');assert.match(h.toggle.textContent,/3件/);assert.equal(h.routine.hidden,true);
+    assert.equal(h.run('ToastManager.count'),4);assert.equal(h.newest.hidden,true);
+    h.toggle.emit('click');assert.equal(h.routine.hidden,false);assert.deepEqual(h.routine.children,[a,b,c]);assert.equal(h.routine.scrollTop,100);
+    assert.ok(c.classList.contains('toast-new'));h.run('ToastManager.removeWhere(()=>true,"todo-notification")');
+    assert.equal(h.panel.hidden,true);assert.equal(h.run('ToastManager.collapsed'),false);assert.deepEqual(h.priority.children,[p]);
+});
+test('new notices follow bottom unless reading older cards; jump does not clear highlights',()=>{
+    const h=setup();for(let i=0;i<5;i++)routineToast(h,'r'+i,false);
+    assert.equal(h.routine.scrollTop,300);h.routine.scrollTop=100;h.routine.emit('scroll');
+    const a=routineToast(h,'new-a'),b=routineToast(h,'new-b');
+    assert.equal(h.routine.scrollTop,100);assert.match(h.newest.textContent,/2件/);assert.equal(h.newest.hidden,false);
+    h.emit('click',h.newest,{isTrusted:true});h.newest.emit('click');
+    assert.equal(h.routine.scrollTop,500);assert.equal(h.newest.hidden,true);
+    assert.ok(a.classList.contains('toast-new'));assert.ok(b.classList.contains('toast-new'));
+    h.emit('wheel',h.root,{isTrusted:true});assert.ok(a.classList.contains('toast-new'));
+    h.emit('click',h.root,{isTrusted:false});assert.ok(a.classList.contains('toast-new'));
+    h.emit('click',h.root,{isTrusted:true});assert.equal(a.classList.contains('toast-new'),false);assert.equal(b.classList.contains('toast-new'),false);
+    const c=routineToast(h,'new-c');assert.equal(h.routine.scrollTop,600);assert.ok(c.classList.contains('toast-new'));
+});
+test('pointer-held append does not auto-follow; highlight clearing affects only visible cards not unread IDs',()=>{
+    const h=setup();h.run('TodoNotifier.initialCheckComplete=true;TodoNotifier.send("開始","a","a","piano");TodoNotifier.send("開始","b","b","piano")');
+    const [a,b]=h.routine.children;
+    h.emit('pointerdown',a,{isTrusted:true,pointerType:'touch'});h.run('TodoNotifier.send("開始","c","c","piano")');
+    const c=h.routine.children[2];assert.equal(h.routine.scrollTop,0);assert.match(h.newest.textContent,/1件/);
+    h.emit('pointerup',a,{isTrusted:true,pointerType:'touch'});assert.equal(h.routine.scrollTop,0);
+    h.emit('click',h.root,{isTrusted:true});assert.equal(a.classList.contains('toast-new'),false);assert.equal(b.classList.contains('toast-new'),false);assert.equal(c.classList.contains('toast-new'),true);
+    assert.equal(h.run('TodoNotifier.unreadNotificationIds.size'),3);assert.equal(h.run('TodoNotifier.notifiedStartIds.size'),3);
+    h.routine.scrollTop=100;h.routine.emit('scroll');assert.ok(c.classList.contains('toast-new'));
+    h.doc.hidden=true;h.emit('click',h.root,{isTrusted:true});assert.ok(c.classList.contains('toast-new'));
+    h.doc.hidden=false;h.emit('keydown',h.root,{isTrusted:true,key:'ArrowDown'});assert.ok(c.classList.contains('toast-new'));
+    h.emit('keydown',h.root,{isTrusted:true,key:'Enter'});assert.equal(c.classList.contains('toast-new'),false);
+});
+test('folding preserves reading position and hidden highlights; priority notices scroll independently',()=>{
+    const h=setup();for(let i=0;i<5;i++)routineToast(h,'r'+i);
+    h.routine.scrollTop=100;h.routine.emit('scroll');h.toggle.emit('click');
+    const n=routineToast(h,'later');h.emit('click',h.root,{isTrusted:true});assert.ok(n.classList.contains('toast-new'));
+    for(let i=0;i<5;i++)h.show('p'+i,short);assert.equal(h.priority.scrollTop,300);
+    h.toggle.emit('click');assert.equal(h.routine.scrollTop,100);assert.equal(h.priority.scrollTop,300);
+    assert.ok(n.classList.contains('toast-new'));assert.equal(h.newest.hidden,false);
+    h.run('ToastManager.remove("r0",{immediate:true,group:"todo-notification"})');assert.equal(h.routine.scrollTop,0);
+});
+test('startup batch has no highlight; subsequent routine cards do; system notices never get routine highlight',()=>{
+    const h=setup();h.run('TodoNotifier.send("開始","a","a","piano");TodoNotifier.send("終了","b","end-b","piano")');
+    assert.ok(h.routine.children.every(card=>!card.classList.contains('toast-new')));
+    h.run('TodoNotifier.initialCheckComplete=true;TodoNotifier.send("開始","c","c","piano");TodoNotifier.requestPermission()');
+    assert.ok(h.routine.children[2].classList.contains('toast-new'));
+    assert.equal(h.priority.children.length,1);assert.ok(!h.priority.children[0].classList.contains('toast-new'));
+});
+console.log(count+' toast test groups passed');

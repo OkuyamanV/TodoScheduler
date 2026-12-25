@@ -546,7 +546,7 @@ h2 {
         flex-shrink: 0;
     }
 
-/* セクション見出し専用の共通選択UI。selectは値・選択肢の唯一の保持元。 */
+/* 共通選択UI。selectは値・選択肢の唯一の保持元。見出し/フォームでトリガーの寸法を分ける。 */
 .header-choice {
     flex-shrink: 0;
     min-width: 0;
@@ -557,32 +557,35 @@ h2 {
     width: 160px;
 }
 
-.header-choice-trigger {
+.choice-trigger {
     display: inline-flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
     box-sizing: border-box;
     width: 100%;
-    padding: 6px 10px;
     border: 1px solid var(--border-color);
     border-radius: 4px;
     background-color: var(--control-bg);
     color: var(--text-primary);
     font: inherit;
-    font-size: 0.9rem;
     white-space: nowrap;
     cursor: pointer;
 }
 
-.header-choice-trigger:focus-visible,
-.header-choice-menu button:focus-visible {
+.header-choice-trigger {
+    padding: 6px 10px;
+    font-size: 0.9rem;
+}
+
+.choice-trigger:focus-visible,
+.choice-menu button:focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: -2px;
 }
 
-.header-choice select[hidden],
-.header-choice-menu[hidden] {
+.choice-trigger + select[hidden],
+.choice-menu[hidden] {
     display: none;
 }
 
@@ -600,7 +603,7 @@ h2 {
     transform: translateY(-2px) rotate(45deg);
 }
 
-.header-choice-menu {
+.choice-menu {
     position: fixed;
     z-index: 900;
     box-sizing: border-box;
@@ -608,6 +611,8 @@ h2 {
     min-width: 126px;
     max-width: calc(100vw - 16px);
     overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
     padding: 3px;
     border: 1px solid var(--border-color);
     border-radius: 4px;
@@ -615,7 +620,7 @@ h2 {
     box-shadow: 0 3px 12px rgba(var(--shadow-rgb), 0.16);
 }
 
-.header-choice-menu button {
+.choice-menu button {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -630,28 +635,33 @@ h2 {
     font: inherit;
     font-size: 0.9rem;
     text-align: left;
-    white-space: nowrap;
+    white-space: normal;
     cursor: pointer;
 }
 
-.header-choice-menu button:hover,
-.header-choice-menu button:focus-visible {
+.choice-option-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.choice-menu button:hover,
+.choice-menu button:focus-visible {
     background: var(--surface-muted);
 }
 
-.header-choice-menu button[aria-checked="true"] {
+.choice-menu button[aria-checked="true"] {
     color: var(--primary-text);
     font-weight: bold;
 }
 
-.header-choice-check {
+.choice-menu-check {
     width: 1em;
     flex: 0 0 auto;
     text-align: center;
     visibility: hidden;
 }
 
-.header-choice-menu button[aria-checked="true"] .header-choice-check {
+.choice-menu button[aria-checked="true"] .choice-menu-check {
     visibility: visible;
 }
 
