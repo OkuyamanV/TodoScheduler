@@ -51,7 +51,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [dataManagement.js](../docs/script/dataManagement.js) | `DataManagement` | バックアップ形式、入力検証、選択的な上書き/削除、初期化、複数キー保存と失敗時の復元 |
 | [dataManagementModal.js](../docs/script/dataManagementModal.js) | `DataManagementModal` | データ管理の共通選択・確認モーダル、JSONファイル読込/ダウンロード・操作結果案内 |
 | [notifier.js](../docs/script/notifier.js) | `TodoNotifier` | 通知条件・履歴・未確認状態・タブ点滅、通知要求と表示の委譲 |
-| [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅、カード操作・独立アクションボタン・消去アニメーション |
+| [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅・高さ、折り畳み・スクロール位置・新着強調、カード操作・独立アクションボタン・消去アニメーション |
 | [audioWarningToast.js](../docs/script/audioWarningToast.js) | `AudioWarningToast` | 再生制限の状態を購読し、システム警告を表示・解除 |
 | [effectDefinitions.js](../docs/script/effectDefinitions.js) | `EffectDefinitions`、`EffectSettings` | エフェクトID・表示名・生成処理、既定値・旧ON/OFFからの移行、ID検証 |
 | [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundDefinitions`、`SoundSettings`、`NotificationSettings` | 音源 ID・表示名・相対 URL、設定初期値と旧 ID の移行、通知方法・音源の独立継承と実際の通知判定 |
@@ -218,6 +218,10 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 - 操作結果の案内は `operation-result` グループとし、通知設定・音・点滅・通常通知の整理とは独立。
 - `ToastManager.show()` の任意の `buttonAction` / `buttonActions` は本文/×の閉じる操作と分離し、押下時の消去とコールバックを一度だけ実行する。既存のカード全体の `action`（音声解除）は維持する。
 - 通常トーストの共通幅は新着で必要時に拡張し、消去直後には縮めない。ホバー・押下・退場アニメーション中は縮小を延期し、1.5 秒の待機後に再計算する。退場後処理はアニメーションと保険タイマー双方からの二重実行を防ぐ。
+
+- 通常のTodo開始/終了通知は `toast-routine-list` に、システム・操作案内等は `toast-priority-list` に配置する。両領域・操作欄を含む固定コンテナは動的ビューポートの半分を上限とし、溢れる領域のみ個別にスクロールする。通常通知の折り畳みはDOMを保持し、件数のみ表示する。通常通知がなくなれば展開状態を初期化する。
+- 追加/除去/幅再計算前にスクロール末尾・読んでいるカードの相対位置を保持し、操作中は末尾へ追従させない。末尾以外を読んでいる場合は位置を維持する。重要案内は独立領域の末尾を優先し、通常通知の位置に依存しない。
+- `TodoNotifier.initialCheckComplete` は最初の通知判定終了後に有効化し、以降の通常通知にのみ `highlightNew` を渡す。`ToastManager` の新着強調は一時的な表示状態であり、確認状態・履歴・音・保存には影響しない。表示領域より下に見えない新着があるとき件数付き末尾ジャンプを表示。新着カードの先頭部分が見えている状態で実操作（クリック/タップ/スクロール以外のキー）を行った場合のみ強調を解除する。折り畳み/展開・末尾ジャンプ・スクロール・非表示タブでは解除しない。
 
 ## 7. サウンド・完了エフェクト
 

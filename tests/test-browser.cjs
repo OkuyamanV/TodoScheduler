@@ -1887,6 +1887,60 @@ const server=http.createServer((req,res)=>{
    for(const item of cases)for(const [key,ok] of Object.entries(item.checks))assert.equal(ok,true,item.mode+' '+item.warning+' '+key);
    await ctx.close();console.log('PASS warning roles: 10 palettes, review/toast/highlights, fixed skip/system gray/danger red');
   });
+  for(const width of [320,390,1024])await runCase('toast scroll and fold '+width+'px',async()=>{
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.addInitScript(()=>localStorage.setItem('notifyConfig',JSON.stringify({startNotify:false,endNotify:false})));
+   await page.goto(url,{waitUntil:'domcontentloaded'});
+   const list=page.locator('#toast-routine-list'),priority=page.locator('#toast-priority-list');
+   const toggle=page.locator('#toast-toggle'),newest=page.locator('#toast-newest');
+   const card=id=>page.locator('#toast-'+id);
+   const show=async(id,highlightNew=true,group='todo-notification')=>page.evaluate(({id,highlightNew,group})=>{
+    ToastManager.show({id,title:'Todo開始の時間です',message:'テスト通知 '+id+' (10:00～11:00)',group,highlightNew});
+   },{id,highlightNew,group});
+   const state=()=>list.evaluate(el=>({top:el.scrollTop,max:el.scrollHeight-el.clientHeight,height:el.clientHeight}));
+   const scroll=async(top)=>list.evaluate((el,top)=>{el.scrollTop=top;el.dispatchEvent(new Event('scroll'))},top);
+   const fit=async()=>{
+    const box=await page.locator('#toast-container').boundingBox();
+    const viewport=page.viewportSize();assert.ok(box.height<=viewport.height/2+1,JSON.stringify({box,viewport}));
+    assert.ok(box.y>=0&&box.y+box.height<=viewport.height&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
+   };
+   await page.evaluate(()=>{for(const e of [...ToastManager.entries])ToastManager.finishRemoval(e)});
+   for(let i=0;i<9;i++)await show('initial-'+i,false);
+   assert.equal(await list.locator('.toast-item').count(),9);
+   assert.equal(await list.locator('.toast-new').count(),0);
+   await fit();let position=await state();assert.ok(position.max>0);assert.ok(Math.abs(position.top-position.max)<=1,JSON.stringify(position));
+   await scroll(0);await show('new-a');await show('new-b');
+   assert.equal((await state()).top,0);assert.match(await newest.innerText(),/2件/);
+   // wheel/scroll and jump only reveal the cards; they do not acknowledge them.
+   await newest.click();position=await state();assert.ok(Math.abs(position.top-position.max)<=1,JSON.stringify(position));
+   assert.equal(await newest.isHidden(),true);assert.equal(await card('new-b').evaluate(el=>el.classList.contains('toast-new')),true);
+   await page.mouse.click(5,5);assert.equal(await card('new-b').evaluate(el=>el.classList.contains('toast-new')),false);
+   // Pointer held at the bottom must not move the scroll position when new cards arrive.
+   await card('new-b').scrollIntoViewIfNeeded();
+   const r=await card('new-b').boundingBox();await page.mouse.move(r.x+20,r.y+20);await page.mouse.down();
+   const held=await state();await show('held');assert.ok(Math.abs((await state()).top-held.top)<=1);
+   await page.mouse.move(5,5);await page.mouse.up();
+   await scroll(0);await toggle.click();assert.equal(await list.isHidden(),true);
+   await show('folded');assert.match(await toggle.innerText(),/13件/);assert.equal(await card('folded').isHidden(),true);
+   await show('important',false,'operation-result');
+   assert.equal(await card('important').isVisible(),true);await fit();
+   await toggle.click();assert.equal(await list.isVisible(),true);assert.equal((await state()).top,0);
+   assert.ok(await card('folded').evaluate(el=>el.classList.contains('toast-new')));
+   assert.ok(await newest.isVisible());await fit();
+   // More important notices use their own scroll region within the shared height budget.
+   for(let i=0;i<7;i++)await show('priority-'+i,false,'system-warning');
+   assert.equal(await priority.locator('.toast-item').count(),8);
+   assert.equal(await priority.evaluate(el=>el.scrollHeight>el.clientHeight),true);
+   assert.ok(Math.abs(await priority.evaluate(el=>el.scrollHeight-el.clientHeight-el.scrollTop))<=1);
+   await fit();await page.setViewportSize({width,height:500});await fit();
+   assert.ok(await toggle.isVisible());await toggle.click();await fit();
+   assert.equal(await list.isHidden(),true);assert.ok(await priority.isVisible());
+   await page.evaluate(()=>ToastManager.removeWhere(()=>true,'todo-notification'));
+   assert.equal(await toggle.isHidden(),true);assert.equal(await priority.locator('.toast-item').count(),8);await fit();
+   await ctx.close();console.log('PASS toast scroll/fold '+width+'px: half viewport, individual cards, new arrival follow/hold/jump, independent priority');
+  });
   assert.deepEqual(pageErrors,[], "unexpected browser page errors");
   assert.deepEqual(failures,[], "failed browser cases");
  }finally{await browser.close();server.close()}

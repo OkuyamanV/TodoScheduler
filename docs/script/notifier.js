@@ -18,6 +18,7 @@ const TodoNotifier = {
     originalTitle: document.title,
     blinkInterval: null,
     initialized: false,
+    initialCheckComplete: false,
 
     init() {
         if (this.initialized) return;
@@ -139,6 +140,7 @@ const TodoNotifier = {
         ToastManager.show({
             id: todoId,
             group: "todo-notification",
+            highlightNew: this.initialCheckComplete && todoId !== "system",
             title,
             message,
             onDismiss: toast => this.dismiss(todoId, toast),
@@ -239,6 +241,7 @@ const TodoNotifier = {
             const timeDisplay = t.end === "23:59" ? `${t.start}～` : `${t.start}～${t.end}`;
             this.send("⏱ Todo開始の時間です", `${t.name} (${timeDisplay})`, t.id, methods.soundId, methods);
         }
+        this.initialCheckComplete = true;
     },
 
     // --------------------------------------------------------

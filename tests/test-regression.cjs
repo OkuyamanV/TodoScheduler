@@ -15,9 +15,13 @@ function setup(saved={},date='2026-12-05T12:00:00+09:00',{fresh=false,width=1024
  class FakeDate extends Date{constructor(...a){super(...(a.length?a:[stamp]))}static now(){return stamp}}
  const entries=Object.fromEntries(Object.entries(saved).map(([k,v])=>[k,JSON.stringify(v)]));
  const writes=[],sounds=[],effects=[],nodes=[],els=new Map(),stub=()=>{},callbacks=[],docListeners={},highlights=[],scrolls=[];
- function el(id=''){const classes=new Set();return {id,style:{},offsetWidth:280,children:[],appendChild(child){this.children.push(child)},setAttribute:stub,removeEventListener:stub,matches:()=>false,contains:()=>false,value:'',checked:false,dataset:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c)},addEventListener:stub,remove(){const idx=nodes.indexOf(this);if(idx>=0)nodes.splice(idx,1)}}}
- function get(id){if(id!=='toast-container'&&id.startsWith('toast-'))return nodes.find(n=>n.id===id)||null;if(!els.has(id))els.set(id,el(id));return els.get(id)}
- get('toast-container').appendChild=n=>nodes.push(n);
+ function el(id=''){const classes=new Set();return {id,style:{},offsetWidth:280,children:[],hidden:false,scrollTop:0,scrollHeight:0,clientHeight:0,getBoundingClientRect:()=>({top:0,bottom:0,height:0}),appendChild(child){this.children.push(child);child.parent=this},setAttribute:stub,removeEventListener:stub,matches:()=>false,contains:()=>false,value:'',checked:false,dataset:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c),remove:c=>classes.delete(c),toggle(c,v){if(v)classes.add(c);else classes.delete(c)}},addEventListener:stub,remove(){const idx=nodes.indexOf(this);if(idx>=0)nodes.splice(idx,1);if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this)}}}
+ function get(id){if(!['toast-container','toast-routine-panel','toast-routine-list','toast-priority-list','toast-toggle','toast-newest'].includes(id)&&id.startsWith('toast-'))return nodes.find(n=>n.id===id)||null;if(!els.has(id))els.set(id,el(id));return els.get(id)}
+ for(const id of ['toast-routine-list','toast-priority-list']){
+    const list=get(id),append=list.appendChild;
+    list.appendChild=function(n){nodes.push(n);append.call(this,n)};
+ }
+ get('toast-routine-panel').hidden=get('toast-priority-list').hidden=true;
  const favicon=get('app-favicon'),faviconWrites=[];
  let faviconHref='images/favicon.png',reloads=0;
  favicon.getAttribute=k=>k==='href'?faviconHref:null;
@@ -2570,4 +2574,17 @@ test('color mode: system backup follows receiving device; full reset defaults to
  target.run('DataManagement.apply("reset",[],null,new Date())');
  assert.deepEqual(JSON.parse(target.entries.colorConfig),initialColors);
  assert.deepEqual(target.doc.documentElement.attributes,themeAttrs(initialColors));assert.equal(target.faviconHref(),faviconFor(initialColors.main));assert.equal(target.themeColor(),actionColors.light.blue);assert.ok(!target.records().some(t=>t.id==='untouched'));
+});
+
+
+test('first real notification check suppresses startup highlight but later arrivals use it',()=>{
+    const h=setup({currentTodoList:dataOf([rec('early',today,{start:'10:00',end:'14:00'}),rec('later',today,{start:'12:01',end:'14:00'})]),notifyConfig:{startNotify:true,endNotify:false,showToast:true}});
+    h.run('TodoNotifier.check(TodoStore.currentData.todos)');
+    assert.equal(h.run('TodoNotifier.initialCheckComplete'),true);
+    assert.ok(h.nodes.some(n=>n.id==='toast-early'));
+    assert.ok(h.nodes.every(n=>!n.classList.contains('toast-new')));
+    h.advance('2026-12-05T12:01:00+09:00');h.run('TodoNotifier.check(TodoStore.currentData.todos)');
+    const later=h.nodes.find(n=>n.id==='toast-later');assert.ok(later);
+    assert.ok(later.classList.contains('toast-new'));
+    assert.equal(h.run('TodoNotifier.unreadNotificationIds.has("later")'),true);
 });

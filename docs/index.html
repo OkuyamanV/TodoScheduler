@@ -787,7 +787,16 @@
         </div>
     </div>
 
-    <div id="toast-container"></div>
+    <div id="toast-container">
+        <section id="toast-routine-panel" hidden aria-label="Todo通知">
+            <div class="toast-controls">
+                <button type="button" id="toast-toggle" aria-controls="toast-routine-list" aria-expanded="true"></button>
+                <button type="button" id="toast-newest" aria-controls="toast-routine-list" hidden></button>
+            </div>
+            <div id="toast-routine-list" class="toast-scroll" role="region" aria-label="開始・終了通知"></div>
+        </section>
+        <div id="toast-priority-list" class="toast-scroll" role="region" aria-label="確認・システム通知" hidden></div>
+    </div>
 
     <script src="script/effectDefinitions.js"></script>
     <script src="script/soundDefinitions.js"></script>
