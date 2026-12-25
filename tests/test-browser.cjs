@@ -221,20 +221,21 @@ const server=http.createServer((req,res)=>{
    const mode=width===320?'light':'dark',complete=width===320?'light-blue':'light-pink';
    const ctx=await browser.newContext({viewport:{width,height:600},hasTouch:true,isMobile:true,timezoneId:'Asia/Tokyo'});
    const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
-   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   // アニメーションの実測ではClock APIでrAF/タイマーを置き換えない。
    await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
    await page.addInitScript(({mode,complete})=>{
     localStorage.setItem('colorConfig',JSON.stringify({main:'blue',complete,warning:'red',mode}));
     localStorage.setItem('notifyConfig',JSON.stringify({startNotify:false,endNotify:false,completeSound:true}));
-    localStorage.setItem('currentTodoList',JSON.stringify({date:'Mon Dec 14 2026',todos:Array.from({length:9},(_,i)=>({
-     id:'check-'+i,name:'テスト '+i,scheduledDate:'2026-12-14',start:'00:0'+i,end:'23:59',
+    const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+    localStorage.setItem('currentTodoList',JSON.stringify({date:now.toDateString(),todos:Array.from({length:9},(_,i)=>({
+     id:'check-'+i,name:'テスト '+i,scheduledDate:today,start:'00:00',end:'23:59',
      taskType:'check',hasTime:false,isAdhoc:true,isCarryOver:true,isCompleted:false
     }))}));
    },{mode,complete});
    await page.goto(url,{waitUntil:'domcontentloaded'});
    await page.evaluate(()=>{
     // 実ブラウザのclick/描画/完了処理を変えずに順序と時刻を記録する。
-    window.checkTrace={down:{},click:{},done:{},sync:{},sounds:[],effects:[]};
+    window.checkTrace={down:{},click:{},done:{},sync:{},activation:{},sounds:[],effects:[]};
     const trace=window.checkTrace;
     document.addEventListener('pointerdown',e=>{
      const button=e.target.closest('.check-btn');if(!button)return;
@@ -243,9 +244,15 @@ const server=http.createServer((req,res)=>{
     document.addEventListener('click',e=>{
      const button=e.target.closest('.check-btn');if(button)trace.click[button.dataset.todoId]=performance.now();
     },true);
-    document.addEventListener('click',e=>{
-     const button=e.target.closest('.check-btn');if(button)trace.sync[button.dataset.todoId]=!!trace.done[button.dataset.todoId];
-    });
+    const activate=CheckButtonInteraction.activate;
+    CheckButtonInteraction.activate=function(event,button){
+     const id=button.dataset.todoId,press=this.press;
+     trace.activation[id]={at:performance.now(),type:event.pointerType,detail:event.detail,press:press?.button.dataset.todoId,
+      visibleAt:press?.visibleAt,cancelled:press?.cancelled,remaining:this.remaining(press),sameButton:press?.button===button};
+     const result=activate.call(this,event,button);
+     trace.sync[id]=!!trace.done[id];
+     return result;
+    };
     const finish=App.completeTodo;
     App.completeTodo=function(id,...args){(trace.done[id]??=[]).push(performance.now());return finish.call(this,id,...args)};
     const sound=SoundManager.playComplete,effect=EffectManager.play;
@@ -270,13 +277,17 @@ const server=http.createServer((req,res)=>{
    p=await center(1);await touch('touchStart',p);
    assert.equal(await check(1).evaluate(el=>el.classList.contains('is-touch-pressed')),true);
    assert.ok(await check(1).evaluate(el=>getComputedStyle(el).transitionDuration.split(',').every(d=>Math.abs(parseFloat(d)-0.04)<0.0001)));
-   await page.waitForTimeout(180);assert.equal(await isCompleted('check-1'),false);
+   // 実際に描画が始まってから120msを経過したことを確認し、CIのフレーム遅延を
+   // 長押し後の余計な待ち時間と混同しない。
+   await page.waitForFunction(()=>CheckButtonInteraction.press?.visibleAt!=null&&
+    CheckButtonInteraction.remaining(CheckButtonInteraction.press)===0,undefined,{timeout:1500});
+   assert.equal(await isCompleted('check-1'),false);
    const style=await check(1).evaluate(el=>{
     const probe=document.createElement('span');probe.style.background='var(--complete-interaction-color)';document.body.append(probe);
     const result={actual:getComputedStyle(el).backgroundColor,expected:getComputedStyle(probe).backgroundColor,transform:getComputedStyle(el).transform};probe.remove();return result;
    });
    assert.equal(style.actual,style.expected);assert.equal(style.transform,'matrix(1, 0, 0, 1, 0, 2)');
-   await touch('touchEnd');await waitCompleted('check-1');t=await trace();assert.equal(t.sync['check-1'],true,'long press completes in the click event');
+   await touch('touchEnd');await waitCompleted('check-1');t=await trace();assert.equal(t.sync['check-1'],true,'long press completes in the click event: '+JSON.stringify(t));
    // 操作中断・スクロールでは完了しない。縦スワイプを妨げない。
    p=await center(2);await touch('touchStart',p);await touch('touchCancel');
    assert.equal(await check(2).evaluate(el=>el.classList.contains('is-touch-pressed')),false);
@@ -291,7 +302,7 @@ const server=http.createServer((req,res)=>{
    // タッチ対応PCにマウスを接続した場合・キーボードでも従来と同じ即時完了。
    await check(4).click();await waitCompleted('check-4');
    await check(5).focus();await page.keyboard.press('Enter');await waitCompleted('check-5');t=await trace();
-   assert.equal(t.sync['check-4'],true);assert.equal(t.sync['check-5'],true);
+   assert.equal(t.sync['check-4'],true,JSON.stringify(t));assert.equal(t.sync['check-5'],true,JSON.stringify(t));
    assert.deepEqual(Object.keys(t.done).sort(),['check-0','check-1','check-4','check-5']);
    assert.ok(Object.values(t.done).every(times=>times.length===1));
    assert.equal(t.sounds.length,4);assert.equal(t.effects.length,4);
