@@ -48,6 +48,7 @@ const App = {
         // ユーザー操作のイベントリスナーを登録
         ChoiceMenu.init();
         CheckButtonInteraction.init();
+        ShopHeader.init();
         this.bindEvents();
 
         // アプリ起動時の「現在時刻」を記録

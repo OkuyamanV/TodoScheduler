@@ -48,6 +48,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [dialogs.js](../docs/script/dialogs.js) | `DayCopyModal`、`WeeklyEditModal`、`ScheduleSkipModal`、各確認モーダル | 出現曜日・一括編集の適用先、スキップ設定、削除・完全完了・未保存確認 |
 | [modalManager.js](../docs/script/modalManager.js) | `ModalManager` | モーダルの開閉、スタック、フォーカス、背面操作・スクロール、未保存変更の検出 |
 | [settingsModal.js](../docs/script/settingsModal.js) | `NotifySettingsModal` | タスク管理・通知・完了・色彩設定の入力、開閉状態、保存、音量プレビュー |
+| [shopHeader.js](../docs/script/shopHeader.js) | `ShopHeader` | ショップの入口、所持ポイントの表示・省略・正確な残高の確認。現段階では表示専用で永続化しない |
 | [dataManagement.js](../docs/script/dataManagement.js) | `DataManagement` | バックアップ形式、入力検証、選択的な上書き/削除、初期化、複数キー保存と失敗時の復元 |
 | [dataManagementModal.js](../docs/script/dataManagementModal.js) | `DataManagementModal` | データ管理の共通選択・確認モーダル、JSONファイル読込/ダウンロード・操作結果案内 |
 | [notifier.js](../docs/script/notifier.js) | `TodoNotifier` | 通知条件・履歴・未確認状態・タブ点滅、通知要求と表示の委譲 |
@@ -59,6 +60,8 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [effectManager.js](../docs/script/effectManager.js) | `EffectManager` | エフェクトIDによる再生、試し再生の独立管理・片付け、パーティクル演出、フレーム時間と画面幅に応じた制御 |
 
 `App` は処理の窓口・調停役。フォームや描画側が個別に保存・通知・同期処理を複製せず、既存の担当モジュールを活用する。
+
+- `ShopHeader` は `renderBalance(points)` に非負の安全な整数を受け取り、ヘッダー・詳細表示・ショップ内の残高表示を一括更新する。表示上限9999は残高の上限ではない。現段階では起動時0を描画するのみで、Todo完了・ポイント保存・商品購入・解放・バックアップは変更しない。ショップの仮モーダルは既存の `ModalManager` に開閉を委譲する。
 
 - `TaskSort.sort()` は表示用にコピーした配列を並べ替える。実体Todoは開始/終了順で予定日を優先、名前順では日本語の照合順でTodo名を優先して同名を集め、同名内は予定日・開始時刻順。テンプレートは各配列内で日付判定なし。各セクションのselectの値を使い、保存配列やバックアップ形式は変更しない。
 - `ChoiceMenu` はすべてのselect（見出し5・設定7・Todo編集4）を値・選択肢の唯一の保持元として利用し、元のselectを非表示にして実際のボタントリガーを描画する。共通メニューは通常body直下、モーダル内では最前面のモーダル直下（スクロール領域の外）に移動する。optgroupを持つサウンドselectでは種類を先に表示し、選んだ種類の曲一覧へ切り替える（戻る、左右キーで移動）。種類を移動しただけでは値を変更しない。選択時は元のselectのchangeイベントを経由し、プログラムによる値/disabled更新は `refresh()` で同期する。下に収まり切らず上が広い場合は上に開く既存の計算を維持し、利用可能なビューポートに高さを制限する。選択中の項目へのフォーカスはメニュー内だけをスクロールさせる。見出しはトリガーの祖先の実スクロールで閉鎖し、モーダル内ではユーザーの背面操作で閉鎖する。ブラウザの自動スクロール補正でトリガーがまだ見える場合は追従する。fixedのモーダルはビューポートを基準とし、可視判定・スクロール監視はモーダルの内部までに限定する（背面のスクロールロックされたbody/htmlは対象外）。遅延scroll通知や独立した時刻ホイールのスクロールは無視する。折り畳み等のレイアウト変化にはメニュー表示中のみ追従し、Todo名の遅延フォーカスは同一セッションかつ未操作時に限る。モーダルの開閉・暗幕操作はModalManagerと連携し、暗幕・Escはまず選択メニューだけを閉じる。

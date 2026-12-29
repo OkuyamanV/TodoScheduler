@@ -143,11 +143,15 @@ test('dark filled actions and section lines: 25% muted accent, independent of le
   }
  }
  assert.match(base,/\.section-header\s*\{[^}]*border-bottom: 2px solid var\(--primary-action-background\)/);
- for(const selector of ['.primary-btn {','#notify-setup {']){
+ for(const selector of ['.primary-btn {','#shop-setup {']){
   const rule=css.slice(css.indexOf(selector),css.indexOf('}',css.indexOf(selector)));
   assert.match(rule,/background: var\(--primary-action-background\);/);
   assert.match(rule,/color: var\(--primary-action-foreground\);/);
  }
+ const settings=css.slice(css.indexOf('#notify-setup {'),css.indexOf('}',css.indexOf('#notify-setup {')));
+ assert.match(settings,/background: var\(--card-bg\);/);
+ assert.match(settings,/color: var\(--primary-text\);/);
+ assert.match(settings,/border: 1px solid var\(--primary-action-background\);/);
  assert.match(renderer,/sectionHeader\.style\.borderBottomColor = 'var\(--complete-action-background\)'/);
  assert.match(css,/\.todo-item\s*\{[^}]*border-left: 5px solid var\(--primary-color\)/);
  assert.match(read('css/modal.css'),/\.theme-swatch\[data-theme-main\] \{ --swatch-color: var\(--primary-color\)/);

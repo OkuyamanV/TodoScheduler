@@ -90,6 +90,52 @@ const server=http.createServer((req,res)=>{
   assert.equal(await top(page),'weekly-edit-modal');
  };
  try{
+  for(const width of [320,390,1024])await runCase('customization shop header '+width+'px',async()=>{
+   const isTouch=width<=600;
+   const ctx=await browser.newContext({viewport:{width,height:760},timezoneId:'Asia/Tokyo',hasTouch:isTouch,isMobile:isTouch,reducedMotion:'reduce'});
+   const page=await ctx.newPage();page.on('pageerror',e=>pageErrors.push(String(e)));
+   await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());
+   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00+09:00'));
+   await page.addInitScript(()=>{if(!localStorage.getItem('notifyConfig'))localStorage.setItem('notifyConfig',JSON.stringify({startNotify:false,endNotify:false}));});
+   await page.goto(url,{waitUntil:'domcontentloaded'});await page.evaluate(()=>document.fonts.ready);
+   const points=page.locator('#shop-points'),detail=page.locator('#shop-points-detail'),shop=page.locator('#shop-setup'),settings=page.locator('#notify-setup');
+   assert.equal(await page.locator('#shop-points-count').textContent(),'0');
+   const layout=()=>page.evaluate(()=>{
+    const measure=id=>{const el=document.querySelector(id),r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height,sw:el.scrollWidth,cw:el.clientWidth,font:getComputedStyle(el).fontSize}};
+    return ['.logo','#shop-points','#shop-setup','#notify-setup'].map(measure);
+   });
+   const initial=await layout();
+   assert.ok(initial.every((e,i)=>e.x>=0&&e.x+e.w<=width+1&&e.sw<=e.cw+1&&(i===0||e.x>=initial[i-1].x+initial[i-1].w-1)),JSON.stringify(initial));
+   assert.ok(initial.slice(1).every(e=>e.h>=44));assert.ok(initial.slice(2).every(e=>e.w===44));
+   for(const [n,expected] of [[20,'20'],[9999,'9999'],[10000,'9999+'],[Number.MAX_SAFE_INTEGER,'9999+']]){
+    await page.evaluate(n=>ShopHeader.renderBalance(n),n);
+    assert.equal(await page.locator('#shop-points-count').textContent(),expected);
+    assert.deepEqual(await layout(),initial,'header geometry/font must stay fixed across digit changes');
+   }
+   assert.equal(await detail.isHidden(),true);
+   if(isTouch)await points.tap();else await points.hover();
+   assert.equal(await detail.isVisible(),true);assert.match(await detail.textContent(),/9,007,199,254,740,991/);
+   const bounds=await detail.boundingBox();assert.ok(bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+   if(isTouch){await points.tap();assert.equal(await detail.isHidden(),true);await points.tap();await page.locator('.logo').tap();}
+   else{await page.mouse.move(5,5);assert.equal(await detail.isHidden(),true);await page.keyboard.press('Tab');assert.equal(await points.evaluate(el=>document.activeElement===el),true);assert.equal(await detail.isVisible(),true);await page.keyboard.press('Escape');}
+   assert.equal(await detail.isHidden(),true);
+   // 全メイン色・モードでコインの色を保持し、ショップと設定の色はメインに連動する。
+   const palette=await page.evaluate(()=>{
+    const root=document.documentElement,el=document.querySelector('.point-coin'),shop=document.querySelector('#shop-setup'),settings=document.querySelector('#notify-setup');
+    const css=n=>getComputedStyle(n),coin=()=>[css(el).backgroundColor,css(el).borderTopColor,css(el).color,css(el).boxShadow].join('|');
+    const before=coin();let valid=true;
+    for(const mode of ['light','dark'])for(const main of ['blue','pink','purple','green','yellow']){
+     ColorSettings.apply({main,complete:'light-blue',warning:'red',mode});
+     valid&&=coin()===before&&css(shop).backgroundColor===css(settings).borderTopColor&&css(settings).backgroundColor===css(document.querySelector('header')).backgroundColor;
+    }
+    ColorSettings.apply(TodoStore.colorConfig);return valid;
+   });assert.equal(palette,true);
+   await shop.click();assert.equal(await top(page),'customization-shop-modal');assert.equal(await page.locator('#shop-points-full').textContent(),'9,007,199,254,740,991');
+   await page.locator('#shop-close').click();assert.equal(await top(page),null);
+   await settings.click();assert.equal(await top(page),'notify-settings-modal');await page.keyboard.press('Escape');assert.equal(await top(page),null);
+   await page.reload({waitUntil:'domcontentloaded'});assert.equal(await page.locator('#shop-points-count').textContent(),'0');
+   await ctx.close();console.log('PASS customization shop header '+width+'px: stable width, exact balance, fixed coin, shared modals');
+  });
   for(const width of [320,390,1024])await runCase('weekly edit '+width+'px',async()=>{
    const {page,ctx}=await open(width);
    const before=await storage(page);
@@ -1420,7 +1466,7 @@ const server=http.createServer((req,res)=>{
     const read=(selector,prop)=>getComputedStyle(document.querySelector(selector))[prop];
     const f=(selector,prop)=>read('#palette-fixture '+selector,prop);
     const colors=()=>({
-      logo:read('.logo','backgroundImage'),button:read('#notify-setup','backgroundColor'),
+      logo:read('.logo','backgroundImage'),button:read('#shop-setup','backgroundColor'),
       header:read('.section-header','borderBottomColor'),normal:f('.normal','backgroundColor'),
       future:read('#section-future .current-section','backgroundColor'),
       done:f('.completed-item:not(.overdue-completed)','borderLeftColor'),
@@ -1741,7 +1787,8 @@ const server=http.createServer((req,res)=>{
     const currentTitle=document.getElementById('current-section-title'),oldTitle=currentTitle.textContent;
     TodoRenderer.renderCurrent([TaskFactory.create({id:'palette-test',name:'配色検証',scheduledDate:TaskDate.toKey(),start:'09:00',end:'10:00',isCompleted:true,completedTime:'10:00'})],'start','completed');
     const buttons=[document.getElementById('full-complete-confirm'),document.getElementById('all-full-complete-confirm'),currentList.querySelector('.add-btn')];
-    const mainButtons=[document.getElementById('notify-setup'),document.getElementById('notify-save-btn')];
+    const mainButtons=[document.getElementById('shop-setup'),document.getElementById('notify-save-btn')];
+    const settingsButton=document.getElementById('notify-setup');
     const mainHeader=document.querySelector('#section-future .section-header');
     const mix=(hex,card)=>'#'+hex.slice(1).match(/../g).map((v,i)=>Math.round(parseInt(v,16)*.75+parseInt(card.slice(i*2+1,i*2+3),16)*.25).toString(16).padStart(2,'0')).join('');
     const rgb=hex=>'rgb('+hex.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
@@ -1772,6 +1819,7 @@ const server=http.createServer((req,res)=>{
      for(const prefix of ['primary','complete'])valid&&=token(root,'--'+prefix+'-action-background')===mix(token(root,'--'+prefix+'-color'),token(root,'--card-bg'));
      const mainAction=rgb(token(root,'--primary-action-background')),completeAction=rgb(token(root,'--complete-action-background'));
      valid&&=mainButtons.every(node=>style(node).backgroundColor===mainAction&&style(node).color===rgb(token(root,'--primary-action-foreground')));
+     valid&&=style(settingsButton).borderTopColor===mainAction&&style(settingsButton).backgroundColor===rgb(token(root,'--card-bg'))&&style(settingsButton).color===rgb(token(root,'--primary-text'));
      valid&&=buttons.every(node=>style(node).backgroundColor===completeAction&&style(node).color===rgb(token(root,'--complete-action-foreground')));
      valid&&=style(mainHeader).borderBottomColor===mainAction&&style(completedHeader).borderBottomColor===completeAction;
      valid&&=style(currentList.querySelector('.completed-item')).borderLeftColor===rgb(token(root,'--complete-color'));
