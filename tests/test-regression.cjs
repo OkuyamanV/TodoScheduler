@@ -2084,6 +2084,34 @@ const dataSeed = () => ({
     taskConfig:config(3,false),notifyConfig:{...notifyOff,volume:.27},
     settingsSectionStates:{taskCompletion:true}
 });
+test('sound catalog: twenty named IDs and matching categories, previous IDs and defaults unchanged',()=>{
+ const h=setup();
+ const groups=JSON.parse(h.run('JSON.stringify(SoundCategories)'));
+ assert.deepEqual(groups.map(g=>[g.id,g.name]),[['piano','オリジナル・ピアノ'],['game','オリジナル・ゲーム風'],['everyday','暮らしのメロディ'],['classic','クラシック'],['japan','和の名曲']]);
+ assert.deepEqual(groups.flatMap(g=>g.tracks.map(t=>t.name)),['朝のはじまり','ひとときの休息','実りのよろこび','勇気の行進','お知らせ','発見','クリア','ファンファーレ','ウェストミンスターの鐘','蛍の光','アマリリス','人形の夢と目覚め','メヌエットト長調','主よ人の望みの喜びよ','ピアノソナタ K.545 第1楽章','楽しき農夫','春の海','さくらさくら','お江戸日本橋','金毘羅船々']);
+ const defs=JSON.parse(h.run('JSON.stringify(SoundDefinitions)'));
+ assert.equal(Object.keys(defs).length,20);
+ for(const group of groups)for(const track of group.tracks){
+  assert.deepEqual(defs[track.id],{name:track.name,category:group.id,path:'./sounds/'+track.id+'.wav'});
+  assert.equal(h.run('SoundSettings.resolveId('+JSON.stringify(track.id)+',"game1")'),track.id);
+ }
+ assert.deepEqual(JSON.parse(h.run('JSON.stringify([SoundSettings.defaults.startSound,SoundSettings.defaults.endSound,SoundSettings.defaults.completeSoundType,SoundSettings.defaults.fullCompleteSoundType])')),['game1','game2','game3','game4']);
+ assert.equal(h.run('SoundSettings.resolveId("fanfare","piano1")'),'game4');
+ assert.match(h.run('SoundCatalog.optionsHtml(true)'),/^<option value="default">デフォルト<\/option><optgroup/);
+});
+test('new sound IDs round-trip through settings and individual task backups and actual notification resolution',()=>{
+ const config={startSound:'everyday1',endSound:'classic2',completeSoundType:'japan3',fullCompleteSoundType:'everyday4'};
+ const override={useDefault:false,start:{inheritMethods:false,methods:{inApp:false,sound:true},sound:'japan1'},end:{inheritMethods:false,methods:{inApp:false,sound:true},sound:'default'}};
+ const source=setup({notifyConfig:config,currentTodoList:dataOf([rec('new-sounds',today,{notifyOverride:override,isAdhoc:true})])});
+ const backup=exportData(source,['settings','current']);
+ const target=setup();loadBackup(target,backup,['settings','current']);
+ assert.deepEqual(exportData(target,['settings','current']).data,backup.data);
+ const reloaded=setup(snapshot(target));
+ for(const [k,v] of Object.entries(config))assert.equal(reloaded.run('TodoStore.notifyConfig.'+k),v);
+ assert.deepEqual(reloaded.records().find(t=>t.id==='new-sounds').notifyOverride,override);
+ assert.equal(reloaded.run('NotificationSettings.resolve(TodoStore.currentData.todos.find(t=>t.id==="new-sounds").notifyOverride,TodoStore.notifyConfig,"start").soundId'),'japan1');
+ assert.equal(reloaded.run('NotificationSettings.resolve(TodoStore.currentData.todos.find(t=>t.id==="new-sounds").notifyOverride,TodoStore.notifyConfig,"end").soundId'),'classic2');
+});
 test('data export: all six categories, skipped override, hidden history, settings and checkpoint',()=>{
     const h=setup(dataSeed());const before={...h.entries};const backup=JSON.parse(h.run('JSON.stringify(DataManagement.export('+allData+'))'));
     assert.deepEqual(Object.keys(backup.data),['current','completed','future','daily','weekly','settings']);

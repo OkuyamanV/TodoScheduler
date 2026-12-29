@@ -18,7 +18,7 @@ async function setup(locked=false,{deferLoads=false,notifyConfig={},deferDecode=
  const win={AudioContext:FakeAudioContext,addEventListener(t,fn){listeners[t]=fn},async fetch(path,options){assert.equal(this,win);const id=path.split('/').at(-1).replace('.wav','');loads.push(id);const b=fs.readFileSync(require('node:path').resolve(__dirname,'../docs',path.slice(2)));rawIds.set(b,id);const response={ok:true,arrayBuffer:async()=>b};if(deferLoads)return new Promise((resolve,reject)=>held.set(id,{resolve:()=>resolve(response),reject,signal:options?.signal}));return response}};
  const vmctx=vm.createContext({window:win,AbortController,Date:{now:()=>now},setTimeout:(fn,ms)=>{let id=++nextTimer;timers.set(id,{fn,due:now+ms});return id},clearTimeout:id=>timers.delete(id),console:{warn:(...args)=>warnings.push(args)},TodoStore:{notifyConfig:{volume:.5,...notifyConfig}}});
  vm.runInContext(defs+'\n'+script,vmctx);const m=vm.runInContext('SoundManager',vmctx);
- const initPromise=m.init();if(!deferLoads&&!deferDecode.length){await initPromise;assert.equal(m.buffers.size,8)}
+ const initPromise=m.init();if(!deferLoads&&!deferDecode.length){await initPromise;assert.equal(m.buffers.size,20)}
  const a=m.ctx;
  const advance=(ms,audioMs=ms)=>{now+=ms;a.currentTime+=audioMs/1000;for(const [id,t] of [...timers])if(t.due<=now&&timers.delete(id))t.fn()};
  const duration=k=>m.getDurationMs(k);
@@ -157,8 +157,15 @@ async function setup(locked=false,{deferLoads=false,notifyConfig={},deferDecode=
  await test('configured four load first, four logical slots, same preload promise, all assets loaded once',async()=>{
   const h=await setup(false,{deferLoads:true,notifyConfig:{startSound:'game1',endSound:'game2',completeSoundType:'game3',fullCompleteSoundType:'game4'}});assert.deepEqual(h.loads,['game1','game2','game3','game4']);assert.equal(h.m.loadJobs.size,4);assert.equal(h.m.preload(),h.initPromise);assert.equal(h.m.getLoadState('piano1'),'unloaded');assert.equal(h.m.getLoadState('game1'),'loading');assert.equal(h.m.getLoadState('missing'),null);
   await h.release('game1');assert.equal(h.m.getLoadState('game1'),'ready');assert.equal(h.m.loadJobs.size,4);assert.equal(h.loads[4],'piano1');
-  for(const id of ['game2','game3','game4','piano1','piano2','piano3','piano4'])await h.release(id);
-  await h.initPromise;assert.equal(h.m.buffers.size,8);assert.equal(h.m.loading,null);assert.equal(new Set(h.loads).size,8);assert.equal(h.timers.size,0);await h.m.preload();assert.equal(h.loads.length,8);
+  for(let i=1;i<20;i++)await h.release(h.loads[i]);
+  await h.initPromise;assert.equal(h.m.buffers.size,20);assert.equal(h.m.loading,null);assert.equal(new Set(h.loads).size,20);assert.equal(h.timers.size,0);await h.m.preload();assert.equal(h.loads.length,20);
+ });
+ await test('new sets are prioritized, loaded and playable with the same stable IDs',async()=>{
+  const h=await setup(false,{deferLoads:true,notifyConfig:{startSound:'everyday1',endSound:'classic2',completeSoundType:'japan3',fullCompleteSoundType:'everyday4'}});
+  assert.deepEqual(h.loads,['everyday1','classic2','japan3','everyday4']);
+  await h.release('everyday1');assert(h.request('start','everyday1'));assert.equal(h.m.active.item.key,'everyday1');
+  assert(h.m.playPreview('japan4',.4));await h.release('classic2');assert.equal(h.loads.at(-1),'japan4');
+  await h.release('japan4');assert.equal(h.m.active.item.key,'japan4');assert.equal(h.m.active.gain.gain.value,.4);h.finish();
  });
  await test('duplicate and none setting skipped; queued requests outrank settings and background',async()=>{
   const h=await setup(false,{deferLoads:true,notifyConfig:{startSound:'game1',endSound:'game1',completeSoundType:'none',fullCompleteSoundType:'game1'}});assert.deepEqual(h.loads,['game1','piano1','piano2','piano3']);assert(h.request('end','game3'));assert(h.m.playPreview('game4'));
@@ -176,7 +183,7 @@ async function setup(locked=false,{deferLoads=false,notifyConfig={},deferDecode=
   const h=await setup(false,{deferLoads:true});assert(h.request('end','piano1'));assert(h.request('start','piano2'));await h.release('piano2');assert.equal(h.kind(),null);await h.fail('piano1');assert.equal(h.m.getLoadState('piano1'),'failed');assert.equal(h.kind(),'start');assert(!h.request('end','piano1'));assert(!h.m.playPreview('piano1'));h.finish();assert.equal(h.loads.filter(id=>id==='piano1').length,1);
  });
  await test('load timeout aborts fetch, frees slot, ignores late fetch response',async()=>{
-  const h=await setup(false,{deferLoads:true});assert(h.request('end','piano1'));await h.release('piano2');assert(h.request('start','piano2'));h.advance(9999,0);assert.equal(h.kind(),null);h.advance(1,0);await flush();assert.equal(h.m.getLoadState('piano1'),'failed');assert(h.held.get('piano1').signal.aborted);assert.equal(h.kind(),'start');assert.equal(h.loads.length,8);assert(h.m.loadJobs.size<=4);
+  const h=await setup(false,{deferLoads:true});assert(h.request('end','piano1'));await h.release('piano2');assert(h.request('start','piano2'));h.advance(9999,0);assert.equal(h.kind(),null);h.advance(1,0);await flush();assert.equal(h.m.getLoadState('piano1'),'failed');assert(h.held.get('piano1').signal.aborted);assert.equal(h.kind(),'start');assert.equal(h.loads.length,9);assert(h.m.loadJobs.size<=4);
   await h.release('piano1');assert.equal(h.m.getLoadState('piano1'),'failed');assert.equal(h.m.buffers.has('piano1'),false);h.finish();
  });
  await test('decode timeout ignores late valid buffer; starts next load and clears slot',async()=>{

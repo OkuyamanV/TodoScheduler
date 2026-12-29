@@ -3,6 +3,7 @@ const ChoiceMenu = {
     controls: [],
     menu: null,
     active: null,
+    activeGroup: null,
     anchorRect: null,
     scrollOffsets: new Map(),
     viewportRect: null,
@@ -114,6 +115,10 @@ const ChoiceMenu = {
         for (const button of this.menu.querySelectorAll('[role="menuitemradio"]')) {
             button.setAttribute('aria-checked', String(button.dataset.value === this.active.select.value));
         }
+        const selectedGroup = this.active.select.selectedOptions[0]?.closest('optgroup');
+        for (const button of this.menu.querySelectorAll('[data-choice-group]')) {
+            button.setAttribute('aria-current', String(button.dataset.choiceGroup === this.groupKey(selectedGroup)));
+        }
     },
 
     isOpenIn(modal) {
@@ -135,35 +140,76 @@ const ChoiceMenu = {
         this.menu.inert = false;
         control.trigger.setAttribute('aria-expanded', 'true');
         this.menu.setAttribute('aria-labelledby', control.trigger.id);
-        this.menu.replaceChildren();
-        for (const option of control.select.options) {
-            if (option.disabled || option.hidden || option.closest('optgroup')?.disabled) continue;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.tabIndex = -1;
-            button.setAttribute('role', 'menuitemradio');
-            button.setAttribute('aria-checked', String(option.selected));
-            button.dataset.value = option.value;
-            const label = document.createElement('span');
-            label.className = 'choice-option-label';
-            label.textContent = option.textContent;
-            const check = document.createElement('span');
-            check.className = 'choice-menu-check';
-            check.textContent = '✓';
-            check.setAttribute('aria-hidden', 'true');
-            button.append(label, check);
-            button.addEventListener('click', () => this.choose(option.value));
-            this.menu.appendChild(button);
-        }
-        if (!this.menu.firstElementChild) {
+        this.activeGroup = null;
+        if (!this.renderOptions()) {
             this.close(true);
             return;
         }
-        this.menu.hidden = false;
-        this.position();
-        this.focusItem(this.menu.querySelector('[aria-checked="true"]') || this.menu.firstElementChild);
         this.captureScrollOffsets(control.trigger);
         this.watchAnchor();
+    },
+
+    groupKey(group) {
+        return group?.dataset.category || group?.label;
+    },
+
+    // 同じselectを値の保持元とし、optgroupがある場合のみメニュー内で種類→曲と進む。
+    // 種類の移動自体はchangeも設定の変更も発生させない。
+    renderOptions(group = null, returnGroup = null) {
+        if (!this.active) return false;
+        this.activeGroup = group;
+        const { select } = this.active;
+        this.menu.replaceChildren();
+        const groups = new Set();
+        let preferred = null;
+        let firstOption = null;
+        const selectedGroup = select.selectedOptions[0]?.closest('optgroup');
+        const append = (text, action, role, mark) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.tabIndex = -1;
+            button.setAttribute('role', role);
+            const label = document.createElement('span');
+            label.className = 'choice-option-label';
+            label.textContent = text;
+            const icon = document.createElement('span');
+            icon.className = role === 'menuitemradio' ? 'choice-menu-check' : 'choice-menu-navigation';
+            icon.textContent = mark;
+            icon.setAttribute('aria-hidden', 'true');
+            button.append(label, icon);
+            button.addEventListener('click', action);
+            this.menu.appendChild(button);
+            return button;
+        };
+        if (group) {
+            const back = append('種類に戻る', () => this.renderOptions(null, group), 'menuitem', '‹');
+            back.dataset.choiceBack = 'true';
+            back.classList.add('choice-menu-back');
+        }
+        for (const option of select.options) {
+            const parent = option.closest('optgroup');
+            if (option.disabled || option.hidden || parent?.disabled || parent?.hidden) continue;
+            if (group && parent !== group) continue;
+            if (!group && parent) {
+                if (groups.has(parent)) continue;
+                groups.add(parent);
+                const button = append(parent.label, () => this.renderOptions(parent), 'menuitem', '›');
+                button.dataset.choiceGroup = this.groupKey(parent);
+                button.setAttribute('aria-current', String(parent === selectedGroup));
+                if (parent === (returnGroup || selectedGroup)) preferred = button;
+            } else {
+                const button = append(option.textContent, () => this.choose(option.value), 'menuitemradio', '✓');
+                button.setAttribute('aria-checked', String(option.selected));
+                button.dataset.value = option.value;
+                firstOption ||= button;
+                if (option.selected && !returnGroup) preferred = button;
+            }
+        }
+        if (!this.menu.firstElementChild) return false;
+        this.menu.hidden = false;
+        this.position();
+        this.focusItem(preferred || (group ? firstOption : null) || this.menu.firstElementChild);
+        return true;
     },
 
     getScrollOffset(target) {
@@ -308,6 +354,7 @@ const ChoiceMenu = {
         const control = this.active;
         if (!control) return false;
         this.active = null;
+        this.activeGroup = null;
         this.anchorRect = null;
         this.viewportRect = null;
         this.scrollOffsets.clear();
@@ -331,7 +378,17 @@ const ChoiceMenu = {
             this.close(true);
             return;
         }
-        const items = [...this.menu.querySelectorAll('[role="menuitemradio"]')];
+        if (event.key === 'ArrowLeft' && this.activeGroup) {
+            event.preventDefault();
+            this.renderOptions(null, this.activeGroup);
+            return;
+        }
+        if (event.key === 'ArrowRight' && document.activeElement?.dataset.choiceGroup) {
+            event.preventDefault();
+            document.activeElement.click();
+            return;
+        }
+        const items = [...this.menu.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')];
         if (!items.length) return;
         const index = items.indexOf(document.activeElement);
         let next;

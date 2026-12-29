@@ -665,6 +665,27 @@ h2 {
     visibility: visible;
 }
 
+/* 種類の行は右矢印、曲の行は従来の選択チェックを表示する。 */
+.choice-menu-navigation {
+    width: 1em;
+    flex: 0 0 auto;
+    text-align: center;
+}
+
+.choice-menu button[aria-current="true"] {
+    color: var(--primary-text);
+    font-weight: bold;
+}
+
+.choice-menu button.choice-menu-back {
+    color: var(--text-muted);
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 8px;
+    border-bottom: 1px solid var(--border-color);
+    border-radius: 0;
+}
+
 /* ============================
    Sections
    ============================ */

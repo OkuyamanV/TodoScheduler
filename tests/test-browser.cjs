@@ -72,6 +72,8 @@ const server=http.createServer((req,res)=>{
   const menu=page.locator('#choice-menu');
   assert.equal(await menu.isVisible(),true);
   try{
+   const group=await page.locator('#'+id).evaluate((el,v)=>[...el.options].find(opt=>opt.value===v)?.closest('optgroup')?.dataset.category??null,value);
+   if(group)await menu.locator('[data-choice-group="'+group+'"]').click({timeout:5000});
    await menu.locator('[data-value="'+value+'"]').click({timeout:5000});
   }catch(error){
    console.error('Choice state',id,value,await page.evaluate(()=>({active:ChoiceMenu.active?.trigger.id??null,focus:document.activeElement?.id||document.activeElement?.dataset.value,topModal:ModalManager.getTopModal()?.id??null,hidden:ChoiceMenu.menu.hidden,closeTrace:window.__choiceTrace,lastScroll:JSON.stringify(window.__choiceLastScroll??null)})));
@@ -644,14 +646,30 @@ const server=http.createServer((req,res)=>{
    assert.equal(await menu.isVisible(),true);
    let r=await visibleMenu();assert.equal(r.host,'notify-settings-modal');assert.equal(r.inert,false);
    assert.ok(r.left>=0&&r.right<=width+1&&r.top>=0&&r.bottom<=421&&r.height>0,JSON.stringify(r));
+   const group=menu.locator('[data-choice-group="game"]');
+   assert.equal(await group.getAttribute('aria-current'),'true');
+   assert.equal(await group.evaluate(el=>document.activeElement===el),true);
+   assert.deepEqual(await menu.locator('[data-choice-group]').evaluateAll(els=>els.map(el=>el.dataset.choiceGroup)),['piano','game','everyday','classic','japan']);
+   assert.equal(await menu.locator('[data-value]').count(),0);
+   // 種類の移動と戻るだけでは選択値も保存も変更しない。
+   await page.keyboard.press('ArrowRight');
+   assert.equal(await menu.locator('[data-choice-back]').count(),1);
+   assert.equal(await c('notify-start-sound').inputValue(),'game4');
    const selected=menu.locator('[aria-checked="true"]');
    assert.equal(await selected.getAttribute('data-value'),'game4');
+   r=await visibleMenu();
    assert.equal(await selected.evaluate(el=>document.activeElement===el),true);
    const bounds=await selected.boundingBox();assert.ok(bounds.y>=r.top-1&&bounds.y+bounds.height<=r.bottom+1);
-   assert.ok(r.scrollHeight>r.clientHeight&&r.scroll>0,'long menu must scroll selected item into view');
+   if(r.scrollHeight>r.clientHeight)assert.ok(r.scroll>0,'scroll selected item into view');
    await menu.evaluate(el=>{el.scrollTop=0;el.dispatchEvent(new Event('scroll'))});
    assert.equal(await menu.isVisible(),true);
    await page.keyboard.press('Home');await page.keyboard.press('End');assert.equal(await selected.evaluate(el=>document.activeElement===el),true);
+   await page.keyboard.press('ArrowLeft');
+   assert.equal(await group.evaluate(el=>document.activeElement===el),true);
+   await menu.locator('[data-choice-group="classic"]').click();
+   assert.deepEqual(await menu.locator('[data-value]').evaluateAll(els=>els.map(el=>el.dataset.value)),['classic1','classic2','classic3','classic4']);
+   await menu.locator('[data-choice-back]').click();
+   assert.equal(await c('notify-start-sound').inputValue(),'game4');
    await page.keyboard.press('Escape');assert.equal(await menu.isHidden(),true);assert.equal(await top(page),'notify-settings-modal');
    assert.equal(await trigger('notify-start-sound').evaluate(el=>el===document.activeElement),true);
    // Dark backdrop closes the menu only, regardless of the modal's dirty state.
@@ -665,7 +683,7 @@ const server=http.createServer((req,res)=>{
    await trigger('notify-start-sound').click();assert.equal((await visibleMenu()).host,'notify-settings-modal');
    await page.keyboard.press('Escape');
    await chooseOption(page,'notify-start-sound','piano3');
-   assert.equal(await trigger('notify-start-sound').locator('.choice-label').textContent(),'ピアノ3');
+   assert.equal(await trigger('notify-start-sound').locator('.choice-label').textContent(),'実りのよろこび');
    await c('notify-start-sound-enabled').uncheck();assert.equal(await trigger('notify-start-sound').isDisabled(),true);
    await c('notify-start-sound-enabled').check();assert.equal(await trigger('notify-start-sound').isDisabled(),false);
    await trigger('notify-start-sound').click();
@@ -690,7 +708,7 @@ const server=http.createServer((req,res)=>{
    await c('notify-cancel').click();assert.equal(await top(page),null);
    await c('notify-setup').click();await openSection('notification');
    assert.equal(await c('notify-start-sound').inputValue(),'game4');
-   assert.equal(await trigger('notify-start-sound').locator('.choice-label').textContent(),'ゲーム4');
+   assert.equal(await trigger('notify-start-sound').locator('.choice-label').textContent(),'ファンファーレ');
    await c('notify-cancel').click();
    // Todo編集時間モードの連動・個別通知音の初期化も共通メニューで操作できる。
    await page.evaluate(()=>App.addFutureTodo());
@@ -709,7 +727,7 @@ const server=http.createServer((req,res)=>{
    assert.equal(await trigger('input-task-type').isDisabled(),false);
    await page.locator('label:has(#todo-notify-default)').click();
    await chooseOption(page,'todo-notify-start-sound','piano4');
-   assert.equal(await trigger('todo-notify-start-sound').locator('.choice-label').textContent(),'ピアノ4');
+   assert.equal(await trigger('todo-notify-start-sound').locator('.choice-label').textContent(),'勇気の行進');
    await c('modal-cancel').click();assert.equal(await top(page),null);
    assert.equal(await menu.count(),1);assert.equal(await menu.isHidden(),true);
    await ctx.close();
@@ -818,7 +836,8 @@ const server=http.createServer((req,res)=>{
    await control('notify-start-in-app').uncheck();
    assert.equal(await control('notify-start-empty').isVisible(),true);
    await control('notify-start-sound-enabled').check();
-   await chooseOption(page,control('notify-start-sound'),'piano2');
+   await chooseOption(page,control('notify-start-sound'),'classic3');
+   assert.equal(await control('notify-start-sound-trigger').locator('.choice-label').textContent(),'ピアノソナタ K.545 第1楽章');
    assert.equal(await control('notify-start-empty').isVisible(),false);
    await control('notify-save-btn').click();
    await page.evaluate(()=>App.addFutureTodo());
@@ -869,9 +888,13 @@ const server=http.createServer((req,res)=>{
        assert.equal(await inApp.isDisabled(),true);
      }
    }
-   await chooseOption(page,control('todo-notify-start-sound'),'game4');
+   await chooseOption(page,control('todo-notify-start-sound'),'japan4');
    await page.evaluate(()=>{window.previewed=[];SoundManager.playPreview=id=>window.previewed.push(id)});
-   await control('todo-preview-start').click();assert.deepEqual(await page.evaluate(()=>window.previewed),['game4']);
+   await control('todo-preview-start').click();
+   await chooseOption(page,control('todo-notify-start-sound'),'default');
+   await control('todo-preview-start').click();
+   assert.deepEqual(await page.evaluate(()=>window.previewed),['japan4','classic3']);
+   await chooseOption(page,control('todo-notify-start-sound'),'japan4');
    await chooseOption(page,control('input-has-time'),'false');assert.equal(await control('todo-notify-end-group').isVisible(),false);
    await chooseOption(page,control('input-has-time'),'true');assert.equal(await control('todo-notify-end-group').isVisible(),true);
    for(const id of ['todo-notify-start-in-app','todo-notify-start-sound-trigger','todo-preview-start','todo-notify-end-sound-trigger','todo-preview-end']){
@@ -879,9 +902,10 @@ const server=http.createServer((req,res)=>{
    }
    await control('modal-save').click();assert.equal(await top(page),null);
    const task=await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト'));
-   assert.ok(task);assert.equal(task.notifyOverride.start.sound,'game4');assert.equal(task.notifyOverride.start.inheritMethods,false);assert.equal(task.notifyOverride.start.methods.inApp,true);assert.equal(task.notifyOverride.end.inheritMethods,true);
+   assert.ok(task);assert.equal(task.notifyOverride.start.sound,'japan4');assert.equal(task.notifyOverride.start.inheritMethods,false);assert.equal(task.notifyOverride.start.methods.inApp,true);assert.equal(task.notifyOverride.end.inheritMethods,true);
    await page.reload({waitUntil:'domcontentloaded'});
    assert.deepEqual(await page.evaluate(()=>TodoStore.currentData.todos.find(t=>t.name==='通知テスト').notifyOverride),task.notifyOverride);
+   assert.equal(await page.evaluate(()=>TodoStore.notifyConfig.startSound),'classic3');
    await ctx.close();console.log('PASS notification settings '+width+'px: migration, controls, inheritance, preview, layout, save and reload');
   });
   // 設定画面の子設定・関連操作のグループ化・共通プレビューボタンを狭幅でも検証する。

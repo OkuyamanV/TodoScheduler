@@ -1,15 +1,51 @@
-/* サウンドのID・表示名・ファイルパスを一元管理する。 */
+/* セットと曲の表示名・安定した音源IDを一元管理する。保存値は従来通り曲IDのみ。 */
+const SoundCategories = Object.freeze([
+    ['piano', 'オリジナル・ピアノ', [
+        ['piano1', '朝のはじまり'], ['piano2', 'ひとときの休息'],
+        ['piano3', '実りのよろこび'], ['piano4', '勇気の行進']
+    ]],
+    ['game', 'オリジナル・ゲーム風', [
+        ['game1', 'お知らせ'], ['game2', '発見'],
+        ['game3', 'クリア'], ['game4', 'ファンファーレ']
+    ]],
+    ['everyday', '暮らしのメロディ', [
+        ['everyday1', 'ウェストミンスターの鐘'], ['everyday2', '蛍の光'],
+        ['everyday3', 'アマリリス'], ['everyday4', '人形の夢と目覚め']
+    ]],
+    ['classic', 'クラシック', [
+        ['classic1', 'メヌエットト長調'], ['classic2', '主よ人の望みの喜びよ'],
+        ['classic3', 'ピアノソナタ K.545 第1楽章'], ['classic4', '楽しき農夫']
+    ]],
+    ['japan', '和の名曲', [
+        ['japan1', '春の海'], ['japan2', 'さくらさくら'],
+        ['japan3', 'お江戸日本橋'], ['japan4', '金毘羅船々']
+    ]]
+].map(([id, name, tracks]) => Object.freeze({
+    id, name,
+    tracks: Object.freeze(tracks.map(([id, name]) => Object.freeze({ id, name })))
+})));
+
 const SoundDefinitions = Object.freeze(Object.fromEntries(
-    ['piano', 'game'].flatMap(category =>
-        [1, 2, 3, 4].map(number => {
-            const id = category + number;
-            return [id, Object.freeze({
-                name: (category === 'piano' ? 'ピアノ' : 'ゲーム') + number,
-                path: './sounds/' + id + '.wav'
-            })];
+    SoundCategories.flatMap(category => category.tracks.map(track => [
+        track.id, Object.freeze({
+            name: track.name,
+            category: category.id,
+            path: './sounds/' + track.id + '.wav'
         })
-    )
+    ]))
 ));
+
+const SoundCatalog = {
+    // optgroupは共通選択UIの2階層を表す。個別通知の継承は種類に属さない直接選択肢。
+    optionsHtml(includeDefault = false) {
+        const groups = SoundCategories.map(category =>
+            `<optgroup label="${category.name}" data-category="${category.id}">` +
+            category.tracks.map(track => `<option value="${track.id}">${track.name}</option>`).join('') +
+            '</optgroup>'
+        ).join('');
+        return (includeDefault ? '<option value="default">デフォルト</option>' : '') + groups;
+    }
+};
 
 const SoundSettings = {
     defaults: Object.freeze({
