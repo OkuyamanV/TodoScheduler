@@ -320,9 +320,7 @@ const TodoModal = {
             this.notificationDraft.useDefault = get('todo-notify-default').checked;
             this.refreshNotificationSettings();
         };
-        const soundOptions = '<option value="default">デフォルト</option>' +
-            Object.entries(SoundDefinitions).map(([id, sound]) =>
-                `<option value="${id}">${sound.name}</option>`).join('');
+        const soundOptions = SoundCatalog.optionsHtml(true);
         for (const event of NotificationSettings.events) {
             const element = suffix => get(`todo-notify-${event}-${suffix}`);
             element('sound').innerHTML = soundOptions;

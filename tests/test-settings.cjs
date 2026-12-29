@@ -178,6 +178,23 @@ test('volume touch surface leaves native labeled range intact and allows vertica
     assert.match(css,/@media \(any-pointer: coarse\)\s*\{\s*#notify-volume-touch-surface\s*\{[^}]*display: block;/);
 });
 test('all four preview controls pass selected ID and unsaved volume to playPreview',()=>{const h=setup();h.run('var previewCalls=[];SoundManager.playPreview=(...a)=>previewCalls.push(a)');h.get('notify-volume').value='23';for(const [button,select] of [['btn-preview-start','notify-start-sound'],['btn-preview-end','notify-end-sound'],['btn-preview-complete','complete-sound-type'],['btn-preview-full-complete','full-complete-sound-type']]){h.get(select).value='game4';h.get(button).click()}assert.equal(h.run('JSON.stringify(previewCalls)'),JSON.stringify(Array(4).fill(['game4',.23])))});
+test('all four sound selectors share five categories and twenty track IDs; selected new songs preview/save/reopen',()=>{
+ const h=setup();
+ const controls=['notify-start-sound','notify-end-sound','complete-sound-type','full-complete-sound-type'];
+ const ids=['everyday1','classic2','japan3','everyday4'];
+ const expected=['piano','game','everyday','classic','japan'];
+ for(let i=0;i<controls.length;i++){
+  const node=h.get(controls[i]);assert.deepEqual([...node.innerHTML.matchAll(/data-category="([^"]+)"/g)].map(m=>m[1]),expected);
+  assert.equal((node.innerHTML.match(/<option /g)||[]).length,20);assert.ok(!node.innerHTML.includes('value="default"'));
+  node.value=ids[i];
+ }
+ h.run('var selectedPreview=[];SoundManager.playPreview=(...a)=>selectedPreview.push(a)');
+ for(const btn of ['start','end','complete','full-complete'])h.get('btn-preview-'+btn).click();
+ assert.deepEqual(JSON.parse(h.run('JSON.stringify(selectedPreview)')).map(x=>x[0]),ids);
+ assert.ok(h.dirty());h.get('notify-save-btn').click();h.run('NotifySettingsModal.open()');
+ assert.deepEqual(controls.map(id=>h.get(id).value),ids);assert.equal(h.dirty(),false);
+ const saved=JSON.parse(h.entries.notifyConfig);assert.deepEqual(['startSound','endSound','completeSoundType','fullCompleteSoundType'].map(k=>saved[k]),ids);
+});
 test('toast default uses 600px breakpoint and persists across reload and resize',()=>{for(const [width,expected] of [[320,false],[600,false],[601,true],[1920,true]]){let h=setup(undefined,undefined,{width});assert.equal(h.get('notify-toast-toggle').checked,expected);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,expected);let reload=setup(undefined,undefined,{width:expected?320:1920,notifyConfig:JSON.parse(h.entries.notifyConfig)});assert.equal(reload.get('notify-toast-toggle').checked,expected)}});
 test('migration preserves existing sound settings and explicit ON/OFF, repairs invalid value',()=>{for(const [width,old,expected] of [[320,{startSound:'piano3',volume:.23},false],[1280,{showToast:false},false],[320,{showToast:true},true],[320,{showToast:'false'},false]]){const h=setup(undefined,undefined,{width,notifyConfig:old});assert.equal(h.get('notify-toast-toggle').checked,expected);assert.equal(JSON.parse(h.entries.notifyConfig).showToast,expected);if(old.startSound)assert.equal(h.get('notify-start-sound').value,old.startSound);if(old.volume)assert.equal(h.get('notify-volume').value,23)}});
 test('unsaved toast toggle dirty; cancel restores previous value and has no runtime effect',()=>{let h=setup();h.get('notify-toast-toggle').checked=false;assert.equal(h.dirty(),true);assert.equal(h.run('TodoStore.notifyConfig.showToast'),true);h.get('notify-cancel').click();h.run('NotifySettingsModal.open()');assert.equal(h.get('notify-toast-toggle').checked,true);assert.equal(h.dirty(),false);assert.deepEqual(h.toastChanges,[])});

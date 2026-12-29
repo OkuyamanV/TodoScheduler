@@ -41,7 +41,7 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [store.js](../docs/script/store.js) | `TodoStore`、`TaskDate`、`TaskFactory`、`TaskSchedule`、`TaskConfig`、`TaskSort` | 読み書き、日付、生成データの初期値、同期対象・曜日一致判定、特定日の対象・適用日検索、予定スキップ期間と共通判定、設定・個別通知の正規化、表示用の並び替え |
 | [colorSettings.js](../docs/script/colorSettings.js) | `ColorSettings` | 配色モード、プリセットIDの正規化・適用・一時プレビュー、OSの配色変更購読 |
 | [taskManager.js](../docs/script/taskManager.js) | `TaskManager` | 保存・編集・削除・完了・復活、特定日の変更、スキップ期間保存、一括編集・元スケジュールとの同期 |
-| [choiceMenu.js](../docs/script/choiceMenu.js) | `ChoiceMenu` | 全selectの共通選択メニュー、選択値・無効状態の反映、配置・フォーカス・キーボード操作 |
+| [choiceMenu.js](../docs/script/choiceMenu.js) | `ChoiceMenu` | 全selectの共通選択メニュー、optgroupの2階層表示、選択値・無効状態の反映、配置・フォーカス・キーボード操作 |
 | [checkButtonInteraction.js](../docs/script/checkButtonInteraction.js) | `CheckButtonInteraction` | チェックボタンのタッチ押下表示・最短表示時間・キャンセル・確定済み操作の重複防止 |
 | [renderer.js](../docs/script/renderer.js) | `TodoRenderer` | 現在・未来・日間・週間の描画、並べ替え、表示状態、必要時のスクロール |
 | [todoModal.js](../docs/script/todoModal.js) | `TodoModal` | Todo 入力フォーム、時刻ホイール、入力の連動、編集セッションの比較用データ |
@@ -54,14 +54,14 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 | [toastManager.js](../docs/script/toastManager.js) | `ToastManager` | トースト DOM、表示グループ、幅・高さ、折り畳み・スクロール位置・新着強調、カード操作・独立アクションボタン・消去アニメーション |
 | [audioWarningToast.js](../docs/script/audioWarningToast.js) | `AudioWarningToast` | 再生制限の状態を購読し、システム警告を表示・解除 |
 | [effectDefinitions.js](../docs/script/effectDefinitions.js) | `EffectDefinitions`、`EffectSettings` | エフェクトID・表示名・生成処理、既定値・旧ON/OFFからの移行、ID検証 |
-| [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundDefinitions`、`SoundSettings`、`NotificationSettings` | 音源 ID・表示名・相対 URL、設定初期値と旧 ID の移行、通知方法・音源の独立継承と実際の通知判定 |
+| [soundDefinitions.js](../docs/script/soundDefinitions.js) | `SoundCategories`、`SoundDefinitions`、`SoundCatalog`、`SoundSettings`、`NotificationSettings` | セット・音源 ID・表示名・相対 URL・選択肢生成、設定初期値と旧 ID の移行、通知方法・音源の独立継承と実際の通知判定 |
 | [soundManager.js](../docs/script/soundManager.js) | `SoundManager` | Web Audio 状態、WAV 読み込み、再生キュー・期限・割り込み |
 | [effectManager.js](../docs/script/effectManager.js) | `EffectManager` | エフェクトIDによる再生、試し再生の独立管理・片付け、パーティクル演出、フレーム時間と画面幅に応じた制御 |
 
 `App` は処理の窓口・調停役。フォームや描画側が個別に保存・通知・同期処理を複製せず、既存の担当モジュールを活用する。
 
 - `TaskSort.sort()` は表示用にコピーした配列を並べ替える。実体Todoは開始/終了順で予定日を優先、名前順では日本語の照合順でTodo名を優先して同名を集め、同名内は予定日・開始時刻順。テンプレートは各配列内で日付判定なし。各セクションのselectの値を使い、保存配列やバックアップ形式は変更しない。
-- `ChoiceMenu` はすべてのselect（見出し5・設定7・Todo編集4）を値・選択肢の唯一の保持元として利用し、元のselectを非表示にして実際のボタントリガーを描画する。共通メニューは通常body直下、モーダル内では最前面のモーダル直下（スクロール領域の外）に移動する。選択時は元のselectのchangeイベントを経由し、プログラムによる値/disabled更新は `refresh()` で同期する。下に収まり切らず上が広い場合は上に開く既存の計算を維持し、利用可能なビューポートに高さを制限する。選択中の項目へのフォーカスはメニュー内だけをスクロールさせる。見出しはトリガーの祖先の実スクロールで閉鎖し、モーダル内ではユーザーの背面操作で閉鎖する。ブラウザの自動スクロール補正でトリガーがまだ見える場合は追従する。fixedのモーダルはビューポートを基準とし、可視判定・スクロール監視はモーダルの内部までに限定する（背面のスクロールロックされたbody/htmlは対象外）。遅延scroll通知や独立した時刻ホイールのスクロールは無視する。折り畳み等のレイアウト変化にはメニュー表示中のみ追従し、Todo名の遅延フォーカスは同一セッションかつ未操作時に限る。モーダルの開閉・暗幕操作はModalManagerと連携し、暗幕・Escはまず選択メニューだけを閉じる。
+- `ChoiceMenu` はすべてのselect（見出し5・設定7・Todo編集4）を値・選択肢の唯一の保持元として利用し、元のselectを非表示にして実際のボタントリガーを描画する。共通メニューは通常body直下、モーダル内では最前面のモーダル直下（スクロール領域の外）に移動する。optgroupを持つサウンドselectでは種類を先に表示し、選んだ種類の曲一覧へ切り替える（戻る、左右キーで移動）。種類を移動しただけでは値を変更しない。選択時は元のselectのchangeイベントを経由し、プログラムによる値/disabled更新は `refresh()` で同期する。下に収まり切らず上が広い場合は上に開く既存の計算を維持し、利用可能なビューポートに高さを制限する。選択中の項目へのフォーカスはメニュー内だけをスクロールさせる。見出しはトリガーの祖先の実スクロールで閉鎖し、モーダル内ではユーザーの背面操作で閉鎖する。ブラウザの自動スクロール補正でトリガーがまだ見える場合は追従する。fixedのモーダルはビューポートを基準とし、可視判定・スクロール監視はモーダルの内部までに限定する（背面のスクロールロックされたbody/htmlは対象外）。遅延scroll通知や独立した時刻ホイールのスクロールは無視する。折り畳み等のレイアウト変化にはメニュー表示中のみ追従し、Todo名の遅延フォーカスは同一セッションかつ未操作時に限る。モーダルの開閉・暗幕操作はModalManagerと連携し、暗幕・Escはまず選択メニューだけを閉じる。
 - `CheckButtonInteraction` はタッチのpointerdownで表示のみ開始し、ネイティブclickで完了を確定する。120msに満たない場合だけ既存の完了処理を待機させ、定期更新等で再描画されたボタンにも確定済みの押下表示を復元する。Todoの保存・通知・完了音・エフェクトはTaskManagerに委譲し、完了時刻はclick成立時点を渡す。
 - `TodoModal.applyTimeMode()` と `applyCompletionMethod()` は終了ホイールを隠す直前に実際の終了時刻を退避し、期間指定時の完了方法とチェック時の持ち越し値をモーダルの編集中だけ保持する。新規、別Todoの編集、特定日の読み直しで初期化する。スナップショットと保存は表示中の設定に従う。
 
@@ -227,7 +227,8 @@ JavaScript は ES Modules ではなく HTML に順番に読み込まれる共通
 
 ### 音源と設定
 
-`SoundDefinitions` の ID（piano1〜4、game1〜4）に対し、`docs/sounds/` に同名 WAV を置く。UI の選択肢・ロード対象は定義から生成する。
+`SoundCategories` にセットID・表示名・曲ID・曲名を順に定義する。5セット（piano / game / everyday / classic / japan）×4曲を登録し、`SoundDefinitions` のID別マップと `SoundCatalog.optionsHtml()` の optgroup を同じカタログから生成する。各IDに対応する同名WAVを `docs/sounds/` に置く。
+設定の4項目（開始・終了・完了・完全完了）とTodo個別通知の2項目（開始・終了）は共通の選択肢を使用し、個別通知だけ先頭に直接選択可能な「デフォルト」を追加する。保存値は従来通り曲ID（または個別通知の default）のみで、種類選択は保存対象にしない。種類を戻る・メニューを閉じるだけでは変更なし。全20曲をどの用途にも選択可能とし、今後の種類/曲の追加やショップによる表示制限はカタログからの選択肢生成を変更する設計とする。
 開始・終了・通常完了・完全完了の既定は game1 / game2 / game3 / game4、マスター音量は 50%（内部 0〜1）。旧 ID の移行は `SoundSettings.legacyIds` を維持する。開始・終了の通知音に none は置かず、サウンドのチェックで無効化する。旧 none はサウンドOFFと有効な既定音源に移行する。完了音の停止は従来の各トグルで行う。
 
 ### 非同期読み込みと再生

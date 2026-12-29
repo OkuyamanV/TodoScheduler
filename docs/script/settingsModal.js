@@ -11,20 +11,11 @@ const NotifySettingsModal = {
     // 1. 初期化とイベント紐付け
     // --------------------------------------------------------
     init() {
-        // ① サウンド定義から選択肢を生成（ID・表示名の一元管理）
-        const soundList = Object.entries(SoundDefinitions).map(([val, sound]) => ({
-            val, name: sound.name
-        }));
-
-        // HTMLのセレクトボックス（<select>）の中身を動的に生成する
-        // 音なしは通知方法で管理し、音源選択には有効な音源だけを表示する。
-        const notifyHtml = soundList.map(s => `<option value="${s.val}">${s.name}</option>`).join('');
-        const completeHtml = notifyHtml;
-
-        document.getElementById('notify-start-sound').innerHTML = notifyHtml;
-        document.getElementById('notify-end-sound').innerHTML = notifyHtml;
-        document.getElementById('complete-sound-type').innerHTML = completeHtml;
-        document.getElementById('full-complete-sound-type').innerHTML = completeHtml;
+        // サウンド選択は定義から共通の種類・曲の階層を生成。
+        const soundHtml = SoundCatalog.optionsHtml();
+        for (const id of ['notify-start-sound', 'notify-end-sound', 'complete-sound-type', 'full-complete-sound-type']) {
+            document.getElementById(id).innerHTML = soundHtml;
+        }
 
         // 完了・完全完了のエフェクト選択肢は共通定義から生成する。
         const effectHtml = Object.entries(EffectDefinitions)

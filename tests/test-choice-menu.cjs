@@ -132,4 +132,30 @@ test('fixed modal scroll tracking stops at its overlay, not the locked page',()=
   panel.scrollTop=22;choice.onScroll(panel);assert.equal(moves,1);
  }finally{choice.active=null;choice.scrollOffsets.clear();choice.close=close;choice.position=position;choice.isAnchorVisible=visible;}
 });
+test('grouped choices navigate without change and choose a leaf exactly once; ungrouped default is direct',()=>{
+ const group=(id,label)=>({label,dataset:{category:id},disabled:false});
+ const piano=group('piano','オリジナル・ピアノ'),classic=group('classic','クラシック'),empty=group('empty','空');
+ const select={value:'piano1',disabled:false,options:[],dispatchEvent:e=>events.push([e.type,e.bubbles])};
+ const option=(value,textContent,parent=null,disabled=false)=>({value,textContent,disabled,closest:()=>parent,get selected(){return select.value===value}});
+ select.options=[option('default','デフォルト'),option('piano1','朝のはじまり',piano),option('piano2','ひとときの休息',piano),option('classic1','メヌエットト長調',classic),option('unavailable','未開放',empty,true)];
+ Object.defineProperty(select,'selectedOptions',{get(){return select.options.filter(opt=>opt.selected)}});
+ const makeElement=()=>({dataset:{},attrs:{},children:[],classList:{add(){}},setAttribute(k,v){this.attrs[k]=v},append(...nodes){this.children.push(...nodes)},addEventListener(type,fn){this[type]=fn}});
+ const menu={items:[],replaceChildren(){this.items=[]},appendChild(b){this.items.push(b)},get firstElementChild(){return this.items[0]},hidden:true};
+ const original={menu:choice.menu,position:choice.position,focusItem:choice.focusItem,close:choice.close,refresh:choice.refresh,createElement:doc.createElement};
+ let focused;doc.createElement=makeElement;
+ choice.menu=menu;choice.position=()=>{};choice.focusItem=item=>{focused=item};choice.close=()=>{choice.active=null;choice.activeGroup=null;menu.hidden=true;return true};choice.refresh=()=>{};
+ const originalCount=events.length;
+ try{
+  choice.active={select};assert(choice.renderOptions());
+  assert.deepEqual(menu.items.map(x=>x.dataset.value||x.dataset.choiceGroup),['default','piano','classic']);
+  assert.equal(focused.dataset.choiceGroup,'piano');assert.equal(focused.attrs['aria-current'],'true');
+  menu.items[2].click();
+  assert.equal(choice.activeGroup,classic);assert.equal(focused.dataset.value,'classic1');
+  assert.equal(menu.items[0].dataset.choiceBack,'true');assert.equal(select.value,'piano1');assert.equal(events.length,originalCount);
+  menu.items[0].click();assert.equal(focused.dataset.choiceGroup,'classic');assert.equal(select.value,'piano1');
+  menu.items[1].click();assert.equal(focused.dataset.value,'piano1');assert.equal(focused.attrs['aria-checked'],'true');
+  menu.items[2].click();assert.equal(select.value,'piano2');assert.equal(events.length,originalCount+1);assert.equal(menu.hidden,true);
+  choice.active={select};choice.renderOptions();menu.items[0].click();assert.equal(select.value,'default');assert.equal(events.length,originalCount+2);
+ }finally{choice.active=null;choice.activeGroup=null;doc.createElement=original.createElement;delete original.createElement;Object.assign(choice,original);}
+});
 console.log('Choice menu: '+groups+' test groups');
