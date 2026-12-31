@@ -121,12 +121,16 @@ const server=http.createServer((req,res)=>{
    assert.equal(await detail.isHidden(),true);
    // 全メイン色・モードでコインの色を保持し、ショップと設定の色はメインに連動する。
    const palette=await page.evaluate(()=>{
-    const root=document.documentElement,el=document.querySelector('.point-coin'),shop=document.querySelector('#shop-setup'),settings=document.querySelector('#notify-setup');
+    const el=document.querySelector('.point-coin'),shop=document.querySelector('#shop-setup'),settings=document.querySelector('#notify-setup'),shopIcon=shop.querySelector('.shop-icon'),gearIcon=settings.querySelector('.gear-icon');
     const css=n=>getComputedStyle(n),coin=()=>[css(el).backgroundColor,css(el).borderTopColor,css(el).color,css(el).boxShadow].join('|');
     const before=coin();let valid=true;
     for(const mode of ['light','dark'])for(const main of ['blue','pink','purple','green','yellow']){
      ColorSettings.apply({main,complete:'light-blue',warning:'red',mode});
      valid&&=coin()===before&&css(shop).backgroundColor===css(settings).borderTopColor&&css(settings).backgroundColor===css(document.querySelector('header')).backgroundColor;
+     for(const [icon,button] of [[shopIcon,shop],[gearIcon,settings]]){
+      const style=css(icon);
+      valid&&=style.backgroundColor===css(button).color&&style.maskImage!=='none'&&style.width==='22px'&&style.height==='22px';
+     }
     }
     ColorSettings.apply(TodoStore.colorConfig);return valid;
    });assert.equal(palette,true);

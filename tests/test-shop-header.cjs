@@ -66,3 +66,15 @@ test('silver coin is theme independent and fixed width reserve includes the icon
  assert.match(html,/id="notify-setup"[^>]*aria-label="設定"/);
  assert.ok(html.indexOf('script/shopHeader.js')<html.indexOf('script/main.js'));
 });
+test('filled storefront uses the existing theme-aware icon mask and preserves icon size',()=>{
+ const css=fs.readFileSync(__dirname+'/../docs/css/components.css','utf8');
+ const rule=css.match(/\.shop-icon\s*\{([^}]*--shop-mask:[^}]*)\}/)[1];
+ const svg=decodeURIComponent(rule.match(/data:image\/svg\+xml,([^\"]+)"/)[1]);
+ assert.match(svg,/viewBox='0 0 24 24'/);
+ assert.match(svg,/<path fill-rule='evenodd'/);
+ assert.doesNotMatch(svg,/fill='none'|stroke=/);
+ assert.match(rule,/background-color: currentColor;/);
+ assert.match(rule,/-webkit-mask: var\(--shop-mask\) center \/ contain no-repeat;/);
+ assert.match(rule,/\bmask: var\(--shop-mask\) center \/ contain no-repeat;/);
+ assert.match(css,/\.header-icon-button \.gear-icon,\s*\.header-icon-button \.shop-icon\s*\{[^}]*width: 22px;[^}]*height: 22px;/);
+});
